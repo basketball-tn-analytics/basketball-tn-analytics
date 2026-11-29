@@ -9,7 +9,9 @@ module.exports=async function handler(req,res){
  const auth=req.headers.authorization||'';
  if(!equal(auth,'Basic '+Buffer.from('basketball:'+DASHBOARD_PASSWORD).toString('base64')))return res.status(401).json({error:'Mot de passe incorrect'});
  const base=SUPABASE_URL.replace(/\/$/,'')+'/rest/v1/';
- const headers={apikey:SUPABASE_SERVICE_ROLE_KEY,Authorization:'Bearer '+SUPABASE_SERVICE_ROLE_KEY};
+ const headers={apikey:SUPABASE_SERVICE_ROLE_KEY};
+ // Modern sb_secret keys are not JWTs; only legacy service_role keys use Bearer.
+ if(!SUPABASE_SERVICE_ROLE_KEY.startsWith('sb_secret_'))headers.Authorization='Bearer '+SUPABASE_SERVICE_ROLE_KEY;
  const stats='seconds_played,points,fg2_made,fg2_attempted,fg3_made,fg3_attempted,ft_made,ft_attempted,off_rebounds,def_rebounds,assists,steals,turnovers,blocks,fouls,fouls_drawn,efficiency';
  async function read(table,select,order,filter={}){
    const out=[];const size=500;
