@@ -1,0 +1,37 @@
+# Dashboard MVP
+Five screens: Leaderboard, Player Stats, Team Stats, Game Analysis (the four provided sketches) plus Collective Impact. Each screen also shows advanced box-score estimates (league percentiles, ratings per 100 possessions, Four Factors, ON/OFF). Default season 2026-2027 and team JSK.
+ 
+## Preview
+Static responsive frontend (vanilla JavaScript and CSS), Vercel serverless read-only API backed by Supabase REST. No third-party UI dependencies. No raw PDFs, credentials or database export in the repository.
+ 
+Configure the following server-only environment variables in the dedicated preview project:
+- SUPABASE_URL
+- SUPABASE_SERVICE_ROLE_KEY
+- DASHBOARD_PASSWORD (strong random password; never reuse another password)
+ 
+Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unless all three variables are configured and the supplied password matches. Use HTTPS and Vercel deployment protection in addition to the password gate. Before a public launch, replace the shared password with individual authentication and add rate limiting and least-privilege database credentials. This preview is not a production security configuration.
+ 
+## Classement et Stats (style NBA.com)
+- **Classement** (écran d’accueil) : MJ, V, D, % de victoires, écart au premier (GB), points FIBA (2 V / 1 D), points marqués/encaissés par match, différentiel, bilans domicile/extérieur, 5 derniers matchs, série en cours, ORtg/DRtg/Net. Tri par % de victoires puis différentiel. Les départages officiels (confrontations directes) et les forfaits ne sont pas modélisés : classement indicatif. Basé sur les scores finaux de `matches` (status `final`), y compris les matchs dont le box score individuel n’est pas encore vérifié.
+- **Stats** : tableau triable (clic sur l’en-tête), joueurs ou équipes, modes Par match / Totaux / Par 36 min (joueurs) / Avancées, filtre équipe, minimum de matchs, recherche instantanée. Joueurs : box scores vérifiés uniquement. Les valeurs manquantes sont affichées « — » et classées en dernier.
+
+## Graphiques
+- **Course au classement** (Classement) : bilan cumulé victoires − défaites après chaque journée ; l’équipe mise en avant en bleu, les autres en gris (focus + contexte, pas de palette à 12 couleurs).
+- **Top 10** (Stats) : barres classées sur la colonne triée, rouge pour les valeurs négatives ; barre de fond proportionnelle dans la colonne triée du tableau.
+- **Écart par quart-temps** (barres divergentes, bleu domicile / rouge extérieur) et **évolution du score** cumulé par quart-temps (Game Analysis).
+- Infobulles au survol sur tous ces graphiques. Couleurs issues d’une palette validée pour le daltonisme sur fond sombre ; l’identité n’est jamais portée par la couleur seule (légende + étiquettes directes).
+
+## Analytical definitions
+- Averages over played games, not roster appearances. DNP excluded from averages.
+- FG%, 3P%, FT%, eFG% and TS% computed from cumulative attempts, not an average of per-game percentages.
+- Radar index 100 = average of selected reference population, capped at 250 for display; missing values are not silently treated as zero. Turnovers shown as volume, not a positive performance indicator.
+- Leaderboard default minimum three games; shooting percentage minimum five attempts. Filters: season, phase, team; competition fixed to Pro A Tunisia in MVP.
+- Team aggregates use the available team rows; player aggregates use verified box scores only. Canonical player mappings are used when available; unresolved players are flagged on leaderboard. League-wide ranks remain provisional.
+- Game page shows quarters, collective metrics, and detailed box score when validated.
+- Two known JSK player attribution differences remain documented in the database. External-only fixtures remain outside the dashboard.
+ 
+## Verification
+- `npm test`: JavaScript syntax check of the API and the frontend.
+- Browser smoke test (headless Chromium, desktop and 390 px mobile) against a local mock of `/api/stats` with synthetic data: login (wrong and correct password), all five screens, every filter, no runtime errors, no NaN/undefined in the output, no horizontal overflow on mobile.
+- A Vercel preview is deployed for each push to this branch. It returns 503 until the three environment variables above are set, and 502 while the Supabase project is paused.
+- Still pending: a run of the preview against the live Supabase data.

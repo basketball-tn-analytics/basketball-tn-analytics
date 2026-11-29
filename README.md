@@ -1,7 +1,16 @@
 # Basketball TN Analytics
 
-Plateforme d’analyse statistique du championnat tunisien de basketball.
+Plateforme d’analyse statistique du championnat tunisien de basketball (Pro A).
 
-Architecture : PostgreSQL / Supabase, pipeline Python pour les feuilles de match FIBA, application web Next.js.
+## Architecture
+- **Base de données** : PostgreSQL hébergé sur Supabase (accès privé).
+- **Pipeline** : scripts Node.js (`pipeline/`) qui analysent le texte des feuilles de match FIBA et l’importent via `psql`. Voir [pipeline/README.md](pipeline/README.md).
+- **Dashboard** : front statique en JavaScript natif et CSS (`public/`), sans framework ni dépendance tierce, plus une fonction serverless Vercel en lecture seule (`api/stats.js`) protégée par mot de passe. Voir [docs/dashboard-mvp.md](docs/dashboard-mvp.md).
 
-État : initialisation. Les données historiques restent à importer. Aucun secret ni document source ne doit être commité.
+## Développement
+- Node.js 22 ou plus.
+- `npm test` vérifie la syntaxe de l’API et du front.
+- Variables serveur nécessaires au dashboard (à définir dans Vercel, jamais dans le dépôt) : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DASHBOARD_PASSWORD`.
+
+## Données
+Règles de qualité et de publication : [docs/data-quality.md](docs/data-quality.md). Aucun secret, PDF source ni export brut ne doit être commité.
