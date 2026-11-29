@@ -256,13 +256,13 @@ function proPercentileBars(p,pool,keys){
 function proScatter(items,xkey,ykey,xlabel,ylabel,selected,flipY=false){
  const a=items.filter(r=>finite(r[xkey],r[ykey]));if(!a.length)return '<p class="muted">Aucune donnée éligible.</p>';
  const w=650,h=300,left=56,right=25,top=20,bottom=52,pw=w-left-right,ph=h-top-bottom;
- const range=k=>{const vals=a.map(r=>r[k]),lo=Math.min(...vals),hi=Math.max(...vals),pad=Math.max((hi-lo)*.1,1);return [lo-pad,hi+pad]};
+ const range=k=>{const vals=a.map(r=>r[k]),lo=Math.min(...vals),hi=Math.max(...vals),pad=Math.max((hi-lo)*.1,k==='hhi'?.005:1);return k==='hhi'?[Math.max(0,lo-pad),Math.min(1,hi+pad)]:[lo-pad,hi+pad]};
  const [xl,xh]=range(xkey),[yl,yh]=range(ykey),x=v=>left+(v-xl)/(xh-xl)*pw,y=v=>top+(flipY?(v-yl)/(yh-yl):1-(v-yl)/(yh-yl))*ph;
  let svg='';
  for(let i=0;i<=4;i++){const xv=xl+(xh-xl)*i/4,yv=yl+(yh-yl)*i/4;svg+='<line x1="'+x(xv)+'" y1="'+top+'" x2="'+x(xv)+'" y2="'+(top+ph)+'" stroke="var(--chart-grid)"/><line x1="'+left+'" y1="'+y(yv)+'" x2="'+(left+pw)+'" y2="'+y(yv)+'" stroke="var(--chart-grid)"/><text x="'+x(xv)+'" y="'+(h-30)+'" text-anchor="middle">'+fmt(xv,xkey==='hhi'?3:0)+'</text><text x="'+(left-7)+'" y="'+(y(yv)+4)+'" text-anchor="end">'+fmt(yv,0)+'</text>'}
  const mx=ciMean(a.map(r=>r[xkey])),my=ciMean(a.map(r=>r[ykey]));
  svg+='<line x1="'+x(mx)+'" x2="'+x(mx)+'" y1="'+top+'" y2="'+(top+ph)+'" stroke="var(--muted)" stroke-dasharray="5 4"/><line x1="'+left+'" x2="'+(left+pw)+'" y1="'+y(my)+'" y2="'+y(my)+'" stroke="var(--muted)" stroke-dasharray="5 4"/>';
- for(const r of a.slice().sort((u,v)=>Number(u.key===selected)-Number(v.key===selected))){const sel=r.key===selected;svg+='<circle cx="'+x(r[xkey])+'" cy="'+y(r[ykey])+'" r="'+(sel?7:4)+'" fill="'+(sel?'#ffb454':'#55a9f6')+'" opacity="'+(sel?1:.65)+'"><title>'+esc(r.name+': '+fmt(r[xkey])+' / '+fmt(r[ykey]))+'</title></circle>';if(sel)svg+='<text x="'+x(r[xkey])+'" y="'+(y(r[ykey])-10)+'" text-anchor="middle" class="chart-highlight">'+esc(r.name)+'</text>'}
+ for(const r of a.slice().sort((u,v)=>Number(u.key===selected)-Number(v.key===selected))){const sel=r.key===selected;svg+='<circle cx="'+x(r[xkey])+'" cy="'+y(r[ykey])+'" r="'+(sel?7:4)+'" fill="'+(sel?'#ffb454':'#55a9f6')+'" opacity="'+(sel?1:.65)+'"><title>'+esc(r.name+': '+fmt(r[xkey],xkey==='hhi'?3:1)+' / '+fmt(r[ykey]))+'</title></circle>';if(sel)svg+='<text x="'+x(r[xkey])+'" y="'+(y(r[ykey])-10)+'" text-anchor="middle" class="chart-highlight">'+esc(r.name)+'</text>'}
  return '<svg class="chart scatter" viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+esc(xlabel+' vs '+ylabel)+'">'+svg+'<text x="'+(left+pw/2)+'" y="'+(h-7)+'" text-anchor="middle">'+esc(xlabel)+'</text><text x="12" y="'+(top+ph/2)+'" text-anchor="middle" transform="rotate(-90 12 '+(top+ph/2)+')">'+esc(ylabel)+'</text></svg><p class="muted">'+(selected?'Point orange : sélection · point bleu : référence · ':'Points bleus : observations · ')+'Pointillés : moyennes simples · '+a.length+' observations.</p>';
 }
 function proTeam(p,m){
