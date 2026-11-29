@@ -11,6 +11,10 @@ Configure the following server-only environment variables in the dedicated previ
  
 Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unless all three variables are configured and the supplied password matches. Use HTTPS and Vercel deployment protection in addition to the password gate. Before a public launch, replace the shared password with individual authentication and add rate limiting and least-privilege database credentials. This preview is not a production security configuration.
  
+## Classement et Stats (style NBA.com)
+- **Classement** (écran d’accueil) : MJ, V, D, % de victoires, écart au premier (GB), points FIBA (2 V / 1 D), points marqués/encaissés par match, différentiel, bilans domicile/extérieur, 5 derniers matchs, série en cours, ORtg/DRtg/Net. Tri par % de victoires puis différentiel. Les départages officiels (confrontations directes) et les forfaits ne sont pas modélisés : classement indicatif. Basé sur les scores finaux de `matches` (status `final`), y compris les matchs dont le box score individuel n’est pas encore vérifié.
+- **Stats** : tableau triable (clic sur l’en-tête), joueurs ou équipes, modes Par match / Totaux / Par 36 min (joueurs) / Avancées, filtre équipe, minimum de matchs, recherche instantanée. Joueurs : box scores vérifiés uniquement. Les valeurs manquantes sont affichées « — » et classées en dernier.
+
 ## Analytical definitions
 - Averages over played games, not roster appearances. DNP excluded from averages.
 - FG%, 3P%, FT%, eFG% and TS% computed from cumulative attempts, not an average of per-game percentages.
