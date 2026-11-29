@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+__pycache__/
+.venv/
+*.pdf
+*.csv
+*.xlsx
+/data/
+/raw/
+*.sql.local
