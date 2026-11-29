@@ -127,7 +127,7 @@ function advancedScreen(m){
   return panel('Advanced Leaderboard · '+(isTeam?'Net Rating':'Usage Rate'),table(['Nom · Club','MJ',...ms.map(x=>x[1])],ps.map(({p,a})=>advRow(p.name+' · '+p.team,a,ms)))+note);
  }
  if(tab==='game'){
-  const g=m.matches.find(x=>x.id===state.game);if(!g)return '';
+  const g=m.matches.find(x=>String(x.id)===state.game);if(!g)return '';
   const ts=m.trs.filter(t=>t.match_id===g.id);
   return panel('Advanced Game Stats',table(['Équipe','MJ',...advTeamMetrics.map(x=>x[1])],ts.map(t=>advRow(t.team_code,advancedTeam([t],m),advTeamMetrics)))+(g.verified?table(['Joueur · Club','MJ',...advPlayerMetrics.map(x=>x[1])],m.prs.filter(r=>r.match_id===g.id).map(r=>advRow(r.name+' · '+r.team_code,advancedPlayer([r],m),advPlayerMetrics))):'')+note);
  }
@@ -317,7 +317,7 @@ function proScreen(m){
  const title='<div class="profile-head"><div class="profile-monogram">'+esc(p.team)+'</div><div><div class="eyebrow">PLAYER INTELLIGENCE / '+esc(p.team)+'</div><h2>'+esc(p.name)+'</h2><p class="muted">'+p.games+' matchs · '+fmt(p.minutes,0)+' minutes'+(p.linked?'':' · identité non rapprochée')+'</p><div class="role-tags">'+(roles.length?roles.map(r=>'<span>'+esc(r)+'</span>').join(''):'<span>Profil non classé</span>')+'</div></div></div>';
  return panel('Player Profile',title+kpis([['BH /36',fmt(p.bh36,2)],['BH percentile',bh?'P'+Math.round(bh.pct):'—'],['AST /36',fmt(p.ast36)],['TS%',display(p.ts_pct,'ts_pct')],['REB /36',fmt(p.reb36)],['STL /36',fmt(p.stl36)]])+'<div class="two">'+panel('League percentiles',proPercentileBars(p,pool,['pts36','ts_pct','bh36','ast_pct','tp_pct','trb_est_pct','stl36','blk36','onoff40']))+panel('Usage vs Efficiency',proScatter(pool.filter(x=>proEligible(x,'ts_pct',40)&&proEligible(x,'usg_pct',0)),'usg_pct','ts_pct','USG%','TS%',p.key))+'</div>'+panel('Role radar · percentile league',proRadar(p,pool,b))+table(['KPI','Valeur','Rang ligue','Percentile',...(b?[b.name]:[])],proSpecs.map(([k,l])=>{const q=proBenchmark(p,k,pool);return [l,display(p[k],k),q?q.rank+' / '+q.n:'—',q?'P'+Math.round(q.pct):'—',...(b?[display(b[k],k)]:[])]}))+benchNote+'<p class="muted">Profils non exclusifs : P75 sur deux indicateurs du rôle. BH = 2×AST−TOV ; /36 par minutes cumulées. Rebonds % estimés à partir des minutes et opportunités équipe/adversaire. Activité défensive = interceptions + contres + rebonds défensifs ; ne mesure pas la défense globale.</p>')+(tab==='collective'?proCollectivePlots(m,p):'');
  }
- if(tab==='game'){const g=m.matches.find(x=>x.id===state.game);if(!g)return '';const a=m.trs.filter(t=>t.match_id===g.id).map(t=>proTeam({key:t.team_code,team:t.team_code,name:t.team_code,rs:[t]},m));return panel('Game Four Factors',table(['Équipe','ORtg','DRtg','Pace','eFG%','TOV/100','ORB%','FTM/FGA','AST/100'],a.map(t=>[t.team,fmt(t.ortg),fmt(t.drtg),fmt(t.pace),fmt(t.own.efg),fmt(t.own.tov),fmt(t.own.orb),fmt(t.own.ftm),fmt(t.ast100)])))}
+ if(tab==='game'){const g=m.matches.find(x=>String(x.id)===state.game);if(!g)return '';const a=m.trs.filter(t=>t.match_id===g.id).map(t=>proTeam({key:t.team_code,team:t.team_code,name:t.team_code,rs:[t]},m));return panel('Game Four Factors',table(['Équipe','ORtg','DRtg','Pace','eFG%','TOV/100','ORB%','FTM/FGA','AST/100'],a.map(t=>[t.team,fmt(t.ortg),fmt(t.drtg),fmt(t.pace),fmt(t.own.efg),fmt(t.own.tov),fmt(t.own.orb),fmt(t.own.ftm),fmt(t.ast100)])))}
  return '';
 }
 
@@ -376,7 +376,7 @@ function render(){
    filters+=field('team','Équipe',choose('team',[opt('all','Toutes'),...teamList]));
    const gs=m.matches.filter(g=>state.team==='all'||g.home_team===state.team||g.away_team===state.team).slice().reverse();
    filters+=field('game','Match',choose('game',gs.map(g=>opt(g.id,'J'+g.round_no+' · '+g.home_team+' – '+g.away_team+' · '+g.home_score+'–'+g.away_score))));
-   const g=gs.find(x=>x.id===state.game);
+   const g=gs.find(x=>String(x.id)===state.game);
    if(!g)body=panel('Box score','Aucun match.');
    else{
     body=panel('J'+g.round_no+' · '+(g.played_on??'Date inconnue'),'<div class="score"><span>'+esc(g.home_team)+'</span><strong>'+g.home_score+' – '+g.away_score+'</strong><span>'+esc(g.away_team)+'</span></div>'+table(['Quart-temps',...((g.periods??[]).map((_,i)=>i<4?'Q'+(i+1):'OT'+(i-3)))],[[g.home_team,...(g.periods??[]).map(q=>q[0])],[g.away_team,...(g.periods??[]).map(q=>q[1])]]));

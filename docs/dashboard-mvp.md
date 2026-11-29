@@ -1,5 +1,5 @@
 # Dashboard MVP
-Four screens based on the provided sketches: Leaderboard, Player Stats, Team Stats, Game Analysis. Default season 2026-2027 and team JSK.
+Five screens: Leaderboard, Player Stats, Team Stats, Game Analysis (the four provided sketches) plus Collective Impact. Each screen also shows advanced box-score estimates (league percentiles, ratings per 100 possessions, Four Factors, ON/OFF). Default season 2026-2027 and team JSK.
  
 ## Preview
 Static responsive frontend (vanilla JavaScript and CSS), Vercel serverless read-only API backed by Supabase REST. No third-party UI dependencies. No raw PDFs, credentials or database export in the repository.
@@ -21,4 +21,7 @@ Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unles
 - Two known JSK player attribution differences remain documented in the database. External-only fixtures remain outside the dashboard.
  
 ## Verification
-JavaScript syntax checked; all four views and player comparison rendered in a simulated DOM with a two-match JSK sample from Supabase. End-to-end browser, deployment and live REST integration testing remain pending. No deployment has been created.
+- `npm test`: JavaScript syntax check of the API and the frontend.
+- Browser smoke test (headless Chromium, desktop and 390 px mobile) against a local mock of `/api/stats` with synthetic data: login (wrong and correct password), all five screens, every filter, no runtime errors, no NaN/undefined in the output, no horizontal overflow on mobile.
+- A Vercel preview is deployed for each push to this branch. It returns 503 until the three environment variables above are set, and 502 while the Supabase project is paused.
+- Still pending: a run of the preview against the live Supabase data.
