@@ -11,8 +11,8 @@ const add=(a,b)=>a==null||b==null?null:a+b;
 const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['steals','Interceptions'],['fg_pct','FG %'],['tp_pct','3P %'],['ft_pct','LF %'],['blocks','Contres'],['turnovers','Balles perdues']];
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
-let data=null,tab='leader',state={season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3};
-const titles={leader:'Leaderboard',player:'Player Stats',team:'Team Stats',game:'Game Analysis'};
+let data=null,tab='leader',state={season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median'};
+const titles={leader:'Leaderboard',player:'Player Stats',team:'Team Stats',game:'Game Analysis',collective:'Collective Impact'};
 function stats(rs){
  const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
  const o={games:rs.length,seconds_played:mean(rs,'seconds_played'),reb:add(mean(rs,'off_rebounds'),mean(rs,'def_rebounds')),fg_pct:pct(add(fg2,fg3),add(fa2,fa3)),tp_pct:pct(fg3,fa3),ft_pct:pct(ft,fta),fg:div(add(fg2,fg3),rs.length),fga:div(add(fa2,fa3),rs.length),tp:div(fg3,rs.length),tpa:div(fa3,rs.length),ft:div(ft,rs.length),fta:div(fta,rs.length),fga_total:add(fa2,fa3),tpa_total:fa3,fta_total:fta};
@@ -134,6 +134,80 @@ function advancedScreen(m){
  return '';
 }
 
+
+function ciMean(xs){const a=xs.filter(Number.isFinite);return a.length?total(a)/a.length:null}
+function ciCorr(rows,x,y){
+ const a=rows.filter(r=>finite(r[x],r[y]));if(a.length<5)return {n:a.length,r:null,lo:null,hi:null};
+ const pearson=b=>{const mx=ciMean(b.map(r=>r[x])),my=ciMean(b.map(r=>r[y]));const vx=total(b.map(r=>(r[x]-mx)**2)),vy=total(b.map(r=>(r[y]-my)**2));return div(total(b.map(r=>(r[x]-mx)*(r[y]-my))),Math.sqrt(vx*vy))};
+ const r=pearson(a),loo=a.length>=6?a.map((_,i)=>pearson(a.filter((_,j)=>i!==j))).filter(Number.isFinite):[];
+ return {n:a.length,r,lo:loo.length?Math.min(...loo):null,hi:loo.length?Math.max(...loo):null};
+}
+function ciGames(p,m){
+ return p.rs.map(r=>{
+  const g=m.matchMap.get(r.match_id),t=m.trs.find(t=>t.match_id===r.match_id&&t.team_code===p.team);
+  const o=m.trs.find(t=>t.match_id===r.match_id&&t.team_code!==p.team);
+  if(!g||!t||!o||!g.verified||!(r.seconds_played>0))return null;
+  const a=advancedPlayer([r],m),b=advancedTeam([t],m),home=g.home_team===p.team,margin=home?g.home_score-g.away_score:g.away_score-g.home_score;
+  const otherPts=calc((x,y)=>x-y,t.points,r.points),otherFga=calc((x,y)=>x-y,fga(t),fga(r)),otherFta=calc((x,y)=>x-y,t.ft_attempted,r.ft_attempted),otherFgm=calc((x,y)=>x-y,fgm(t),fgm(r));
+  const otherAst=calc((x,y)=>x-y,t.assists,r.assists);
+  const otherShots=calc((x,y)=>x+.44*y,otherFga,otherFta);
+  return {r,t,o,id:g.id,j:g.round_no,opp:home?g.away_team:g.home_team,home,margin,win:margin>0,usg:a.usg_pct,ts:a.ts_pct,ortg:b.ortg,net:b.netrtg,otherPts,otherAst,otherFgm,otherShots,otherTS:otherShots>0?pct(otherPts,2*otherShots):null,otherAstRate:otherFgm>0?pct(otherAst,otherFgm):null};
+ }).filter(Boolean).sort((a,b)=>a.j-b.j||String(a.id).localeCompare(String(b.id)));
+}
+function ciSummary(rs,m){
+ const a=advancedPlayer(rs.map(x=>x.r),m),t=advancedTeam(rs.map(x=>x.t),m);
+ return {n:rs.length,wins:rs.filter(x=>x.win).length,usg:a.usg_pct,ts:a.ts_pct,pts:a.points,ast:a.assists,astTov:a.ast_tov,otherPts:mean(rs,'otherPts'),otherAst:mean(rs,'otherAst'),otherTS:pct(sum(rs,'otherPts'),calc(x=>2*x,sum(rs,'otherShots'))),otherAstRate:pct(sum(rs,'otherAst'),sum(rs,'otherFgm')),ortg:t.ortg,net:t.netrtg,margin:mean(rs,'margin'),onoff:a.onoff40};
+}
+function ciSplit(rows,threshold){
+ const valid=rows.filter(r=>Number.isFinite(r.usg)),s=valid.map(r=>r.usg).sort((a,b)=>a-b);
+ const med=s.length?(s[Math.floor((s.length-1)/2)]+s[Math.floor(s.length/2)])/2:null;
+ const cut=threshold==='median'?med:Number(threshold);
+ return {cut,hi:valid.filter(r=>r.usg>cut),lo:valid.filter(r=>r.usg<=cut),excluded:rows.length-valid.length};
+}
+function ciPairs(rows){
+ const gs=groups(rows.filter(r=>Number.isFinite(r.usg)),r=>r.opp),pairs=[],excluded=[];
+ for(const g of gs){
+  if(g.length!==2){excluded.push(g[0].opp+' ('+g.length+' match(s))');continue}
+  const [lo,hi]=g.slice().sort((a,b)=>a.usg-b.usg);
+  if(Math.abs(hi.usg-lo.usg)<1e-9){excluded.push(lo.opp+' (usage identique)');continue}
+  pairs.push({lo,hi,opp:lo.opp});
+ }
+ return {pairs,excluded};
+}
+function ciConcentration(m,team){
+ return m.matches.filter(g=>g.verified&&(g.home_team===team||g.away_team===team)).map(g=>{
+  const rs=m.prs.filter(r=>r.match_id===g.id&&r.team_code===team),t=m.trs.find(t=>t.match_id===g.id&&t.team_code===team);
+  if(!t||!rs.length||rs.some(r=>!r.linked)||new Set(rs.map(r=>r.key)).size!==rs.length||sum(rs,'seconds_played')==null||Math.abs(sum(rs,'seconds_played')-t.seconds_played)>30)return {j:g.round_no,n:rs.length,hhi:null,top:null};
+  const u=rs.map(uses),s=total(u);
+  if(!(s>0)||u.some(x=>x<0))return {j:g.round_no,n:rs.length,hhi:null,top:null};
+  const shares=u.map(x=>x/s).sort((a,b)=>b-a),hhi=total(shares.map(x=>x*x));
+  return {j:g.round_no,n:rs.length,hhi,top:shares[0]*100,effective:1/hhi};
+ });
+}
+function collectiveScreen(m,p){
+ const all=m.matches.filter(g=>g.home_team===p.team||g.away_team===p.team),verified=all.filter(g=>g.verified);
+ const rows=ciGames(p,m),split=ciSplit(rows,state.ciThreshold),a=ciSummary(rows,m),hi=ciSummary(split.hi,m),lo=ciSummary(split.lo,m);
+ const valid=rows.filter(r=>Number.isFinite(r.usg)),wins=rows.filter(r=>r.win),loss=rows.filter(r=>!r.win),paired=ciPairs(rows);
+ const adv=advancedPlayer(rows.map(r=>r.r),m);
+ const val=x=>fmt(x),sign=x=>Number.isFinite(x)?(x>0?'+':'')+fmt(x):'—';
+ const d=(a,b)=>calc((a,b)=>a-b,a,b);
+ const summaryRow=(label,x)=>[label,x.n,x.wins,display(pct(x.wins,x.n),'win_pct'),val(x.usg),val(x.ts),val(x.pts),val(x.otherPts),val(x.otherAst),val(x.otherTS),val(x.otherAstRate),val(x.ortg),val(x.net),val(x.margin),val(x.onoff)];
+ const corMetrics=[['otherPts','Points coéquipiers'],['otherAst','Passes coéquipiers'],['otherTS','TS% coéquipiers'],['otherAstRate','AST / FGM coéquipiers (proxy)'],['ortg','ORtg équipe'],['net','Net Rating équipe'],['margin','Différentiel équipe'],['ts','TS% joueur']];
+ const cr=corMetrics.map(([k,label])=>{const c=ciCorr(rows,'usg',k),w=ciCorr(wins,'usg',k),l=ciCorr(loss,'usg',k);return [label,c.n,fmt(c.r,2),c.lo==null?'—':fmt(c.lo,2)+' à '+fmt(c.hi,2),fmt(w.r,2)+' (n='+w.n+')',fmt(l.r,2)+' (n='+l.n+')']});
+ const con=ciConcentration(m,p.team),cn=con.filter(x=>Number.isFinite(x.hhi));
+ const squad=m.players.filter(x=>x.team===p.team).map(x=>{const rr=ciGames(x,m),ad=advancedPlayer(rr.map(r=>r.r),m),c=ciCorr(rr,'usg','otherAst'),s=ciSummary(rr,m);return {x,ad,c,s}}).sort((a,b)=>a.x.name.localeCompare(b.x.name));
+ const same=paired.pairs.map(({opp,lo,hi})=>[opp,'J'+lo.j+(lo.home?' D':' E'),'J'+hi.j+(hi.home?' D':' E'),val(lo.usg)+' → '+val(hi.usg),sign(d(hi.otherAst,lo.otherAst)),sign(d(hi.otherTS,lo.otherTS)),sign(d(hi.ortg,lo.ortg)),sign(d(hi.margin,lo.margin))]);
+ const note='<div class="notice">Analyse descriptive, pas un verdict sur un joueur. USG mesure les actions terminées, non les touches ni le temps de balle. Les points des coéquipiers diminuent mécaniquement lorsque la part du joueur augmente à score constant. Les adversaires, domicile/extérieur, rotations, niveau des coéquipiers et scénario du match peuvent expliquer les associations.</div>';
+ return note+panel('Collective Impact · '+p.name,kpis([['Matchs analysés',rows.length+' / '+all.length],['Box scores validés',verified.length+' / '+all.length],['USG%',display(adv.usg_pct,'usg_pct')],['TS%',display(adv.ts_pct,'ts_pct')],['AST/TOV',fmt(adv.ast_tov,2)],['Écart ON−OFF /40',sign(adv.onoff40)]])+ '<p class="muted">'+esc(p.name)+' · '+p.rs.length+' apparitions en box scores validés · '+rows.length+' avec deux lignes équipe et temps de jeu positif · '+valid.length+' avec USG calculable. '+(p.linked?'Identité rapprochée.':'Attention : identité non rapprochée.')+' ON/OFF brut : '+adv.pm_games+' matchs, '+fmt(adv.on_minutes,0)+' min ON / '+fmt(adv.off_minutes,0)+' min OFF.</p>')+
+ panel('Dépendance offensive · équipe',kpis([['Part actions terminées',display(adv.usage_share_pct,'usage_share_pct')],['Part tirs',display(adv.fga_share_pct,'fga_share_pct')],['Part points',display(adv.pts_share_pct,'pts_share_pct')],['Part passes',display(adv.ast_share_pct,'ast_share_pct')],['Top usage actions équipe',fmt(ciMean(cn.map(x=>x.top)))+' %'],['Joueurs effectifs (1/HHI)',fmt(ciMean(cn.map(x=>x.effective)),2)]])+'<p class="muted">Concentration calculée match par match sur actions terminées par joueurs (HHI = somme des parts au carré, nombre effectif = 1/HHI). Couverture '+cn.length+'/'+con.length+' box scores validés : identités rapprochées, minutes cohérentes et actions disponibles. Les pertes collectives non attribuées ne sont pas comptées. Ne mesure pas la circulation réelle du ballon.</p>'+trend([{name:'Part du premier utilisateur (%)',color:'#007e74',values:con.map(x=>x.top)}],con.map(x=>'J'+x.j),'usage_share_pct'))+
+ panel('Impact selon l’usage · tous les matchs éligibles', '<p class="muted">Seuil : '+fmt(split.cut,2)+' % ('+(state.ciThreshold==='median'?'médiane descriptive, recalculée sur les filtres':'fixé avant lecture des résultats')+'). Haut : strictement supérieur ; bas : inférieur ou égal. '+split.excluded+' sans USG exclu(s) du split, pas du tableau d’historique. Taux calculés sur sommes, autres indicateurs par match.</p>'+table(['Groupe','MJ','V','V%','USG%','TS%','PTS joueur','PTS autres','AST autres','TS% autres','AST/FGM autres %','ORtg','Net Rating','Marge','ON−OFF /40'],[summaryRow('Tous',a),summaryRow('Usage haut',hi),summaryRow('Usage bas',lo),summaryRow('Victoires',ciSummary(wins,m)),summaryRow('Défaites',ciSummary(loss,m))])+(Math.min(hi.n,lo.n)<5?'<p class="muted">Petit groupe : moins de 5 matchs, comparaison très fragile.</p>':'')+'<p class="muted">Ne pas choisir le seuil qui maximise l’écart de victoires. Les groupes victoires/défaites sont descriptifs et peuvent induire un biais de conditionnement.</p>')+
+ panel('Robustesse · corrélations et sensibilité',table(['Usage vs indicateur','N','Pearson r','Plage retrait 1 match','Victoires','Défaites'],cr)+'<p class="muted">Pearson par match, minimum 5 observations valides (6 pour le retrait d’un match). La plage leave-one-out mesure la sensibilité à un seul match, pas un intervalle de confiance. Pas de classement causal ni de score composite. Les corrélations dans les victoires/défaites ne sont pas des ajustements causaux.</p>')+
+ panel('Contrôle partiel · même adversaire',table(['Adversaire','USG bas','USG haut','USG%','Δ AST autres','Δ TS autres (pts)','Δ ORtg','Δ marge'],same)+'<p class="muted">Δ = haut moins bas. '+paired.pairs.length+' paires exactes de deux matchs avec USG connu. D/E = domicile/extérieur. Adversaires non appariés : '+esc(paired.excluded.join(', ')||'aucun')+'. Ne contrôle pas le domicile, les rotations ni le scénario.</p>')+
+ panel('Comparaison de tout l’effectif · mêmes règles',table(['Joueur','MJ','MIN/m','PTS','USG%','TS%','AST%','AST/TOV','Part tirs %','ON−OFF /40','r USG/AST autres','N corr.'],squad.map(({x,ad,c,s})=>[x.name+(x.linked?'':' *'),s.n,time(ad.seconds_played),val(ad.points),val(ad.usg_pct),val(ad.ts_pct),val(ad.ast_pct),fmt(ad.ast_tov,2),val(ad.fga_share_pct),sign(ad.onoff40),fmt(c.r,2),c.n]))+'<p class="muted">Tous les joueurs avec données, ordre alphabétique (pas de sélection selon les points ou le signe du résultat). Comparer les tailles d’échantillon ; les petits volumes ne permettent pas de conclure.</p>')+
+ panel('Audit · historique complet des apparitions éligibles',table(['J','Adversaire','D/E','MIN','USG%','TS%','PTS joueur','PTS autres','AST autres','TS% autres','ORtg','Marge','+/-'],rows.map(x=>['J'+x.j,x.opp,x.home?'D':'E',time(x.r.seconds_played),val(x.usg),val(x.ts),x.r.points,x.otherPts,x.otherAst,val(x.otherTS),val(x.ortg),sign(x.margin),x.r.plus_minus??'—'])))+
+ panel('Protocole prospectif · éviter le biais de sélection','<p>Avant le prochain match : définir le rôle et les seuils, relever toutes les rencontres, y compris les échecs, et comparer à adversaire et contexte similaires. Objectif principal : efficacité collective (ORtg et Net Rating), non les points individuels. Mesurer aussi les passes et l’efficacité des coéquipiers. Pour un effet causal, tester des rotations comparables avec play-by-play et tracking (touches, durée de possession, passes potentielles, tirs assistés). Les box scores seuls ne permettent pas d’attribuer une intention.</p>');
+}
+
 function render(){
  const m=model(),teamList=data.teams.map(t=>opt(t.code,t.name||t.code));
  $('page-title').textContent=titles[tab];
@@ -166,6 +240,12 @@ function render(){
      (b?'<div class="two">'+panel('Comparaison des joueurs',compare(a,b))+panel('Index comparatif (moyenne ligue)',radar(a,b,stats(m.prs)))+'</div>':'')+
      panel('Historique individuel',table(['Journée','Adversaire','MIN','PTS','REB','AST','STL','TOV'],a.rs.slice().sort((x,y)=>m.matchMap.get(x.match_id).round_no-m.matchMap.get(y.match_id).round_no).map(r=>{const g=m.matchMap.get(r.match_id);return ['J'+g.round_no,g.home_team===a.team?g.away_team:g.home_team,time(r.seconds_played),r.points,add(r.off_rebounds,r.def_rebounds),r.assists,r.steals,r.turnovers]})));
    }
+ }else if(tab==='collective'){
+   filters+=field('team','Équipe',choose('team',teamList));
+   const ps=m.players.filter(p=>p.team===state.team).sort((a,b)=>a.name.localeCompare(b.name));
+   filters+=field('player','Joueur',choose('player',ps.map(p=>opt(p.key,p.name))));
+   filters+=field('ciThreshold','Seuil USG',[opt('median','Médiane'),opt('20','20 %'),opt('25','25 %'),opt('30','30 %')]);
+   const p=ps.find(p=>p.key===state.player);body=p?collectiveScreen(m,p):panel('Impact collectif','Aucune donnée disponible.');
  }else if(tab==='team'){
    filters+=field('team','Équipe',choose('team',teamList));
    const a=m.teams.find(p=>p.key===state.team);
