@@ -30,3 +30,11 @@ td.sorted{color:#fff;font-weight:700}
 .stats-table{max-height:70vh}.stats-table thead th{position:sticky;top:0;z-index:2}.stats-table thead th:first-child{z-index:3}
 table.stats td:first-child{max-width:190px;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:520px){.stats-bar input{min-width:0;flex:1 1 100%}.segs{width:100%}.segs .seg{flex:1;padding:9px 6px}}
+/* Graphiques */
+.chart.viz{max-height:none;height:auto}.chart.viz text.lbl{fill:#a4b7ce;font-size:11px}.chart.viz text.lbl-on{fill:#edf3fb;font-size:12px;font-weight:800;paint-order:stroke;stroke:#111b2b;stroke-width:3px}.chart.viz text.val{fill:#dce7f5;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.chart.viz [data-tip]{cursor:crosshair}.chart.viz g[data-tip]:hover rect[rx]{filter:brightness(1.25)}
+.viz-title{font-size:13px;margin:4px 0 6px;color:#a9c9ed;text-transform:uppercase;letter-spacing:.6px}
+.key{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 5px 0 2px;vertical-align:-1px}
+#viz-tip{position:fixed;z-index:50;pointer-events:none;background:#0b1422;border:1px solid #3d5e86;color:#edf3fb;padding:7px 10px;border-radius:7px;font-size:12px;font-weight:600;box-shadow:0 8px 24px #0008;max-width:280px}
+.viz-wrap{overflow-x:auto;scrollbar-width:thin}.viz-wrap>.chart.viz{min-width:620px}
+@media(max-width:520px){.chart.viz text.lbl,.chart.viz text.val{font-size:14px}.chart.viz text.lbl-on{font-size:15px}}
