@@ -12,7 +12,7 @@ const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['stea
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
 let data=null,tab='standings',state={season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh36',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:''};
-const titles={scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaderboard',player:'Player Stats',team:'Team Stats',game:'Game Analysis',collective:'Collective Impact'};
+const titles={coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaderboard',player:'Player Stats',team:'Team Stats',game:'Game Analysis',collective:'Collective Impact'};
 function stats(rs){
  const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
  const o={games:rs.length,seconds_played:mean(rs,'seconds_played'),reb:add(mean(rs,'off_rebounds'),mean(rs,'def_rebounds')),fg_pct:pct(add(fg2,fg3),add(fa2,fa3)),tp_pct:pct(fg3,fa3),ft_pct:pct(ft,fta),fg:div(add(fg2,fg3),rs.length),fga:div(add(fa2,fa3),rs.length),tp:div(fg3,rs.length),tpa:div(fa3,rs.length),ft:div(ft,rs.length),fta:div(fta,rs.length),fga_total:add(fa2,fa3),tpa_total:fa3,fta_total:fta};
@@ -508,6 +508,45 @@ function scoutScreen(m,us,them){
   panel('Plan de match · KPI',plan);
 }
 
+// ---- Coaching Intelligence (descriptif ; le prédictif attend le moteur validé) ----
+function pearson(xs,ys){const p=xs.map((x,i)=>[x,ys[i]]).filter(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)),n=p.length;if(n<3)return {r:null,n};const mx=p.reduce((s,[x])=>s+x,0)/n,my=p.reduce((s,[,y])=>s+y,0)/n;let sxy=0,sx=0,sy=0;for(const [x,y] of p){sxy+=(x-mx)*(y-my);sx+=(x-mx)**2;sy+=(y-my)**2}return {r:sx>0&&sy>0?sxy/Math.sqrt(sx*sy):null,n}}
+function coachDrivers(m,team){
+ const games=m.trs.map(t=>{const o=m.trs.find(x=>x.match_id===t.match_id&&x.team_code!==t.team_code),g=m.matchMap.get(t.match_id);if(!o||!g)return null;const a=proTeam({key:t.team_code,team:t.team_code,name:t.team_code,rs:[t]},m);const margin=(g.home_team===t.team_code?1:-1)*(g.home_score-g.away_score);return {team:t.team_code,margin,a}}).filter(Boolean);
+ const specs=[['efg','Écart eFG% (nous − eux)',x=>calc((a,b)=>a-b,x.a.own.efg,x.a.opp.efg)],['tov','Écart pertes /100 (eux − nous)',x=>calc((a,b)=>b-a,x.a.own.tov,x.a.opp.tov)],['orb','Écart rebond offensif %',x=>calc((a,b)=>a-b,x.a.own.orb,x.a.opp.orb)],['ftm','Écart LF réussis / tir',x=>calc((a,b)=>a-b,x.a.own.ftm,x.a.opp.ftm)],['pace','Rythme du match',x=>x.a.pace],['ast','Passes /100 poss.',x=>x.a.ast100]];
+ const block=(rows,label)=>{const res=specs.map(([k,l,f])=>({l,...pearson(rows.map(f),rows.map(x=>x.margin))}));
+  const W=1000,rh=34,L=300,R=90,H=res.length*rh+30,pw=W-L-R,x=v=>L+pw*(v+1)/2;
+  let s='<line x1="'+x(0)+'" x2="'+x(0)+'" y1="0" y2="'+(H-24)+'" stroke="var(--muted)"/>';[-1,-.5,0,.5,1].forEach(v=>{s+='<text x="'+x(v)+'" y="'+(H-6)+'" text-anchor="middle">'+(v>0?'+':'')+String(v).replace('.',',')+'</text>'});
+  res.forEach((d,i)=>{const y0=6+i*rh;s+='<g'+tip(d.l+' · r = '+(d.r==null?'—':fmt(d.r,2))+' · n = '+d.n+' matchs')+'><rect x="0" y="'+y0+'" width="'+W+'" height="'+rh+'" fill="transparent"/><text x="'+(L-12)+'" y="'+(y0+21)+'" text-anchor="end" class="lbl">'+esc(d.l)+'</text>'+(d.r==null?'<text x="'+x(0)+'" y="'+(y0+21)+'" class="lbl" text-anchor="middle">n insuffisant</text>':'<rect x="'+Math.min(x(0),x(d.r))+'" y="'+(y0+8)+'" width="'+Math.max(2,Math.abs(x(d.r)-x(0)))+'" height="'+(rh-16)+'" rx="3" fill="'+(d.r>=0?VZ.pos:VZ.neg)+'"/><text x="'+(Math.max(x(0),x(d.r))+8)+'" y="'+(y0+21)+'" class="val">'+fmt(d.r,2)+'</text>')+'</g>'});
+  return '<h3 class="viz-title">'+esc(label)+' · '+rows.length+' matchs</h3><div class="viz-wrap"><svg class="chart viz" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Corrélation avec l’écart final">'+s+'</svg></div>'};
+ const mine=games.filter(x=>x.team===team);
+ return block(games,'Toute la ligue')+(mine.length>=3?block(mine,team):'<p class="muted">'+esc(team)+' : moins de 3 matchs, corrélation non calculée.</p>')+'<p class="muted">Coefficient de corrélation (r, de −1 à +1) entre chaque écart et l’écart final du match. Association descriptive sur les matchs filtrés : ce n’est ni une cause ni une prédiction ; avec peu de matchs, r est très instable.</p>';
+}
+function coachDependency(m,team){
+ const t=m.teams.find(x=>x.team===team);if(!t)return '<p class="muted">Aucune donnée.</p>';
+ const ps=m.players.filter(p=>p.team===team).map(p=>({p,adv:advancedPlayer(p.rs,m)})).filter(x=>Number.isFinite(x.adv.pts_share_pct)).sort((a,b)=>b.adv.pts_share_pct-a.adv.pts_share_pct);
+ if(!ps.length)return '<p class="muted">Aucun box score vérifié.</p>';
+ const top=ps[0].p,cn=ciConcentration(m,team).filter(x=>Number.isFinite(x.hhi)),eff=ciMean(cn.map(x=>x.effective));
+ const rows=top.rs.map(r=>({r,c:gameCtx(r,m)})).filter(x=>x.c&&Number.isFinite(x.r.points));
+ const med=rows.map(x=>x.r.points).sort((a,b)=>a-b),md=med.length?(med[Math.floor((med.length-1)/2)]+med[Math.floor(med.length/2)])/2:null;
+ const hi=rows.filter(x=>x.r.points>md),lo=rows.filter(x=>x.r.points<=md),rec=g=>g.filter(x=>x.c.win).length+'-'+g.filter(x=>x.c.win===false).length;
+ const bars=ps.slice(0,6).map(x=>'<div class="pct-row"'+tip(x.p.name+' · '+fmt(x.adv.pts_share_pct)+' % des points · '+fmt(x.adv.usage_share_pct)+' % des actions')+'><span>'+esc(x.p.name)+'</span><div class="pct-track"><i style="width:'+Math.min(100,x.adv.pts_share_pct*2)+'%"></i></div><strong>'+fmt(x.adv.pts_share_pct)+' %</strong><small>actions '+fmt(x.adv.usage_share_pct)+' %</small></div>').join('');
+ return '<p class="muted">1re option : <strong>'+esc(top.name)+'</strong> (médiane '+fmt(md,0)+' pts)</p>'+kpis([['Part des points',fmt(ps[0].adv.pts_share_pct)+' %'],['Joueurs effectifs (moy.)',fmt(eff,2)],['Bilan au-dessus de sa médiane',hi.length?rec(hi):'—'],['Bilan sinon',lo.length?rec(lo):'—']])+'<div class="percentiles dna">'+bars+'</div><p class="muted">Part des points et des actions de l’équipe dans les matchs du joueur (barre à l’échelle 0–50 %). Bilans selon que la 1re option dépasse ou non sa médiane de points : comparaison descriptive, influencée par l’adversaire et le contexte.</p>';
+}
+function coachBench(m,team){
+ const ms=m.matches.filter(g=>g.verified&&(g.home_team===team||g.away_team===team));
+ const rows=ms.map(g=>{const rs=m.prs.filter(r=>r.match_id===g.id&&r.team_code===team);if(!rs.length||rs.some(r=>typeof r.starter!=='boolean'))return null;const st=rs.filter(r=>r.starter),bn=rs.filter(r=>!r.starter);const home=g.home_team===team;return {win:(home?g.home_score-g.away_score:g.away_score-g.home_score)>0,st,bn}}).filter(Boolean);
+ if(!rows.length)return '<p class="muted">Statut titulaire indisponible.</p>';
+ const line=(label,grp)=>{const st=grp.flatMap(x=>x.st),bn=grp.flatMap(x=>x.bn),n=grp.length;const S=stats(st),B=stats(bn);const pS=sum(st,'points'),pB=sum(bn,'points');return [label,n,fmt(div(pS,n)),fmt(div(pB,n)),fmt(pct(pB,add(pS,pB))),fmt(S.ts_pct),fmt(B.ts_pct),time(div(sum(bn,'seconds_played'),n))]};
+ return table(['Groupe','MJ','PTS titulaires','PTS banc','Part du banc %','TS% titulaires','TS% banc','MIN banc / match'],[line('Tous les matchs',rows),line('Victoires',rows.filter(x=>x.win)),line('Défaites',rows.filter(x=>!x.win))])+'<p class="muted">Approximation des « configurations » à partir du statut titulaire de la feuille de match. Les vrais cinq de base et leurs minutes communes nécessitent le play-by-play.</p>';
+}
+function unavailable(title,text,fields){return panel(title,'<div class="state-empty"><strong>Indisponible pour l’instant</strong><p>'+esc(text)+'</p><p class="muted">Champs attendus : '+fields.map(f=>'<code>'+esc(f)+'</code>').join(', ')+'.</p></div>')}
+function coachScreen(m,team){
+ return panel('Leviers de performance · corrélations',coachDrivers(m,team))+
+  panel('Dépendance offensive · '+team,coachDependency(m,team))+panel('Titulaires et banc · '+team,coachBench(m,team))+
+  unavailable('Probabilité avant match','Aucun modèle validé n’est branché : aucune probabilité n’est affichée. Le panneau s’activera avec un modèle validé chronologiquement (sans fuite de données futures).',['match_id','team_code','win_probability','model_version','data_cutoff','train_window','validation (Brier, log loss, calibration)','n_train','computed_at'])+
+  unavailable('Comparaison des configurations (cinq sur le terrain)','Nécessite les entrées et sorties de joueurs (play-by-play), absentes des feuilles FIBA importées.',['match_id','lineup (5 player_id)','seconds','points_for','points_against','possessions']);
+}
+
 // ---- Classement & Stats (style NBA.com) ----
 function standings(m){
  const rows=new Map(data.teams.map(t=>[t.code,{team:t.code,name:t.name||t.code,games:[]}]));
@@ -585,7 +624,10 @@ function render(){
  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
  let filters=field('season','Saison',choose('season',[...new Set(data.matches.map(x=>x.season_code))].map(x=>opt(x))))+'<div class="field"><label>Compétition</label><input value="PRO A – Tunisie" readonly></div>'+field('phase','Phase',choose('phase',[opt('all','Toutes'),...new Set(data.rounds.filter(r=>r.season_code===state.season).map(r=>r.phase))].map(x=>Array.isArray(x)?x:opt(x))));
  let body='';
- if(tab==='scout'){
+ if(tab==='coach'){
+   filters+=field('team','Équipe',choose('team',teamList));
+   body=coachScreen(m,state.team);
+ }else if(tab==='scout'){
    filters+=field('team','Mon équipe',choose('team',teamList));
    filters+=field('scoutOpp','Adversaire',choose('scoutOpp',teamList.filter(([k])=>k!==state.team)));
    body=state.scoutOpp?scoutScreen(m,state.team,state.scoutOpp):panel('Scouting','<p class="muted">Choisis un adversaire.</p>');
