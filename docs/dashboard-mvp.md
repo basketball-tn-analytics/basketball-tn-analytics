@@ -20,6 +20,12 @@ Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unles
 - **Game log** : tous les matchs vérifiés, résultat et score, MIN à EFF, tirs réussis/tentés ; meilleur match de la saison encadré par statistique (à partir de 3 matchs).
 - **Comparaison** jusqu’à 3 joueurs (champ « Comparer aussi à ») : base, tir, /36 et indicateurs avancés, meilleure valeur encadrée (volumes MJ, minutes, USG% non classés).
 
+## Team Hub (onglet Team Stats)
+- **ADN de l’équipe** : rang parmi les équipes sur 10 dimensions (rythme, ORtg, DRtg, eFG%, TOV%, OREB%, DREB%, FTA/FGA, 3PAr, AST/FGM) avec une étiquette descriptive.
+- **Évolution du Net Rating** : barres par match + moyenne glissante sur 3 matchs.
+- **Splits** (domicile/extérieur, V/D, 5 derniers, phases) et **game log** avec ratings et Four Factors par match.
+- **ACP / clusters** : état « indisponible » explicite et liste des champs attendus de l’API ; aucun résultat simulé.
+
 ## Graphiques
 - **Course au classement** (Classement) : bilan cumulé victoires − défaites après chaque journée ; l’équipe mise en avant en bleu, les autres en gris (focus + contexte, pas de palette à 12 couleurs).
 - **Top 10** (Stats) : barres classées sur la colonne triée, rouge pour les valeurs négatives ; barre de fond proportionnelle dans la colonne triée du tableau.
