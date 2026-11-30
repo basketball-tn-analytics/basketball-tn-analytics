@@ -5,54 +5,26 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
+import {mockData} from './mock-data.mjs';
+
+const require = createRequire(import.meta.url);
+const {compute} = require('../api/models.js');
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PASSWORD = 'smoke-test';
 
-// Générateur pseudo-aléatoire déterministe (résultats reproductibles).
-let seed = 42;
-const rnd = (a, b) => { seed = (seed * 1103515245 + 12345) % 2147483648; return a + (seed % (b - a + 1)); };
-
-function mockData() {
-  const codes = ['JSK', 'EST', 'USM', 'CA'];
-  const teams = codes.map(code => ({code, name: 'Équipe ' + code}));
-  const matches = [], teamStats = [], playerStats = [], links = [];
-  const fixtures = [['JSK', 'EST'], ['USM', 'CA'], ['JSK', 'USM'], ['EST', 'CA'], ['JSK', 'CA'], ['EST', 'USM']];
-  let id = 0;
-  for (let round = 1; round <= 8; round++) {
-    for (const [a, b] of fixtures.slice(((round - 1) % 3) * 2, ((round - 1) % 3) * 2 + 2)) {
-      const [home, away] = round % 2 ? [a, b] : [b, a];
-      id++;
-      const totals = {};
-      for (const t of [home, away]) {
-        const lines = [];
-        for (let j = 1; j <= 9; j++) {
-          const fg2 = rnd(0, 7), fg3 = rnd(0, 3), ft = rnd(0, 4);
-          const line = {seconds_played: j <= 5 ? 1600 : 800, points: 2 * fg2 + 3 * fg3 + ft, fg2_made: fg2, fg2_attempted: fg2 + rnd(0, 6), fg3_made: fg3, fg3_attempted: fg3 + rnd(0, 4), ft_made: ft, ft_attempted: ft + rnd(0, 2), off_rebounds: rnd(0, 3), def_rebounds: rnd(0, 6), assists: rnd(0, 5), steals: rnd(0, 3), turnovers: rnd(0, 4), blocks: rnd(0, 2), fouls: rnd(0, 4), fouls_drawn: rnd(0, 4), efficiency: rnd(-2, 20)};
-          lines.push(line);
-          playerStats.push({match_id: id, team_code: t, player_id: t + '-' + j, jersey: j, source_name: t + ' Joueur ' + j, played: true, starter: j <= 5, plus_minus: rnd(-12, 12), ...line});
-        }
-        const sum = {};
-        for (const k of Object.keys(lines[0])) sum[k] = lines.reduce((s, l) => s + l[k], 0);
-        sum.seconds_played = 12000;
-        totals[t] = sum;
-        teamStats.push({match_id: id, team_code: t, ...sum});
-      }
-      let hs = totals[home].points, as = totals[away].points;
-      if (hs === as) { totals[home].points++; teamStats.at(-2).points++; hs++; }
-      const q = s => [Math.floor(s / 4), Math.floor(s / 4), Math.floor(s / 4), s - 3 * Math.floor(s / 4)];
-      const hq = q(hs), aq = q(as);
-      matches.push({id, season_code: '2026-2027', round_no: round, home_team: home, away_team: away, played_on: '2026-10-' + String(round + 1).padStart(2, '0'), home_score: hs, away_score: as, status: 'final', verified: round !== 8, periods: hq.map((h, i) => [h, aq[i]])});
-    }
-  }
-  for (const c of codes) for (let j = 1; j <= 8; j++) links.push({player_id: c + '-' + j, canonical_key: c + '-c' + j, canonical_name: c + ' Joueur ' + j, team_code: c});
-  const rounds = Array.from({length: 8}, (_, i) => ({season_code: '2026-2027', round_no: i + 1, phase: i < 6 ? 'regular' : 'playoffs'}));
-  return {matches, teams, rounds, teamStats, playerStats, links};
-}
-
-const body = JSON.stringify(mockData());
+const data = mockData();
+const body = JSON.stringify(data);
 const types = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'};
 const server = http.createServer((req, res) => {
+  if (req.url.startsWith('/api/models')) {
+    const ok = req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
+    if (!ok) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
+    const q = new URL(req.url, 'http://local').searchParams;
+    return compute(q.get('kind'), {season: q.get('season') || undefined, phase: q.get('phase') || undefined}, async () => data)
+      .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); });
+  }
   if (req.url.startsWith('/api/stats')) {
     const ok = req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
     res.writeHead(ok ? 200 : 401, {'content-type': 'application/json'});
@@ -113,6 +85,12 @@ try {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (overflow > 1) fail(`${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
     }
+    // Le panneau ACP/clusters est servi par /api/models et ne doit pas tomber en erreur.
+    await page.click('[data-tab="team"]');
+    await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Profils de jeu') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`${viewport.width}px · ACP : calcul jamais terminé`));
+    const dnaText = await page.textContent('#content');
+    if (dnaText.includes('n’a pas abouti')) fail(`${viewport.width}px · ACP : erreur de l'endpoint`);
+    if (!/Clusters de matchs|Données insuffisantes/.test(dnaText)) fail(`${viewport.width}px · ACP : résultat absent`);
     // L'état est conservé dans l'URL.
     await page.click('[data-tab="stats"]');
     if (!(await page.evaluate(() => location.hash)).includes('tab=stats')) fail('état non conservé dans l’URL');

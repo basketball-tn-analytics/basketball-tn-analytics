@@ -68,3 +68,5 @@ nav button[aria-current=page]{color:#fff}
 .gl-card dl{margin:0;display:grid;gap:4px}.gl-card dt{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:#aebfd4;font-weight:700;margin-top:6px}.gl-card dd{margin:0;font-size:13px;line-height:1.55}
 .gl-formula{font-size:13px;font-weight:600;background:#0a1220;border-left:2px solid #338ced;padding:7px 10px;border-radius:4px;color:#dce7f5}
 th[data-tip]{cursor:help}
+/* ADN : ACP et clusters */
+.dna-tables>div{min-width:0}.dna-tables h3{margin:14px 0 8px;font-size:14px}
