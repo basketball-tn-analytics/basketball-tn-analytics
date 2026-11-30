@@ -4,6 +4,10 @@
 
 // Code normalisé -> [libellé, ordre d'affichage]
 const PHASES = {
+  aller: ['Phase aller', 8],
+  phase_aller: ['Phase aller', 8],
+  retour: ['Phase retour', 9],
+  phase_retour: ['Phase retour', 9],
   regular: ['Saison régulière', 10],
   regular_season: ['Saison régulière', 10],
   saison_reguliere: ['Saison régulière', 10],
@@ -20,6 +24,8 @@ const PHASES = {
   quarter_finals: ['Quarts de finale', 22],
   semifinals: ['Demi-finales', 23],
   semi_finals: ['Demi-finales', 23],
+  third_place: ['Match(s) pour la 3e place', 23.5],
+  third_place_game: ['Match(s) pour la 3e place', 23.5],
   final: ['Finale', 24],
   finals: ['Finale', 24],
   playout: ['Play-out', 30],
