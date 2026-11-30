@@ -47,7 +47,7 @@ $('review-login-form').addEventListener('submit',async e=>{
  }catch(e){auth='';report=null;$('review-login-error').textContent=e.message}finally{p.value='';btn.disabled=false}
 });
 $('review-logout').addEventListener('click',()=>{if(decisions.size&&!confirm('Quitter la session ? Les décisions non exportées seront perdues.'))return;location.reload()});
-for(const id of ['review-team','review-confidence','review-status','review-search'])$(id).addEventListener(id==='review-search'?'input':'change',()=>{page=0;render()});
+for(const id of ['review-team','review-confidence','review-status','review-search'])$(id).addEventListener(id==='review-search'?'input':'change',()=>{if(id==='review-confidence'&&$(id).value==='bloquée')$('review-status').value='blocked';else if(id==='review-status'&&$(id).value==='blocked')$('review-confidence').value='bloquée';else if(id==='review-confidence'&&$('review-status').value==='blocked')$('review-status').value='all';else if(id==='review-status'&&$('review-confidence').value==='bloquée'&&$(id).value!=='blocked'&&$(id).value!=='all')$('review-confidence').value='all';page=0;render()});
 $('review-prev').onclick=()=>{page--;render();$('review-list').scrollIntoView({block:'start'})};
 $('review-next').onclick=()=>{page++;render();$('review-list').scrollIntoView({block:'start'})};
 $('review-simulate').onclick=async()=>{
@@ -57,7 +57,7 @@ $('review-simulate').onclick=async()=>{
  n.hidden=false;$('review-export').disabled=!r.ok;message(r.ok?'Simulation réussie : export disponible.':'Corrige les décisions incompatibles puis relance.');
  }catch(e){message(e.message)}finally{busy=false;render()}
 };
-const csvCell=v=>'"'+String(v??'').replaceAll('"','""')+'"';
+const csvCell=v=>{let s=String(v??'');if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
 $('review-export').onclick=()=>{
  if(!sim?.ok||busy)return;const rows=[['decision','id_a','id_b','equipe_a','nom_a','equipe_b','nom_b','score','revision']];for(const p of report.pairs){if(decisions.has(p.id))rows.push([decisions.get(p.id)==='yes'?'oui':'non',p.a.id,p.b.id,p.a.teams.join('+'),p.a.name,p.b.teams.join('+'),p.b.name,p.score,report.revision])}
  const csv='\uFEFF'+rows.map(r=>r.map(csvCell).join(';')).join('\n')+'\n';const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=el('a');a.href=url;a.download='basketball-tn-validation.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);message('CSV exporté. Il contient des identités : conserve-le en privé.');
