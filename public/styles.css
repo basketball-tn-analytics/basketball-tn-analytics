@@ -38,3 +38,9 @@ table.stats td:first-child{max-width:190px;overflow:hidden;text-overflow:ellipsi
 #viz-tip{position:fixed;z-index:50;pointer-events:none;background:#0b1422;border:1px solid #3d5e86;color:#edf3fb;padding:7px 10px;border-radius:7px;font-size:12px;font-weight:600;box-shadow:0 8px 24px #0008;max-width:280px}
 .viz-wrap{overflow-x:auto;scrollbar-width:thin}.viz-wrap>.chart.viz{min-width:620px}
 @media(max-width:520px){.chart.viz text.lbl,.chart.viz text.val{font-size:14px}.chart.viz text.lbl-on{font-size:15px}}
+/* Player Hub */
+td.up,span.up{color:#4ade80}td.down,span.down{color:#f87171}
+td.best{outline:1.5px solid #55a9f6;outline-offset:-4px;border-radius:6px;color:#fff;font-weight:800}.best-key{outline:1.5px solid #55a9f6;border-radius:4px;padding:0 4px}
+.res{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:4px;font-size:10px;font-weight:800}.res.w{background:#14532d;color:#86efac}.res.l{background:#4c1d1d;color:#fca5a5}
+table.gamelog td:nth-child(-n+4),table.gamelog th:nth-child(-n+4){text-align:left}
+table.cmp td:not(:first-child),table.cmp th:not(:first-child){text-align:center}

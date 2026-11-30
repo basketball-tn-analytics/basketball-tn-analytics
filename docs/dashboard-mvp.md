@@ -15,6 +15,11 @@ Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unles
 - **Classement** (écran d’accueil) : MJ, V, D, % de victoires, écart au premier (GB), points FIBA (2 V / 1 D), points marqués/encaissés par match, différentiel, bilans domicile/extérieur, 5 derniers matchs, série en cours, ORtg/DRtg/Net. Tri par % de victoires puis différentiel. Les départages officiels (confrontations directes) et les forfaits ne sont pas modélisés : classement indicatif. Basé sur les scores finaux de `matches` (status `final`), y compris les matchs dont le box score individuel n’est pas encore vérifié.
 - **Stats** : tableau triable (clic sur l’en-tête), joueurs ou équipes, modes Par match / Totaux / Par 36 min (joueurs) / Avancées, filtre équipe, minimum de matchs, recherche instantanée. Joueurs : box scores vérifiés uniquement. Les valeurs manquantes sont affichées « — » et classées en dernier.
 
+## Player Hub (onglet Player Stats)
+- **Splits** : saison, domicile/extérieur, victoires/défaites, titulaire/remplaçant, 5 derniers matchs, phases. Écart de ±15 % à la moyenne de la saison signalé en couleur (pas sous 3 matchs, ni pour les minutes et le +/-).
+- **Game log** : tous les matchs vérifiés, résultat et score, MIN à EFF, tirs réussis/tentés ; meilleur match de la saison encadré par statistique (à partir de 3 matchs).
+- **Comparaison** jusqu’à 3 joueurs (champ « Comparer aussi à ») : base, tir, /36 et indicateurs avancés, meilleure valeur encadrée (volumes MJ, minutes, USG% non classés).
+
 ## Graphiques
 - **Course au classement** (Classement) : bilan cumulé victoires − défaites après chaque journée ; l’équipe mise en avant en bleu, les autres en gris (focus + contexte, pas de palette à 12 couleurs).
 - **Top 10** (Stats) : barres classées sur la colonne triée, rouge pour les valeurs négatives ; barre de fond proportionnelle dans la colonne triée du tableau.
