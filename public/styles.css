@@ -38,3 +38,11 @@ table.stats td:first-child{max-width:190px;overflow:hidden;text-overflow:ellipsi
 #viz-tip{position:fixed;z-index:50;pointer-events:none;background:#0b1422;border:1px solid #3d5e86;color:#edf3fb;padding:7px 10px;border-radius:7px;font-size:12px;font-weight:600;box-shadow:0 8px 24px #0008;max-width:280px}
 .viz-wrap{overflow-x:auto;scrollbar-width:thin}.viz-wrap>.chart.viz{min-width:620px}
 @media(max-width:520px){.chart.viz text.lbl,.chart.viz text.val{font-size:14px}.chart.viz text.lbl-on{font-size:15px}}
+/* Lexique */
+.gl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
+.gl-card{background:#0d1726;border:1px solid #26364b;border-radius:10px;padding:14px 16px;scroll-margin-top:90px}.gl-card:target{border-color:#55a9f6;box-shadow:0 0 0 2px #55a9f655}
+.gl-card .gl-head{display:flex;gap:10px;align-items:center;margin-bottom:8px}.gl-card h3{margin:0;font-size:14px;text-transform:none;letter-spacing:0;color:#edf3fb}
+.gl-abbr{flex:none;font-weight:900;font-size:12px;color:#b6d9ff;background:#1c3656;border:1px solid #3d5e86;border-radius:6px;padding:3px 7px;font-variant-numeric:tabular-nums}
+.gl-card dl{margin:0;display:grid;gap:4px}.gl-card dt{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:#aebfd4;font-weight:700;margin-top:6px}.gl-card dd{margin:0;font-size:13px;line-height:1.55}
+.gl-formula{font-size:13px;font-weight:600;background:#0a1220;border-left:2px solid #338ced;padding:7px 10px;border-radius:4px;color:#dce7f5}
+th[data-tip]{cursor:help}

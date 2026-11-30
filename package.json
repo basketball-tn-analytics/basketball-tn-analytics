@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "test": "node --check api/stats.js && node --check public/dashboard.js"
+    "test": "node --check api/stats.js && node --check public/dashboard.js && node --check public/glossary.js"
   },
   "engines": {
     "node": ">=22"
