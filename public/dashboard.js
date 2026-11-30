@@ -11,8 +11,8 @@ const add=(a,b)=>a==null||b==null?null:a+b;
 const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['steals','Interceptions'],['fg_pct','FG %'],['tp_pct','3P %'],['ft_pct','LF %'],['blocks','Contres'],['turnovers','Balles perdues']];
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
-let data=null,tab='standings',state={season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh36',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:''};
-const titles={standings:'Classement',stats:'Stats',leader:'Leaderboard',player:'Player Stats',team:'Team Stats',game:'Game Analysis',collective:'Collective Impact'};
+let data=null,tab='standings',state={season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh36',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:''};
+const titles={scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaderboard',player:'Player Stats',team:'Team Stats',game:'Game Analysis',collective:'Collective Impact'};
 function stats(rs){
  const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
  const o={games:rs.length,seconds_played:mean(rs,'seconds_played'),reb:add(mean(rs,'off_rebounds'),mean(rs,'def_rebounds')),fg_pct:pct(add(fg2,fg3),add(fa2,fa3)),tp_pct:pct(fg3,fa3),ft_pct:pct(ft,fta),fg:div(add(fg2,fg3),rs.length),fga:div(add(fa2,fa3),rs.length),tp:div(fg3,rs.length),tpa:div(fa3,rs.length),ft:div(ft,rs.length),fta:div(fta,rs.length),fga_total:add(fa2,fa3),tpa_total:fa3,fta_total:fta};
@@ -471,6 +471,43 @@ function teamClusterPanel(){
  return panel('Profils d’équipes · ACP et clusters','<div class="state-empty"><strong>Indisponible pour l’instant</strong><p>Le moteur d’analyse (ACP, clusters de styles de jeu) n’est pas encore branché. Aucun résultat n’est affiché tant qu’il n’est pas validé.</p><p class="muted">Champs attendus côté API : <code>team_code</code>, <code>season_code</code>, <code>phase</code>, <code>pc1</code>, <code>pc2</code>, <code>cluster_id</code>, <code>cluster_label</code>, <code>explained_variance</code> (par composante), <code>loadings</code> (indicateur → poids), <code>n_games</code>, <code>computed_at</code>.</p></div>');
 }
 
+// ---- Scouting adversaire / Match Center ----
+function scoutTeam(code,m){const t=m.teams.find(x=>x.team===code);return t?proTeam(t,m):null}
+function scoutRecord(code,m){const gs=m.matches.filter(g=>(g.home_team===code||g.away_team===code)&&Number.isFinite(g.home_score)&&Number.isFinite(g.away_score)).sort((a,b)=>a.round_no-b.round_no);const res=gs.map(g=>{const h=g.home_team===code;return (h?g.home_score-g.away_score:g.away_score-g.home_score)>0});const w=res.filter(Boolean).length;return {gp:gs.length,w,l:gs.length-w,form:res.slice(-5)}}
+function scoutScreen(m,us,them){
+ const A=scoutTeam(us,m),B=scoutTeam(them,m);
+ if(!A||!B)return panel('Scouting','<p class="muted">Données d’équipe insuffisantes pour ce duel.</p>');
+ const lg=proTeam({key:'LG',team:'Ligue',name:'Ligue',rs:m.trs},m),ra=scoutRecord(us,m),rb=scoutRecord(them,m);
+ const form=f=>'<span class="form">'+f.map(w=>'<i class="'+(w?'w':'l')+'">'+(w?'V':'D')+'</i>').join('')+'</span>';
+ const side=(t,r)=>'<div class="mu-side"><div class="profile-monogram">'+esc(t.team)+'</div><div><h2>'+esc(t.team)+'</h2><p class="muted">'+r.w+'-'+r.l+' · Net '+(t.netrtg>0?'+':'')+esc(fmt(t.netrtg))+'</p>'+form(r.form)+'</div></div>';
+ // Confrontations
+ const h2h=m.matches.filter(g=>[g.home_team,g.away_team].includes(us)&&[g.home_team,g.away_team].includes(them)).sort((a,b)=>a.round_no-b.round_no);
+ const h2hHtml=h2h.length?h2h.map(g=>{const home=g.home_team===us,pf=home?g.home_score:g.away_score,pa=home?g.away_score:g.home_score;return '<div class="h2h"><span>J'+g.round_no+' · '+esc(g.played_on??'')+'</span><span>'+(home?'vs ':'@ ')+esc(them)+'</span><span class="res '+(pf>pa?'w':'l')+'">'+(pf>pa?'V':'D')+'</span><strong>'+pf+'–'+pa+'</strong></div>'}).join(''):'<p class="muted">Aucune confrontation cette saison avec ces filtres.</p>';
+ // Duel des facteurs : notre attaque vs leur défense, et inversement
+ const ff=[['efg','eFG%',1],['tov','Pertes /100 poss.',-1],['orb','Rebond offensif %',1],['ftm','LF réussis / tir',1]];
+ const edge=(off,def,lgv,dir)=>{if(!finite(off,def,lgv))return ['—',''];const d=dir*((off-lgv)+(def-lgv));return Math.abs(d)<1?['Équilibré','']:d>0?['Avantage','pos']:['Désavantage','neg']};
+ const duel=(o,d,label)=>'<div class="table-wrap"><table class="cmp"><thead><tr><th>'+esc(label)+'</th><th>'+esc(o.team)+' (attaque)</th><th>'+esc(d.team)+' (concède)</th><th>Ligue</th><th>Lecture</th></tr></thead><tbody>'+ff.map(([k,l,dir])=>{const [txt,cls]=edge(o.own[k],d.opp[k],lg.own[k],dir);return '<tr><td>'+esc(l)+'</td><td>'+esc(fmt(o.own[k]))+'</td><td>'+esc(fmt(d.opp[k]))+'</td><td>'+esc(fmt(lg.own[k]))+'</td><td class="'+cls+'">'+txt+(cls?' '+esc(o.team):'')+'</td></tr>'}).join('')+'</tbody></table></div>';
+ // Forces / faiblesses de l'adversaire
+ const all=m.teams.map(t=>({team:t.team,...advancedTeam(t.rs,m)}));
+ const ranks=dnaSpecs.filter(s=>s[2]!==0).map(([k,l,dir])=>{const vals=all.map(x=>x[k]).filter(Number.isFinite),v=all.find(x=>x.team===them)?.[k];if(!Number.isFinite(v)||vals.length<2)return null;return {l,k,v,rank:vals.filter(x=>dir*x>dir*v).length+1,n:vals.length}}).filter(Boolean).sort((a,b)=>a.rank-b.rank);
+ const li=x=>'<li><strong>'+esc(x.l)+'</strong> · '+x.rank+'<sup>e</sup>/'+x.n+' ('+esc(display(x.v,x.k))+')</li>';
+ const sw='<div class="two"><div><h3 class="viz-title">Forces</h3><ul class="sw">'+ranks.slice(0,3).map(li).join('')+'</ul></div><div><h3 class="viz-title">Faiblesses</h3><ul class="sw">'+ranks.slice(-3).reverse().map(li).join('')+'</ul></div></div>';
+ // Joueurs à surveiller
+ const pool=m.players.map(p=>proPlayer(p,m)),theirs=pool.filter(p=>p.team===them&&p.games>=Math.min(3,Math.max(1,...pool.filter(x=>x.team===them).map(x=>x.games))));
+ const watch=theirs.slice().sort((a,b)=>(b.points??0)-(a.points??0)).slice(0,6);
+ const watchHtml=watch.length?'<div class="table-wrap"><table class="cmp watch"><thead><tr>'+['Joueur','MJ','MIN','PTS','TS%','USG%','REB','AST','TOV','3P% (3PA)','Profils'].map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+watch.map(p=>'<tr><td>'+esc(p.name)+(p.linked?'':' *')+'</td><td>'+p.games+'</td><td>'+time(p.seconds_played)+'</td><td>'+fmt(p.points)+'</td><td>'+fmt(p.ts_pct)+'</td><td>'+fmt(p.usg_pct)+'</td><td>'+fmt(p.reb)+'</td><td>'+fmt(p.assists)+'</td><td>'+fmt(p.turnovers)+'</td><td>'+fmt(p.tp_pct)+' ('+fmt(p.tpa)+')</td><td>'+esc(proRoles(p,pool).join(' · ')||'—')+'</td></tr>').join('')+'</tbody></table></div>':'<p class="muted">Aucun box score vérifié pour cette équipe.</p>';
+ // Objectifs proposés : nos valeurs dans nos victoires
+ const ours=m.teams.find(t=>t.team===us),wins=ours.rs.filter(r=>{const g=m.matchMap.get(r.match_id);return g&&(g.home_team===us?g.home_score>g.away_score:g.away_score>g.home_score)});
+ const W=wins.length?proTeam({...ours,rs:wins},m):null;
+ const kpi=[['efg','Notre eFG%',1,'own'],['tov','Nos pertes /100 poss.',-1,'own'],['orb','Notre rebond offensif %',1,'own'],['efg','eFG% adverse',-1,'opp'],['orb','Rebond offensif adverse %',-1,'opp']];
+ const plan=W?'<div class="table-wrap"><table class="cmp"><thead><tr><th>KPI</th><th>Notre saison</th><th>Dans nos victoires ('+wins.length+')</th><th>'+esc(them)+' (saison)</th><th class="proposed">Objectif proposé</th></tr></thead><tbody>'+kpi.map(([k,l,dir,side])=>{const s=A[side][k],w=W[side][k],o=side==='own'?B.opp[k]:B.own[k];return '<tr><td>'+esc(l)+'</td><td>'+esc(fmt(s))+'</td><td>'+esc(fmt(w))+'</td><td>'+esc(fmt(o))+' <small class="muted">'+(side==='own'?'concède':'produit')+'</small></td><td class="proposed">'+(Number.isFinite(w)?(dir>0?'≥ ':'≤ ')+esc(fmt(w)):'—')+'</td></tr>'}).join('')+'</tbody></table></div><p class="muted"><strong>Historique</strong> : colonnes 2 à 4, valeurs mesurées. <strong>Objectif proposé</strong> : notre niveau moyen dans nos victoires de la saison, règle simple à valider par le staff ; ce n’est pas une prédiction.</p>':'<p class="muted">Pas encore de victoire : aucun objectif dérivé.</p>';
+ return '<div class="matchup panel">'+side(A,ra)+'<div class="mu-vs">VS</div>'+side(B,rb)+'<button class="secondary print-btn" data-print="1">Imprimer le plan de match</button></div>'+
+  '<div class="two">'+panel('Confrontations de la saison',h2hHtml)+panel('Forces et faiblesses · '+them,sw+'<p class="muted">Rang parmi les équipes sur les dimensions de l’ADN (hors indicateurs de style).</p>')+'</div>'+
+  panel('Duel des Four Factors',duel(A,B,'Quand '+us+' attaque')+duel(B,A,'Quand '+them+' attaque')+'<p class="muted">Lecture : compare l’attaque d’une équipe à ce que l’adversaire concède, chacun par rapport à la moyenne de la ligue. Indication descriptive, pas une prédiction.</p>')+
+  panel('Joueurs à surveiller · '+them,watchHtml+'<p class="muted">Top 6 aux points par match (box scores vérifiés). * identité non rapprochée.</p>')+
+  panel('Plan de match · KPI',plan);
+}
+
 // ---- Classement & Stats (style NBA.com) ----
 function standings(m){
  const rows=new Map(data.teams.map(t=>[t.code,{team:t.code,name:t.name||t.code,games:[]}]));
@@ -548,7 +585,11 @@ function render(){
  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
  let filters=field('season','Saison',choose('season',[...new Set(data.matches.map(x=>x.season_code))].map(x=>opt(x))))+'<div class="field"><label>Compétition</label><input value="PRO A – Tunisie" readonly></div>'+field('phase','Phase',choose('phase',[opt('all','Toutes'),...new Set(data.rounds.filter(r=>r.season_code===state.season).map(r=>r.phase))].map(x=>Array.isArray(x)?x:opt(x))));
  let body='';
- if(tab==='standings'){
+ if(tab==='scout'){
+   filters+=field('team','Mon équipe',choose('team',teamList));
+   filters+=field('scoutOpp','Adversaire',choose('scoutOpp',teamList.filter(([k])=>k!==state.team)));
+   body=state.scoutOpp?scoutScreen(m,state.team,state.scoutOpp):panel('Scouting','<p class="muted">Choisis un adversaire.</p>');
+ }else if(tab==='standings'){
    filters+=field('team','Équipe mise en avant',choose('team',teamList));
    body=standingsScreen(m);
  }else if(tab==='stats'){
@@ -629,9 +670,10 @@ function render(){
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(data){tab=b.dataset.tab;state.opponent='';render()}}));
 const tipEl=document.createElement('div');tipEl.id='viz-tip';tipEl.setAttribute('role','tooltip');tipEl.hidden=true;document.body.append(tipEl);
 document.addEventListener('pointermove',e=>{const t=e.target.closest?.('[data-tip]');if(!t){tipEl.hidden=true;return}tipEl.textContent=t.dataset.tip;tipEl.hidden=false;const w=tipEl.offsetWidth,h=tipEl.offsetHeight;tipEl.style.left=Math.min(innerWidth-w-8,Math.max(8,e.clientX-w/2))+'px';tipEl.style.top=(e.clientY-h-14<8?e.clientY+18:e.clientY-h-14)+'px'});
+document.addEventListener('click',e=>{if(e.target.closest('[data-print]')){window.print();return}});
 document.addEventListener('click',e=>{const s=e.target.closest('[data-sort]'),md=e.target.closest('[data-mode]');if(!data)return;if(s){const k=s.dataset.sort;state.sortDir=state.sortKey===k&&state.sortDir==='desc'?'asc':'desc';state.sortKey=k;render()}else if(md){state.statMode=md.dataset.mode;render()}});
 document.addEventListener('input',e=>{if(e.target.id!=='stats-search')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('table.stats tbody tr').forEach(tr=>{tr.hidden=!!q&&!tr.dataset.name.includes(q)})});
-document.addEventListener('change',e=>{const k=e.target.dataset.field;if(k&&data){state[k]=e.target.value;if(k==='season')state.phase='all';if(k==='team'){state.opponent='';state.opponent2=''}if(k==='opponent'&&!e.target.value)state.opponent2='';render()}});
+document.addEventListener('change',e=>{const k=e.target.dataset.field;if(k&&data){state[k]=e.target.value;if(k==='season')state.phase='all';if(k==='team'){state.opponent='';state.opponent2='';if(state.scoutOpp===e.target.value)state.scoutOpp=''}if(k==='opponent'&&!e.target.value)state.opponent2='';render()}});
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();const password=$('password').value;$('password').value='';$('login-error').textContent='Connexion…';const button=e.target.querySelector('button');button.disabled=true;try{
  const bytes=new TextEncoder().encode('basketball:'+password);
  const r=await fetch('/api/stats',{headers:{Authorization:'Basic '+btoa(String.fromCharCode(...bytes))},cache:'no-store'});
