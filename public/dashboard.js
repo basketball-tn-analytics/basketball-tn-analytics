@@ -1,4 +1,4 @@
-
+import {glossary,glossaryCats} from './glossary.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=1)=>n==null||!Number.isFinite(n)?'—':n.toLocaleString('fr-FR',{maximumFractionDigits:d,minimumFractionDigits:d});
@@ -11,7 +11,7 @@ const add=(a,b)=>a==null||b==null?null:a+b;
 const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['steals','Interceptions'],['fg_pct','FG %'],['tp_pct','3P %'],['ft_pct','LF %'],['blocks','Contres'],['turnovers','Balles perdues']];
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
-let data=null,tab='standings',state={season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh36',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:''};
+let data=null,tab='standings',state={season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh36',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all'};
 const titles={coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Équipes',game:'Matchs',collective:'Impact collectif',glossary:'Lexique'};
 function stats(rs){
  const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
@@ -321,6 +321,17 @@ function proScreen(m){
  return '';
 }
 
+// ---- Lexique ----
+const glossaryAlias={reb:'reb',off_rebounds:'reb',def_rebounds:'reb',t_reb:'reb',fg:'fg_pct',fga:'fg_pct',tp:'tp_pct',tpa:'tp_pct',ft:'ft_pct',fta:'ft_pct',fga_total:'fg_pct',tpa_total:'tp_pct',fta_total:'ft_pct',t_fgm:'fg_pct',t_fg3_made:'tp_pct',t_ft_made:'ft_pct',minutes:'seconds_played',pts36:'per36',reb36:'per36',ast36:'per36',stl36:'per36',blk36:'per36',tov36:'per36',three36:'per36',fga36:'per36',fta36:'per36',orb_est_pct:'trb_est_pct',drb_est_pct:'trb_est_pct',t_plus_minus:'plus_minus'};
+function gloss(key){const k=glossaryAlias[key]??String(key).replace(/^t_/,'');return glossary.find(g=>g.id===k)}
+function glossaryScreen(){
+ const cats=glossaryCats.filter(([c])=>state.gcat==='all'||c===state.gcat);
+ const card=g=>'<article class="gl-card" id="gl-'+esc(g.id)+'" data-name="'+esc((g.abbr+' '+g.name+' '+g.formula+' '+g.read).toLowerCase())+'"><div class="gl-head"><span class="gl-abbr">'+esc(g.abbr)+'</span><h3>'+esc(g.name)+'</h3></div><dl><dt>Calcul</dt><dd class="gl-formula">'+esc(g.formula)+'</dd><dt>Lecture</dt><dd>'+esc(g.read)+'</dd>'+(g.limits&&g.limits!=='—'?'<dt>Limites</dt><dd class="muted">'+esc(g.limits)+'</dd>':'')+'</dl></article>';
+ return '<div class="stats-bar"><input id="gl-search" type="search" placeholder="Rechercher un indicateur (TS%, usage, possessions…)" aria-label="Rechercher un indicateur"><span class="muted">'+glossary.length+' indicateurs</span></div>'+
+  cats.map(([c,l])=>{const items=glossary.filter(g=>g.cat===c);return items.length?'<section class="panel gl-section" data-cat="'+c+'"><h2>'+esc(l)+'</h2><div class="gl-grid">'+items.map(card).join('')+'</div></section>':''}).join('')+
+  '<p class="muted gl-empty" hidden>Aucun indicateur ne correspond.</p><p class="muted">Formules telles que calculées par le dashboard à partir des feuilles de match FIBA. Les indicateurs « estimés » sont des approximations box score : pas de play-by-play ni de tracking.</p>';
+}
+
 // ---- Graphiques (palette sombre validée : bleu #338ced, orange #e76624, contexte gris) ----
 const VZ={blue:'#338ced',orange:'#e76624',ctx:'#4b5d75',pos:'#338ced',neg:'#eb6263',grid:'var(--chart-grid)'};
 const tip=s=>' data-tip="'+esc(s)+'"';
@@ -610,7 +621,7 @@ function statsScreen(m){
  const dir=state.sortDir==='asc'?1:-1,k=state.sortKey;
  const rows=statRows(m).sort((a,b)=>{const x=a[k],y=b[k];if(!Number.isFinite(x))return Number.isFinite(y)?1:0;if(!Number.isFinite(y))return -1;return dir*(x-y)||a.name.localeCompare(b.name)});
  const cell=(p,[key,,d])=>{const v=p[key];if(d==='time')return time(v);if(!Number.isFinite(v))return '—';return isPct(key)?fmt(v,1):fmt(v,d??1)};
- const th=(key,label)=>'<th><button class="sort'+(key===k?' on':'')+'" data-sort="'+esc(key)+'" aria-label="Trier par '+esc(label)+'">'+esc(label)+(key===k?(dir<0?' ▼':' ▲'):'')+'</button></th>';
+ const th=(key,label)=>'<th'+(gloss(key)?tip(gloss(key).name+' : '+gloss(key).formula):'')+'><button class="sort'+(key===k?' on':'')+'" data-sort="'+esc(key)+'" aria-label="Trier par '+esc(label)+'">'+esc(label)+(key===k?(dir<0?' ▼':' ▲'):'')+'</button></th>';
  const head='<tr><th>'+(isTeam?'Équipe':'Joueur')+'</th>'+(isTeam?'':'<th>Club</th>')+cols.map(([key,label])=>th(key,label)).join('')+'</tr>';
  const fin=rows.map(p=>p[k]).filter(Number.isFinite),bmax=Math.max(0,...fin),bmin=Math.min(0,...fin),bar=v=>{if(!Number.isFinite(v)||bmax===bmin)return '';const w=Math.round(100*Math.abs(v)/Math.max(Math.abs(bmax),Math.abs(bmin)));return ' style="background:linear-gradient(90deg,'+(v<0?'#eb626333':'#338ced38')+' '+w+'%,transparent '+w+'%)"'};
  const body=rows.map((p,i)=>'<tr data-name="'+esc((p.name+' '+p.team).toLowerCase())+'"><td><span class="rk">'+(i+1)+'</span> '+esc(p.name)+(!isTeam&&!p.linked?' *':'')+'</td>'+(isTeam?'':'<td>'+esc(p.team)+'</td>')+cols.map(c=>'<td'+(c[0]===k?' class="sorted"'+bar(p[k]):'')+'>'+esc(cell(p,c))+'</td>').join('')+'</tr>').join('');
@@ -635,6 +646,9 @@ function render(){
    filters+=field('team','Mon équipe',choose('team',teamList));
    filters+=field('scoutOpp','Adversaire',choose('scoutOpp',teamList.filter(([k])=>k!==state.team)));
    body=state.scoutOpp?scoutScreen(m,state.team,state.scoutOpp):panel('Scouting','<p class="muted">Choisis un adversaire.</p>');
+ }else if(tab==='glossary'){
+   filters+=field('gcat','Catégorie',[opt('all','Toutes'),...glossaryCats.map(([c,l])=>opt(c,l))]);
+   body=glossaryScreen();
  }else if(tab==='standings'){
    filters+=field('team','Équipe mise en avant',choose('team',teamList));
    body=standingsScreen(m);
@@ -719,7 +733,7 @@ const tipEl=document.createElement('div');tipEl.id='viz-tip';tipEl.setAttribute(
 document.addEventListener('pointermove',e=>{const t=e.target.closest?.('[data-tip]');if(!t){tipEl.hidden=true;return}tipEl.textContent=t.dataset.tip;tipEl.hidden=false;const w=tipEl.offsetWidth,h=tipEl.offsetHeight;tipEl.style.left=Math.min(innerWidth-w-8,Math.max(8,e.clientX-w/2))+'px';tipEl.style.top=(e.clientY-h-14<8?e.clientY+18:e.clientY-h-14)+'px'});
 document.addEventListener('click',e=>{if(e.target.closest('[data-print]')){window.print();return}});
 document.addEventListener('click',e=>{const s=e.target.closest('[data-sort]'),md=e.target.closest('[data-mode]');if(!data)return;if(s){const k=s.dataset.sort;state.sortDir=state.sortKey===k&&state.sortDir==='desc'?'asc':'desc';state.sortKey=k;render()}else if(md){state.statMode=md.dataset.mode;render()}});
-document.addEventListener('input',e=>{if(e.target.id!=='stats-search')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('table.stats tbody tr').forEach(tr=>{tr.hidden=!!q&&!tr.dataset.name.includes(q)})});
+document.addEventListener('input',e=>{if(e.target.id==='gl-search'){const q=e.target.value.trim().toLowerCase();let n=0;document.querySelectorAll('.gl-card').forEach(c=>{c.hidden=!!q&&!c.dataset.name.includes(q);n+=!c.hidden});document.querySelectorAll('.gl-section').forEach(sc=>{sc.hidden=![...sc.querySelectorAll('.gl-card')].some(c=>!c.hidden)});document.querySelector('.gl-empty').hidden=n>0;return}if(e.target.id!=='stats-search')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('table.stats tbody tr').forEach(tr=>{tr.hidden=!!q&&!tr.dataset.name.includes(q)})});
 document.addEventListener('change',e=>{const k=e.target.dataset.field;if(k&&data){state[k]=e.target.value;if(k==='season')state.phase='all';if(k==='team'){state.opponent='';state.opponent2='';if(state.scoutOpp===e.target.value)state.scoutOpp=''}if(k==='opponent'&&!e.target.value)state.opponent2='';render()}});
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();const password=$('password').value;$('password').value='';$('login-error').textContent='Connexion…';const button=e.target.querySelector('button');button.disabled=true;try{
  const bytes=new TextEncoder().encode('basketball:'+password);

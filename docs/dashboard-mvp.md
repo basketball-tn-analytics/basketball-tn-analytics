@@ -44,6 +44,8 @@ Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unles
 - Onglets en français, onglet actif signalé (`aria-current`) et ramené dans la zone visible sur mobile, lien d’évitement « Aller au contenu ».
 - L’onglet et les filtres principaux sont conservés dans l’URL (`#tab=…&team=…`) : un lien partagé ou un rechargement rouvre la même vue après connexion. Aucune donnée sensible dans l’URL.
 - Messages d’erreur explicites à la connexion : mot de passe (401), variables Vercel manquantes (503), base injoignable (502), réseau, réponse inattendue. État vide si aucun match n’est importé.
+## Lexique
+Onglet **Lexique** : 51 indicateurs regroupés en 8 catégories, chacun avec son calcul exact (tel que codé), sa lecture et ses limites ; recherche et filtre par catégorie. Les définitions vivent dans `public/glossary.js` (données seules, modifiables sans toucher au rendu). Les en-têtes du tableau Stats affichent la définition au survol.
 
 ## Graphiques
 - **Course au classement** (Classement) : bilan cumulé victoires − défaites après chaque journée ; l’équipe mise en avant en bleu, les autres en gris (focus + contexte, pas de palette à 12 couleurs).
