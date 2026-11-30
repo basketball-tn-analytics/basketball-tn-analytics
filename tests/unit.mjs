@@ -342,7 +342,8 @@ test('corrections : lien erroné retiré puis rattaché, deux clés fusionnées,
   // Le lien erroné est signalé : même match (4) et nom sans rapport.
   const issue = idn.existingLinkIssues(ids).find(i => i.canonical_key === 'jaziri');
   assert.ok(issue.problems.some(x => x.startsWith('même match')));
-  assert.deepEqual(issue.unrelated, ['k2']);
+  assert.deepEqual(issue.low, ['k2']);
+  assert.ok(issue.scores.k2 < 0.6 && issue.scores.j1 === 1);
   // Sans correction, la paire k1-k2 est bloquée ; après retrait du lien de k2, elle devient applicable.
   assert.ok(idn.buildLinks(ids, [['k1', 'k2']]).conflicts.length);
   const fixed = idn.applyCorrections(ids, [{type: 'unlink', player_id: 'k2'}, {type: 'merge', a: 'g1', b: 'g2'}]);
@@ -358,12 +359,34 @@ test('corrections : lien erroné retiré puis rattaché, deux clés fusionnées,
   assert.equal(bad.conflicts.length, 3);
   assert.ok(bad.conflicts[0].problems.some(x => x.startsWith('même match')));
   // SQL : corrections conditionnées avant les insertions, anciennes lignes en commentaire.
-  const {sql} = idn.linksSql({changes: fixed.changes, links: built.links});
-  const iDelete = sql.indexOf('delete from public.player_identity_links'), iUpdate = sql.indexOf('update public.player_identity_links'), iInsert = sql.indexOf('insert into public.player_identity_links');
-  assert.ok(iDelete > 0 && iUpdate > iDelete && iInsert > iUpdate);
+  const {sql, restoreSql, before} = idn.linksSql({changes: fixed.changes, links: built.links, snapshot: links});
+  const iLock = sql.indexOf('lock table public.player_identity_links'), iSnap = sql.indexOf('groupe_modifie_entre_temps'), iDelete = sql.indexOf('delete from public.player_identity_links'), iUpdate = sql.indexOf('update public.player_identity_links'), iInsert = sql.indexOf('insert into public.player_identity_links');
+  assert.ok(iLock > 0 && iSnap > iLock && iDelete > iSnap && iUpdate > iDelete && iInsert > iUpdate);
   assert.ok(sql.includes("lien_modifie_entre_temps") && sql.includes('if n <> 2'));
-  assert.ok(sql.includes('-- avant : {"player_id":"k2"'));
+  // Instantané complet des 4 groupes touchés : jaziri (source), ghayaza et ghayeza (fusion), kahouli (cible).
+  assert.equal((sql.match(/string_agg/g) || []).length, 4);
+  assert.ok(sql.includes('j1|Sami Jaziri|0|u'));
+  assert.deepEqual(before.map(r => r.player_id).sort(), ['g1', 'g2', 'g3', 'j1', 'k1', 'k2']);
+  // Restauration : supprime le nouveau lien, remet les anciennes clés et le lien retiré.
+  assert.ok(restoreSql.indexOf("delete from public.player_identity_links where player_id='k2' and canonical_key='kahouli'") < restoreSql.indexOf("values ('k2','jaziri'"));
+  assert.ok(restoreSql.includes("set canonical_key='ghayaza'"));
   assert.throws(() => idn.linksSql({template: 'https://exemple'}));
+});
+
+test('revue : refus contredit par une chaîne, décision inconnue, correction dupliquée', () => {
+  const row = (match_id, player_id, source_name) => ({match_id, team_code: 'AAA', player_id, jersey: '5', source_name, source_id: 's' + match_id});
+  const rows = [row(1, 'a', 'Hedi Trabelsi'), row(2, 'b', 'TRABELSI Hedi'), row(3, 'c', 'Hedi Trabelsy')];
+  const data = {playerStats: rows, links: [], matches: [1, 2, 3].map(id => ({id})), sources: [1, 2, 3].map(id => ({drive_file_id: 's' + id, match_id: id, status: 'validated'}))};
+  const ids = idn.identities(data), pairs = idn.candidatePairs(ids, {crossTeam: true});
+  const ev = (decisions, corrections) => idn.evaluateReview({ids, pairs, data, decisions, corrections});
+  const ok = ev([{id: 'a|b', decision: 'yes'}, {id: 'b|c', decision: 'yes'}]);
+  assert.equal(ok.conflicts.length, 0);
+  assert.equal(ok.links.length, 3);
+  const chain = ev([{id: 'a|b', decision: 'yes'}, {id: 'b|c', decision: 'yes'}, {id: 'a|c', decision: 'no'}]);
+  assert.ok(chain.conflicts.some(c => c.problems.join(' ').includes('refusée')));
+  assert.ok(ev([{id: 'a|z', decision: 'yes'}]).error);
+  assert.ok(ev([{id: 'a|b', decision: 'yes'}, {id: 'a|b', decision: 'no'}]).error);
+  assert.ok(ev([], [{type: 'unlink', player_id: 'a'}]).error, 'retrait d’un lien inexistant');
 });
 
 test('CSV aller-retour avec ; et guillemets', () => {

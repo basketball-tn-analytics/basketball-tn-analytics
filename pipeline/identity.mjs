@@ -242,17 +242,20 @@ function groupProblems(members) {
   return [...new Set(problems)];
 }
 
-// Liens existants suspects : groupe avec deux joueurs d'un même match ou plusieurs
-// clubs, ou nom source sans rapport avec le nom canonique (< 0,6).
+// Liens existants à vérifier (pas un verdict) : groupe avec deux joueurs d'un même match ou
+// plusieurs clubs, noms de fiche divergents pour une même clé, ou identité dont le nom source
+// ressemble peu au nom de la fiche (meilleur score < 0,6, score fourni pour la relecture).
 export function existingLinkIssues(ids) {
   const out = [];
   for (const members of existingGroups(ids).values()) {
     const link = members[0].link;
     const problems = groupProblems(members);
-    const unrelated = members.filter(m => Math.max(...[...m.names.keys()].map(n => nameSimilarity(n, link.canonical_name).score)) < 0.6);
-    if (!problems.length && !unrelated.length) continue;
-    out.push({team_code: link.team_code, canonical_key: link.canonical_key, canonical_name: link.canonical_name, problems,
-      unrelated: unrelated.map(m => m.player_id), members: members.map(m => m.player_id)});
+    const names = new Set(members.map(m => m.link.canonical_name));
+    if (names.size > 1) problems.push('noms de fiche divergents (' + [...names].join(' / ') + ')');
+    const scores = Object.fromEntries(members.map(m => [m.player_id, Math.max(...[...m.names.keys()].map(n => nameSimilarity(n, m.link.canonical_name).score))]));
+    const low = members.filter(m => scores[m.player_id] < 0.6).map(m => m.player_id);
+    if (!problems.length && !low.length) continue;
+    out.push({team_code: link.team_code, canonical_key: link.canonical_key, canonical_name: link.canonical_name, problems, low, scores, members: members.map(m => m.player_id)});
   }
   return out;
 }
@@ -376,33 +379,103 @@ export function buildLinks(ids, acceptedPairs, {includeSingletons = false} = {})
   return {links, conflicts};
 }
 
+// Évaluation complète d'une revue, partagée par l'API (simulation) et la CLI (apply).
+// decisions : [{id: 'idA|idB' (trié), decision: 'yes'|'no'}] ; corrections : [{type:'unlink',player_id}|{type:'merge',a,b}].
+// Ordre : corrections, puis paires acceptées sur l'état corrigé, puis contrôles (refus contredits
+// par une chaîne, provenance, collisions, même match sur les groupes touchés).
+export function evaluateReview({ids, pairs, data, decisions = [], corrections = []}) {
+  const pairId = (a, b) => [a, b].sort().join('|');
+  const linked = new Map(ids.filter(p => p.link).map(p => [p.player_id, p]));
+  const ops = [], touched = new Set(), seenOps = new Set();
+  for (const c of corrections) {
+    let op;
+    if (c?.type === 'unlink' && linked.has(c.player_id)) op = {type: 'unlink', player_id: c.player_id};
+    else if (c?.type === 'merge' && linked.has(c.a) && linked.has(c.b) && c.a !== c.b) op = {type: 'merge', a: c.a, b: c.b};
+    else return {error: 'Correction inconnue'};
+    const k = op.type === 'unlink' ? 'u:' + op.player_id : 'm:' + pairId(op.a, op.b);
+    if (seenOps.has(k)) return {error: 'Correction dupliquée'};
+    seenOps.add(k); ops.push(op);
+    for (const id of op.type === 'unlink' ? [op.player_id] : [op.a, op.b]) touched.add(id);
+  }
+  const groups = existingGroups(ids);
+  for (const id of [...touched]) for (const m of groups.get(groupKey(linked.get(id).link)) || []) touched.add(m.player_id);
+  const corrected = applyCorrections(ids, ops);
+  const known = new Map(pairs.map(p => [pairId(p.a.player_id, p.b.player_id), p]));
+  const seen = new Set(), accepted = [], rejected = [], errors = [];
+  for (const d of decisions) {
+    if (!d || typeof d.id !== 'string' || seen.has(d.id) || !['yes', 'no'].includes(d.decision) || !known.has(d.id)) return {error: 'Décision inconnue ou dupliquée'};
+    seen.add(d.id); const p = known.get(d.id);
+    if (d.decision === 'no') { rejected.push(p); continue; }
+    // Une paire bloquée reste acceptable si une correction touche l'un de ses groupes : buildLinks recontrôle tout.
+    if (p.scope !== 'même équipe' || p.problems.length && !touched.has(p.a.player_id) && !touched.has(p.b.player_id)) errors.push({pair: d.id, problems: ['Rapprochement bloqué', ...p.problems]});
+    else accepted.push([p.a.player_id, p.b.player_id]);
+  }
+  const result = buildLinks(corrected.ids, accepted);
+  const after = corrected.ids.filter(p => p.link).map(p => p.link);
+  const proposed = new Map([...after, ...result.links].map(l => [l.player_id, l]));
+  for (const c of corrected.conflicts) errors.push({pair: JSON.stringify(c.op), problems: c.problems});
+  for (const p of rejected) {
+    const a = proposed.get(p.a.player_id), b = proposed.get(p.b.player_id);
+    if (a && b && a.canonical_key === b.canonical_key && a.team_code === b.team_code) errors.push({pair: pairId(p.a.player_id, p.b.player_id), problems: ['Une chaîne de décisions acceptées relie cette paire refusée.']});
+  }
+  const valid = new Set((data.sources || []).filter(s => s.status === 'validated').map(s => s.drive_file_id + '|' + s.match_id));
+  const evidence = new Set(data.playerStats.filter(r => valid.has(r.source_id + '|' + r.match_id)).map(r => [r.player_id, r.source_id, r.match_id, r.jersey].join('|')));
+  const existing = new Set(after.map(l => l.player_id));
+  for (const l of result.links) if (existing.has(l.player_id) || !evidence.has([l.player_id, l.source_id, l.source_match_id, l.jersey].join('|'))) errors.push({pair: l.player_id, problems: ['Collision ou provenance invalide.']});
+  // « Même match » limité aux groupes créés ou modifiés ; les incohérences préexistantes sont listées à part.
+  const affected = new Set([...result.links.map(l => l.team_code + '|' + l.canonical_key), ...corrected.changes.filter(c => c.type === 'merge').map(c => c.team_code + '|' + c.to_key)]);
+  const used = new Map();
+  for (const r of data.playerStats) {
+    const l = proposed.get(r.player_id); if (!l || !affected.has(l.team_code + '|' + l.canonical_key)) continue;
+    const k = [r.match_id, l.team_code, l.canonical_key].join('|');
+    if (used.has(k) && used.get(k) !== r.player_id) { errors.push({pair: r.match_id, problems: ['Deux lignes dans un même match pour une identité canonique.']}); break; }
+    used.set(k, r.player_id);
+  }
+  return {changes: corrected.changes, links: result.links, accepted, rejected, conflicts: [...result.conflicts, ...errors]};
+}
+
 // SQL d'application, en une transaction :
-// 1. corrections conditionnées à l'état lu (sinon exception, rien n'est écrit) ;
-// 2. insertion des nouveaux liens (la clé primaire player_id refuse un lien apparu entre-temps) ;
-// 3. contrôle de provenance des nouveaux liens, puis contrôle « même match » sur toute la table.
-// Les lignes modifiées ou supprimées sont recopiées en commentaire pour pouvoir les restaurer.
-export function linksSql({changes = [], links = [], template = 'https://drive.google.com/file/d/{source_id}/view'}) {
+// 1. verrou de la table des liens, puis contrôle de l'état complet de chaque groupe touché
+//    (groupes source et cible des corrections, groupes qui reçoivent un lien) : il doit être
+//    identique à l'instantané relu, sinon exception et rien n'est écrit ;
+// 2. corrections, puis insertion des nouveaux liens ;
+// 3. contrôle de provenance des nouveaux liens, puis contrôle « même match » sur les groupes touchés.
+// restoreSql annule exactement ces changements (à conserver en privé avec le journal).
+export function linksSql({changes = [], links = [], snapshot = [], template = 'https://drive.google.com/file/d/{source_id}/view'}) {
   if (!template.includes('{source_id}')) throw Error('le modèle source_url doit contenir {source_id}');
   const q = v => v == null ? 'null' : typeof v === 'number' ? String(v) : "'" + String(v).replace(/'/g, "''") + "'";
-  const comment = rows => rows.map(r => '-- avant : ' + JSON.stringify(r).replace(/\n/g, ' ')).join('\n');
-  const out = ['begin;'];
+  const fresh = links.map(l => ({...l, source_url: template.replaceAll('{source_id}', encodeURIComponent(l.source_id))}));
+  // Groupes touchés et leur état attendu (tri en ordre binaire, identique à COLLATE "C").
+  const touched = new Map();
+  const touch = (t, k) => touched.set(t + '\u0000' + k, [t, k]);
+  for (const c of changes) {
+    if (c.type === 'unlink') touch(c.team_code, c.canonical_key);
+    else { touch(c.team_code, c.from_key); touch(c.team_code, c.to_key); }
+  }
+  for (const l of fresh) touch(l.team_code, l.canonical_key);
+  const rowText = r => [String(r.player_id), r.canonical_name, r.jersey, r.source_url].join('|');
+  const expected = ([t, k]) => snapshot.filter(r => r.team_code === t && r.canonical_key === k).map(rowText).sort((x, y) => x < y ? -1 : x > y ? 1 : 0).join('\n');
+  const out = ['begin;', 'lock table public.player_identity_links in share row exclusive mode;'];
+  for (const g of touched.values()) out.push(`do $$ begin if coalesce((select string_agg(player_id::text||'|'||canonical_name||'|'||jersey||'|'||source_url, chr(10) order by player_id::text collate "C") from public.player_identity_links where team_code=${q(g[0])} and canonical_key=${q(g[1])}),'') <> ${q(expected(g))} then raise exception 'groupe_modifie_entre_temps'; end if; end $$;`);
+  const restore = ['begin;', 'lock table public.player_identity_links in share row exclusive mode;'];
+  for (const l of fresh) restore.push(`delete from public.player_identity_links where player_id=${q(l.player_id)} and canonical_key=${q(l.canonical_key)};`);
   for (const c of changes) {
     if (c.type === 'unlink') {
-      out.push(comment([c.previous]));
       out.push(`do $$ begin delete from public.player_identity_links where player_id=${q(c.player_id)} and team_code=${q(c.team_code)} and canonical_key=${q(c.canonical_key)}; if not found then raise exception 'lien_modifie_entre_temps'; end if; end $$;`);
+      const r = c.previous;
+      restore.push(`insert into public.player_identity_links(player_id,canonical_key,canonical_name,team_code,jersey,source_url${r.checked_at ? ',checked_at' : ''}) values (${q(r.player_id)},${q(r.canonical_key)},${q(r.canonical_name)},${q(r.team_code)},${q(r.jersey)},${q(r.source_url)}${r.checked_at ? ',' + q(r.checked_at) : ''});`);
     } else if (c.type === 'merge') {
-      out.push(comment(c.previous));
       out.push(`do $$ declare n int; begin update public.player_identity_links set canonical_key=${q(c.to_key)}, canonical_name=${q(c.to_name)}, checked_at=now() where team_code=${q(c.team_code)} and canonical_key=${q(c.from_key)} and player_id in (${c.players.map(x => q(x)).join(',')}); get diagnostics n = row_count; if n <> ${c.players.length} then raise exception 'groupe_modifie_entre_temps'; end if; end $$;`);
+      for (const r of c.previous) restore.push(`update public.player_identity_links set canonical_key=${q(r.canonical_key)}, canonical_name=${q(r.canonical_name)}${r.checked_at ? ', checked_at=' + q(r.checked_at) : ''} where player_id=${q(r.player_id)} and canonical_key=${q(c.to_key)};`);
     }
   }
-  const fresh = links.map(l => ({...l, source_url: template.replaceAll('{source_id}', encodeURIComponent(l.source_id))}));
   for (const l of fresh) out.push(`insert into public.player_identity_links(player_id,canonical_key,canonical_name,team_code,jersey,source_url) values (${q(l.player_id)},${q(l.canonical_key)},${q(l.canonical_name)},${q(l.team_code)},${q(l.jersey)},${q(l.source_url)});`);
   if (fresh.length) out.push(`do $$ begin if exists (select 1 from (values ${fresh.map(l => `(${q(String(l.player_id))},${q(String(l.source_id))},${q(String(l.source_match_id))},${q(l.jersey)})`).join(',')}) v(player_id,source_id,match_id,jersey) where not exists (select 1 from public.player_stats ps join public.sources s on s.drive_file_id::text=ps.source_id::text and s.match_id=ps.match_id and s.status='validated' where ps.player_id::text=v.player_id and ps.source_id::text=v.source_id and ps.match_id::text=v.match_id and ps.jersey::text=v.jersey)) then raise exception 'provenance_invalide'; end if; end $$;`);
-  // Contrôle « même match » sur les groupes créés ou modifiés par cette transaction.
-  const affected = [...new Set([...fresh.map(l => l.team_code + '|' + l.canonical_key), ...changes.filter(c => c.type === 'merge').map(c => c.team_code + '|' + c.to_key)])].map(k => k.split('|'));
+  const affected = [...new Set([...fresh.map(l => l.team_code + '\u0000' + l.canonical_key), ...changes.filter(c => c.type === 'merge').map(c => c.team_code + '\u0000' + c.to_key)])].map(k => k.split('\u0000'));
   if (affected.length) out.push(`do $$ begin if exists (select 1 from public.player_stats ps join public.player_identity_links l on l.player_id=ps.player_id where (l.team_code,l.canonical_key) in (${affected.map(([t, k]) => `(${q(t)},${q(k)})`).join(',')}) group by ps.match_id,l.team_code,l.canonical_key having count(distinct ps.player_id)>1) then raise exception 'conflit_meme_match'; end if; end $$;`);
-  out.push('commit;');
-  return {sql: out.join('\n') + '\n', links: fresh};
+  out.push('commit;'); restore.push('commit;');
+  const before = [...touched.values()].flatMap(([t, k]) => snapshot.filter(r => r.team_code === t && r.canonical_key === k));
+  return {sql: out.join('\n') + '\n', restoreSql: restore.join('\n') + '\n', before, links: fresh};
 }
 
 // CSV minimal (séparateur « ; », compatible Excel FR).
