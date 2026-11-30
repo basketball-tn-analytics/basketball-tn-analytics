@@ -1,0 +1,9 @@
+# Validation des rapprochements joueurs
+
+Page privée /validation.html, accessible depuis le menu « Validation joueurs ». Connexion par le mot de passe habituel. Le navigateur conserve les décisions uniquement en mémoire; exporter le CSV après simulation et le conserver en privé. Réimport possible pour reprendre une revue du même état des données (révision SHA-256). Reconnexion nécessaire après actualisation. Aucun nom réel ni CSV ne doit être publié sur GitHub.
+
+API /api/identity-review : GET retourne les candidats, leurs preuves, les conflits et une révision. POST accepte uniquement la révision et les décisions yes/no par identifiant de paire. Le serveur recalcule les candidats à partir de Supabase, refuse les propositions périmées, inconnues ou bloquées, simule les groupes avec le moteur pipeline/identity.mjs, contrôle les sources validées et les collisions, ainsi que les refus contredits par une chaîne de rapprochements. Aucun INSERT, UPDATE, DELETE ni RPC d'écriture. Les deux méthodes exigent le mot de passe du dashboard. Cache privé désactivé.
+
+Le lot prioritaire = confiance haute, graphie compacte, maillot commun, sans blocage. Ce n'est pas une validation. Vérifier les documents et les identités, puis accepter ou refuser chaque paire. Export CSV compatible avec pipeline/reconcile-players.mjs apply à blanc. Toute application réelle reste une opération séparée, après accord explicite et nouvelle simulation sur les données courantes. Les conflits inter-clubs ne sont jamais applicables. Une collision de maillots dans deux matchs distincts le même jour n'est pas une règle de fusion automatique.
+
+La révision porte sur les entrées complètes; tout changement invalide un CSV précédent pour éviter une reprise silencieuse de décisions obsolètes. Les refus restent dans le CSV privé. Pas de stockage permanent de décisions ni de bouton d'écriture dans cette V1.
