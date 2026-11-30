@@ -479,8 +479,33 @@ function teamGameLog(gs){
  const rows=gs.slice().reverse().map(x=>'<tr><td>J'+x.g.round_no+'</td><td>'+esc(x.g.played_on??'—')+'</td><td>'+(x.home?'vs ':'@ ')+esc(x.opp)+'</td><td><span class="res '+(x.win?'w':'l')+'">'+(x.win?'V':'D')+'</span> '+x.pf+'–'+x.pa+'</td>'+['ortg','drtg','netrtg','pace','efg_pct','tov_pct','orb_pct','ft_rate_pct'].map(k=>'<td'+(k==='netrtg'&&Number.isFinite(x.adv[k])?' class="'+(x.adv[k]>=0?'pos':'neg')+'"':'')+'>'+esc(fmt(x.adv[k]))+'</td>').join('')+'<td>'+esc(x.r.points??'—')+'</td><td>'+esc(add(x.r.off_rebounds,x.r.def_rebounds)??'—')+'</td><td>'+esc(x.r.assists??'—')+'</td><td>'+esc(x.r.turnovers??'—')+'</td><td>'+(x.g.verified?'✓':'<span class="muted" title="Box score individuel non vérifié">—</span>')+'</td></tr>').join('');
  return '<div class="table-wrap"><table class="gamelog"><thead><tr>'+['Journée','Date','Adversaire','Résultat','ORtg','DRtg','Net','Pace','eFG%','TOV%','OREB%','FTr','PTS','REB','AST','TOV','Joueurs vérifiés'].map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
-function teamClusterPanel(){
- return panel('Profils d’équipes · ACP et clusters','<div class="state-empty"><strong>Indisponible pour l’instant</strong><p>Le moteur d’analyse (ACP, clusters de styles de jeu) n’est pas encore branché. Aucun résultat n’est affiché tant qu’il n’est pas validé.</p><p class="muted">Champs attendus côté API : <code>team_code</code>, <code>season_code</code>, <code>phase</code>, <code>pc1</code>, <code>pc2</code>, <code>cluster_id</code>, <code>cluster_label</code>, <code>explained_variance</code> (par composante), <code>loadings</code> (indicateur → poids), <code>n_games</code>, <code>computed_at</code>.</p></div>');
+// ---- Modèles serveur (/api/models) : chargés à la demande, mis en cache pour la session ----
+let auth='';const modelCache=new Map();
+function loadModel(kind,params){const key=kind+'|'+new URLSearchParams(params);let c=modelCache.get(key);if(c)return c;c={status:'loading'};modelCache.set(key,c);
+ fetch('/api/models?'+new URLSearchParams({kind,...params}),{headers:{Authorization:auth},cache:'no-store'}).then(async r=>{const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Error(j?.error||'Erreur serveur ('+r.status+')');c.status='ok';c.data=j}).catch(e=>{c.status='error';c.error=e.message}).finally(()=>{if(data&&modelCache.get(key)===c)render()});return c}
+function teamClusterPanel(team){
+ const title='Profils de jeu · ACP et clusters',c=loadModel('team-dna',{season:state.season,phase:state.phase});
+ if(c.status==='loading')return panel(title,'<p class="muted">Calcul en cours…</p>');
+ if(c.status==='error')return unavailable(title,'Le calcul n’a pas abouti : '+c.error+'. Aucun résultat n’est affiché.',['/api/models?kind=team-dna']);
+ const d=c.data;if(d.status!=='ok')return panel(title,'<div class="state-empty"><strong>Données insuffisantes</strong><p>'+esc(d.reason||'')+'</p><p class="muted">Couverture : '+d.coverage.matches+' matchs, '+d.coverage.observations+' observations équipe-match, '+d.coverage.excluded+' exclues.</p></div>');
+ const ev=d.pca.explained_variance,lab=Object.fromEntries(d.features.map(f=>[f.key,f.label])),pctf=v=>Math.round(v*100)+' %';
+ const axis=i=>Object.entries(d.pca.loadings).sort((a,b)=>Math.abs(b[1][i])-Math.abs(a[1][i])).slice(0,2).map(([k,w])=>(w[i]>0?'+':'−')+' '+lab[k]).join(', ');
+ const q=d.kmeans.quality,warn=q==='faible'?'<div class="state-empty"><strong>Séparation faible (silhouette '+fmt(d.kmeans.silhouette,2)+')</strong><p>Les matchs ne se regroupent pas nettement : les clusters résument des tendances, pas des styles de jeu stables.</p></div>':'';
+ const obs=d.observations,mine=obs.filter(o=>o.team_code===team),others=obs.filter(o=>o.team_code!==team),tm=d.teams.find(t=>t.team_code===team);
+ const all=[...obs.map(o=>[o.pc1,o.pc2]),...d.teams.map(t=>[t.pc1,t.pc2])],ext=j=>Math.max(1,...all.map(p=>Math.abs(p[j])))*1.1;
+ const W=1000,H=420,L=50,R=20,T=16,B=44,pw=W-L-R,ph=H-T-B,ex=ext(0),ey=ext(1),x=v=>L+pw*(v+ex)/(2*ex),y=v=>T+ph*(ey-v)/(2*ey);
+ let s='<line x1="'+L+'" x2="'+(L+pw)+'" y1="'+y(0)+'" y2="'+y(0)+'" stroke="var(--muted)"/><line x1="'+x(0)+'" x2="'+x(0)+'" y1="'+T+'" y2="'+(T+ph)+'" stroke="var(--muted)"/>';
+ s+='<text x="'+(L+pw)+'" y="'+(H-12)+'" text-anchor="end">PC1 ('+pctf(ev[0])+') : '+esc(axis(0))+' →</text><text x="'+(L+4)+'" y="'+(T+12)+'">↑ PC2 ('+pctf(ev[1])+') : '+esc(axis(1))+'</text>';
+ const dot=(o,col,r,op)=>'<circle cx="'+x(o.pc1)+'" cy="'+y(o.pc2)+'" r="'+r+'" fill="'+col+'" opacity="'+op+'"'+tip(o.team_code+' '+(o.opponent?'vs '+o.opponent+' · J'+o.round_no+' · ':'')+'cluster '+(o.cluster_id+1))+'/>';
+ s+=others.map(o=>dot(o,VZ.ctx,5,.55)).join('')+mine.map(o=>dot(o,VZ.blue,6.5,.9)).join('');
+ for(const t of d.teams){const me=t.team_code===team;s+='<g'+tip(t.team_code+' · profil moyen sur '+t.n_games+' matchs')+'><circle cx="'+x(t.pc1)+'" cy="'+y(t.pc2)+'" r="'+(me?9:6)+'" fill="none" stroke="'+(me?'#edf3fb':'#9fb3cc')+'" stroke-width="'+(me?3:1.5)+'"/></g><text class="'+(me?'lbl-on':'lbl')+'" x="'+(x(t.pc1)+11)+'" y="'+(y(t.pc2)+4)+'">'+esc(t.team_code)+'</text>'}
+ const chart='<div class="viz-wrap"><svg class="chart viz" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Carte des matchs sur les deux premières composantes">'+s+'</svg></div><p class="muted"><span class="key" style="background:'+VZ.blue+'"></span>matchs de '+esc(team)+' · <span class="key" style="background:'+VZ.ctx+'"></span>autres matchs · cercles = profil moyen de chaque équipe.</p>';
+ const share=tm?d.kmeans.clusters.map(cl=>[cl,tm.cluster_share[cl.id]??0]):[];
+ const clusters='<div class="table-wrap"><table class="stats"><thead><tr><th>Cluster</th><th>Tendance (écart à la moyenne)</th><th>Matchs</th><th>'+esc(team)+'</th></tr></thead><tbody>'+share.map(([cl,v])=>'<tr><td>'+(cl.id+1)+'</td><td>'+esc(cl.label)+'</td><td>'+cl.size+'</td><td>'+pctf(v)+'</td></tr>').join('')+'</tbody></table></div>';
+ const load='<div class="table-wrap"><table class="stats"><thead><tr><th>Indicateur</th><th>PC1</th><th>PC2</th></tr></thead><tbody>'+d.features.map(f=>'<tr><td>'+esc(f.label)+'</td>'+[0,1].map(i=>'<td>'+fmt(d.pca.loadings[f.key][i],2)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ const cand=d.kmeans.candidates.map(c=>'k='+c.k+' : '+fmt(c.silhouette,2)).join(' · ');
+ const meta='<p class="muted">Grain : '+esc(d.grain)+' · '+d.coverage.observations+' observations, '+d.coverage.teams+' équipes, '+d.coverage.excluded+' exclues · variance expliquée PC1+PC2 : '+pctf(ev[0]+ev[1])+' · k = '+d.kmeans.k+' retenu par silhouette ('+cand+') · données jusqu’au '+esc(d.data_cutoff||'—')+' · '+esc(d.model_version)+'</p><ul class="sw">'+d.limits.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul>';
+ return panel(title,warn+chart+'<div class="two dna-tables"><div><h3>Clusters de matchs</h3>'+clusters+'</div><div><h3>Poids des indicateurs</h3>'+load+'</div></div>'+meta);
 }
 
 // ---- Scouting adversaire / Match Center ----
@@ -705,7 +730,7 @@ function render(){
       '<div class="two">'+panel('Comparaison équipes',compare(a,b))+panel('Index de performance',radar(a,b,stats(m.trs)))+'</div>'+
       panel('Effectif · performances par match',table(headers,m.players.filter(p=>p.team===a.team).sort((x,y)=>(y.points??0)-(x.points??0)).map(statRow)));
     const tg=teamGames(a,m);
-    body=panel('ADN de l’équipe · '+a.team,teamDNA(a,m))+panel('Évolution du Net Rating',teamNetChart(tg))+panel('Splits',teamSplits(a,m,tg))+panel('Game log · '+a.team,teamGameLog(tg))+body+teamClusterPanel();
+    body=panel('ADN de l’équipe · '+a.team,teamDNA(a,m))+panel('Évolution du Net Rating',teamNetChart(tg))+panel('Splits',teamSplits(a,m,tg))+panel('Game log · '+a.team,teamGameLog(tg))+body+teamClusterPanel(a.team);
    }
  }else{
    filters+=field('team','Équipe',choose('team',[opt('all','Toutes'),...teamList]));
@@ -738,10 +763,10 @@ document.addEventListener('input',e=>{if(e.target.id==='gl-search'){const q=e.ta
 document.addEventListener('change',e=>{const k=e.target.dataset.field;if(k&&data){state[k]=e.target.value;if(k==='season')state.phase='all';if(k==='team'){state.opponent='';state.opponent2='';if(state.scoutOpp===e.target.value)state.scoutOpp=''}if(k==='opponent'&&!e.target.value)state.opponent2='';render()}});
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();const password=$('password').value;$('password').value='';$('login-error').textContent='Connexion…';const button=e.target.querySelector('button');button.disabled=true;try{
  const bytes=new TextEncoder().encode('basketball:'+password);
- let r;try{r=await fetch('/api/stats',{headers:{Authorization:'Basic '+btoa(String.fromCharCode(...bytes))},cache:'no-store'})}catch{throw Error('Réseau indisponible : vérifie ta connexion.')}
+ const header='Basic '+btoa(String.fromCharCode(...bytes));let r;try{r=await fetch('/api/stats',{headers:{Authorization:header},cache:'no-store'})}catch{throw Error('Réseau indisponible : vérifie ta connexion.')}
  let json=null;try{json=await r.json()}catch{}
  if(!r.ok)throw Error({401:'Mot de passe incorrect.',503:'Configuration serveur manquante : vérifier les variables d’environnement Vercel.',502:'Base de données injoignable pour le moment (Supabase en pause ou indisponible).'}[r.status]??(json?.error||'Erreur serveur ('+r.status+').'));
  if(!json||!Array.isArray(json.matches))throw Error('Réponse inattendue du serveur.');
- data=json;$('login-error').textContent='';$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();$('page-title').focus?.();
+ data=json;auth=header;modelCache.clear();$('login-error').textContent='';$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();$('page-title').focus?.();
  }catch(err){data=null;$('dashboard').hidden=true;$('login').hidden=false;$('login-error').textContent=err.message}finally{button.disabled=false}});
-$('logout').addEventListener('click',()=>{data=null;try{history.replaceState(null,'',location.pathname)}catch{};$('content').replaceChildren();$('filters').replaceChildren();$('dashboard').hidden=true;$('login').hidden=false;});
+$('logout').addEventListener('click',()=>{data=null;auth='';modelCache.clear();try{history.replaceState(null,'',location.pathname)}catch{};$('content').replaceChildren();$('filters').replaceChildren();$('dashboard').hidden=true;$('login').hidden=false;});

@@ -67,3 +67,9 @@ Onglet **Lexique** : 51 indicateurs regroupés en 8 catégories, chacun avec son
 - Browser smoke test (headless Chromium, desktop and 390 px mobile) against a local mock of `/api/stats` with synthetic data: login (wrong and correct password), all five screens, every filter, no runtime errors, no NaN/undefined in the output, no horizontal overflow on mobile.
 - A Vercel preview is deployed for each push to this branch. It returns 503 until the three environment variables above are set, and 502 while the Supabase project is paused.
 - Still pending: a run of the preview against the live Supabase data.
+
+## Profils de jeu · ACP et clusters (Team Hub)
+- Calculés côté serveur par `/api/models?kind=team-dna` (voir `docs/models.md`) pour la saison et la phase choisies.
+- Carte des matchs sur les deux premières composantes : les matchs de l'équipe en bleu, les autres en gris, et un cercle par équipe pour son profil moyen. Chaque axe indique sa variance expliquée et ses deux plus gros poids.
+- Tableau des clusters : tendance, effectif, part des matchs de l'équipe. Tableau des poids PC1/PC2.
+- Bandeau « séparation faible » quand la silhouette est sous 0,25. La couverture, les exclusions, la version et la date d'arrêt sont toujours affichées.
