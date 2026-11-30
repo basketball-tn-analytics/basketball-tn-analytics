@@ -4,7 +4,7 @@
 // de ces observations projetées sur les mêmes axes ; les clusters restent au grain équipe-match.
 'use strict';
 
-const MODEL_VERSION = 'team-dna-1.0.0';
+const MODEL_VERSION = 'team-dna-1.1.0';
 const FEATURES = [
   ['pace40', 'Rythme /40'],
   ['tpa_rate', '3PA/FGA'],
