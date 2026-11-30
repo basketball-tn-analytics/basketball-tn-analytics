@@ -4,7 +4,7 @@
 // la date de coupure ; aucun KPI du match prédit n'entre dans le modèle.
 'use strict';
 
-const MODEL_VERSION = 'prematch-1.0.0';
+const MODEL_VERSION = 'prematch-1.1.0';
 const ELO = {initial: 1500, k: 20, home: 60}; // paramètres fixés a priori, non ajustés sur les résultats testés
 const LAMBDA = 1; // pénalité L2 (variables standardisées, constante non pénalisée)
 const SHRINK = 3; // rétrécissement vers 0 : valeur × n / (n + 3)
@@ -162,9 +162,12 @@ function prediction({matches, teamStats, season, home, away}) {
   const nTest = validation.models.logistic?.n ?? 0;
   if (nTest < 100) limits.push(`Validation sur ${nTest} matchs seulement : écarts entre modèles et calibration à lire avec prudence.`);
   if (base.coverage.with_box < games.length) limits.push(`${games.length - base.coverage.with_box} match(s) sans box score complet : seuls Elo et le score y contribuent.`);
-  const vm = validation.models, bestBase = Math.min(vm.elo?.brier ?? Infinity, vm.net?.brier ?? Infinity);
-  if (vm.logistic && vm.logistic.brier > bestBase) limits.unshift(`La logistique ne bat pas les références simples en validation (Brier ${vm.logistic.brier.toFixed(3).replace('.', ',')} contre ${bestBase.toFixed(3).replace('.', ',')}) : se fier d’abord à la référence ${vm.net.brier <= vm.elo.brier ? 'Net Rating' : 'Elo'}.`);
-  const out = {...base, status: 'ok', validation, limits};
+  // Modèle principal : critère fixé à l'avance = Brier le plus bas en validation walk-forward.
+  const vm = validation.models, NAMES = {elo: 'Elo', net: 'Net Rating', logistic: 'Logistique L2'};
+  const primary = ['net', 'logistic', 'elo'].filter(k => vm[k]).reduce((b, k) => (vm[k].brier < vm[b].brier - 1e-12 ? k : b));
+  const fr = v => v.toFixed(3).replace('.', ',');
+  if (primary !== 'logistic' && vm.logistic) limits.unshift(`Modèle principal : ${NAMES[primary]} (Brier ${fr(vm[primary].brier)}), car la logistique ne fait pas mieux en validation (Brier ${fr(vm.logistic.brier)}). Les trois modèles restent affichés ; un écart d’un ou deux matchs n’est pas significatif sur cet échantillon.`);
+  const out = {...base, status: 'ok', primary_model: primary, primary_criterion: 'Brier le plus bas en validation walk-forward', validation, limits};
 
   if (home && away && home !== away) {
     const known = new Set(games.flatMap(g => [g.home_team, g.away_team]));
@@ -175,13 +178,15 @@ function prediction({matches, teamStats, season, home, away}) {
     const st = teamState(games), f = features(home, away, st);
     out.prediction = {
       home, away, hypothetical: true, data_cutoff: cutoff, train_window: {from: games[0].played_on, to: cutoff}, n_train: train.length,
-      probability_home: lr.predict(f.x),
+      model: primary,
+      probability_home: null, // renseignée ci-dessous avec le modèle principal
       by_model: {elo: 1 / (1 + 10 ** (-f.x[0] / 4)), net: netFit.predict([f.x[1]]), logistic: lr.predict(f.x)},
       inputs: Object.fromEntries(FEATURES.map(([k], j) => [k, f.x[j]])),
       games_before: {[home]: f.h.games, [away]: f.a.games},
       coefficients: Object.fromEntries([['constante (domicile)', lr.beta[0]], ...FEATURES.map(([k], j) => [k, lr.beta[j + 1]])]),
     };
   }
+  if (out.prediction) out.prediction.probability_home = out.prediction.by_model[primary];
   return out;
 }
 

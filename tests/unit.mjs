@@ -161,6 +161,9 @@ test('prédiction : contrat, probabilité dans ]0,1[, état « insuffisant »', 
     for (const m of Object.values(r.validation.models)) assert.ok(m.brier >= 0 && m.brier <= 1);
     assert.ok(r.prediction.probability_home > 0 && r.prediction.probability_home < 1);
     assert.equal(r.prediction.hypothetical, true);
+    const best = Object.entries(r.validation.models).sort((x, y) => x[1].brier - y[1].brier)[0][0];
+    assert.equal(r.primary_model, best, 'modèle principal = meilleur Brier');
+    assert.equal(r.prediction.probability_home, r.prediction.by_model[best]);
   } else assert.equal(r.status, 'insufficient');
   const small = pm.prediction({...d, matches: d.matches.slice(0, 6), season: '2026-2027'});
   assert.equal(small.status, 'insufficient');

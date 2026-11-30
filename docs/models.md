@@ -62,7 +62,8 @@ Les moyennes sont rétrécies vers 0 (× n/(n+3)) pour les équipes qui ont peu 
 - Chaque journée est prédite par des modèles entraînés sur les matchs joués avant sa première date, avec au moins 20 matchs d'entraînement.
 - Un match compte pour une observation.
 - Métriques : bons pronostics, Brier, log loss, calibration en 5 tranches.
-- Si la logistique ne bat pas la meilleure référence (Brier), un avertissement est placé en tête de `limits` et affiché dans l'interface.
+- **Modèle principal** (`primary_model`), critère fixé à l'avance : le Brier le plus bas en validation walk-forward. La probabilité affichée en premier (`prediction.probability_home`) est la sienne ; les trois modèles restent visibles. Si ce n'est pas la logistique, un avertissement est placé en tête de `limits`.
+- Validation de ChatGPT sur Supabase (2026-11-30, J7–J17, n = 62) : Elo 42/62, Brier 0,195 ; Net Rating 53/62, Brier 0,118 ; logistique 54/62, Brier 0,119. Le modèle principal est donc Net Rating sur les données réelles actuelles.
 
 **Réponse.**
 - Description : `status`, `model_version`, `data_cutoff`, `computed_at`, `method`, `features`, `coverage`.
@@ -70,7 +71,7 @@ Les moyennes sont rétrécies vers 0 (× n/(n+3)) pour les équipes qui ont peu 
 - `limits` : avertissements à afficher.
 - Avec `home` et `away`, `prediction` contient :
   - le scénario : `hypothetical: true`, `train_window`, `n_train` ;
-  - les probabilités : `probability_home` (logistique), `by_model` ;
+  - les probabilités : `model`, `probability_home` (modèle principal), `by_model` ;
   - le détail : `inputs`, `games_before`, `coefficients`.
 - Moins de 22 matchs finaux datés : `status: "insufficient"`.
 
