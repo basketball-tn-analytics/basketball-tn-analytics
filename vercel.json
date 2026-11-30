@@ -1,5 +1,10 @@
 {
   "framework": null,
   "buildCommand": "",
-  "outputDirectory": "public"
+  "outputDirectory": "public",
+  "functions": {
+    "api/identity-review.js": {
+      "includeFiles": "pipeline/identity.mjs"
+    }
+  }
 }

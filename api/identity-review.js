@@ -1,0 +1,92 @@
+// Protected, read-only identity review. POST performs a simulation, never a write.
+'use strict';
+const {guard, reader} = require('./_lib/supabase.js');
+const {createHash} = require('node:crypto');
+const MAX_DECISIONS = 5000;
+async function load() {
+  const read = reader();
+  const [matches, sources, playerStats, links] = await Promise.all([
+    read('matches','id,season_code,round_no,played_on','id'),
+    read('sources','drive_file_id,match_id,status','drive_file_id'),
+    read('player_stats','match_id,team_code,player_id,jersey,source_name,source_id','match_id,team_code,player_id'),
+    read('player_identity_links','player_id,canonical_key,canonical_name,team_code,jersey,source_url','player_id'),
+  ]);
+  return {matches,sources,playerStats,links};
+}
+function pairId(a,b) { return [a,b].sort().join('|'); }
+function revisionOf(data) {
+  const hash=createHash('sha256');
+  for(const key of ['matches','sources','playerStats','links']) {
+    hash.update(key);
+    hash.update(JSON.stringify((data[key]||[]).map(r=>JSON.stringify(Object.entries(r).sort(([a],[b])=>a.localeCompare(b)))).sort()));
+  }
+  return hash.digest('hex');
+}
+async function context(data, engine) {
+  const lib=engine || await import('../pipeline/identity.mjs');
+  const ids=lib.identities(data);
+  const pairs=lib.candidatePairs(ids,{crossTeam:true});
+  return {lib,ids,pairs,revision:revisionOf(data)};
+}
+function report(ctx,data) {
+  const matches=new Map(data.matches.map(m=>[m.id,m]));
+  const sourceUrl=id=>id && /^[A-Za-z0-9_-]+$/.test(String(id)) ? 'https://drive.google.com/file/d/'+encodeURIComponent(id)+'/view' : null;
+  const person=p=>({
+    id:p.player_id,name:p.name,variants:[...p.names.keys()],teams:[...p.teams],jerseys:[...p.jerseys],
+    matches:p.matches.size,canonical:p.link?.canonical_name??null,canonicalKey:p.link?.canonical_key??null,
+    sourceUrl:sourceUrl(p.source_id),sourceDate:matches.get(p.source_match_id)?.played_on??null,
+    sourceRound:matches.get(p.source_match_id)?.round_no??null,sourceJersey:p.jersey,
+    appearances:[...p.matches].map(id=>({date:matches.get(id)?.played_on??null,round:matches.get(id)?.round_no??null,season:matches.get(id)?.season_code??null})).sort((a,b)=>String(b.date).localeCompare(String(a.date)))
+  });
+  const pairs=ctx.pairs.map(p=>({id:pairId(p.a.player_id,p.b.player_id),score:p.score,confidence:p.confidence,scope:p.scope,reason:p.reason,compact:p.compact,jersey:p.jersey,problems:p.problems,a:person(p.a),b:person(p.b)}));
+  return {revision:ctx.revision,identities:ctx.ids.length,linked:ctx.ids.filter(p=>p.link).length,pairs};
+}
+function simulate(ctx,data,body) {
+  if(!body || body.revision!==ctx.revision) return [409,{error:'Les données ont changé. Recharge les propositions avant de valider.'}];
+  if(!Array.isArray(body.decisions)||body.decisions.length>MAX_DECISIONS) return [400,{error:'Décisions invalides'}];
+  const known=new Map(ctx.pairs.map(p=>[pairId(p.a.player_id,p.b.player_id),p]));
+  const seen=new Set(), accepted=[], rejected=[], errors=[];
+  for(const d of body.decisions){
+    if(!d||typeof d.id!=='string'||seen.has(d.id)||!['yes','no'].includes(d.decision)||!known.has(d.id)) return [400,{error:'Décision inconnue ou dupliquée'}];
+    seen.add(d.id);const p=known.get(d.id);
+    if(d.decision==='no'){rejected.push(p);continue;}
+    if(p.problems.length||p.scope!=='même équipe')errors.push({pair:d.id,problems:['Rapprochement bloqué',...p.problems]});
+    else accepted.push([p.a.player_id,p.b.player_id]);
+  }
+  const result=ctx.lib.buildLinks(ctx.ids,accepted);
+  const proposed=new Map([...data.links,...result.links].map(l=>[l.player_id,l]));
+  for(const p of rejected){
+    const a=proposed.get(p.a.player_id),b=proposed.get(p.b.player_id);
+    if(a&&b&&a.canonical_key===b.canonical_key&&a.team_code===b.team_code) errors.push({pair:pairId(p.a.player_id,p.b.player_id),problems:['Une chaîne de décisions acceptées relie cette paire refusée.']});
+  }
+  const valid=new Set(data.sources.filter(s=>s.status==='validated').map(s=>s.drive_file_id+'|'+s.match_id));
+  const evidence=new Set(data.playerStats.filter(r=>valid.has(r.source_id+'|'+r.match_id)).map(r=>[r.player_id,r.source_id,r.match_id,r.jersey].join('|')));
+  const existing=new Set(data.links.map(l=>l.player_id));
+  const used=new Map();
+  for(const l of result.links){
+    if(existing.has(l.player_id)||!evidence.has([l.player_id,l.source_id,l.source_match_id,l.jersey].join('|'))) errors.push({pair:l.player_id,problems:['Collision ou provenance invalide.']});
+  }
+  for(const r of data.playerStats){
+    const l=proposed.get(r.player_id); if(!l)continue;
+    const k=[r.match_id,l.team_code,l.canonical_key].join('|');
+    if(used.has(k)&&used.get(k)!==r.player_id) {errors.push({pair:r.match_id,problems:['Deux lignes dans un même match pour une identité canonique.']});break;}
+    used.set(k,r.player_id);
+  }
+  const conflicts=[...result.conflicts,...errors];
+  return [200,{ok:conflicts.length===0,accepted:accepted.length,rejected:rejected.length,newLinks:result.links.length,groups:new Set(result.links.map(l=>l.team_code+'|'+l.canonical_key)).size,conflicts,links:conflicts.length?[]:result.links.map(l=>({name:l.canonical_name,team:l.team_code,jersey:l.jersey,sourceUrl:'https://drive.google.com/file/d/'+encodeURIComponent(l.source_id)+'/view'})),write:false}];
+}
+module.exports=async function handler(req,res){
+  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
+  const denied=guard(req,['GET','POST']);if(denied)return res.status(denied[0]).json({error:denied[1]});
+  try {
+    let body;
+    if(req.method==='POST'){
+      try{body=typeof req.body==='string'?JSON.parse(req.body):req.body;}catch{return res.status(400).json({error:'JSON invalide'});}
+      if(!body||JSON.stringify(body).length>600000)return res.status(400).json({error:'Requête invalide'});
+    }
+    const data=await load(),ctx=await context(data);
+    if(req.method==='GET')return res.status(200).json(report(ctx,data));
+    const [status,out]=simulate(ctx,data,body);return res.status(status).json(out);
+  } catch(e){console.error('Identity review failed',e.name);return res.status(502).json({error:'Calcul indisponible. Réessaie ou contacte le responsable.'});}
+};
+module.exports.context=context;module.exports.report=report;module.exports.simulate=simulate;module.exports.revisionOf=revisionOf;
