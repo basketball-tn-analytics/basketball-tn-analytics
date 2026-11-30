@@ -9,7 +9,7 @@ const FEATURES = [
   ['pace40', 'Rythme /40'],
   ['tpa_rate', '3PA/FGA'],
   ['ast_fgm', 'AST/FGM'],
-  ['tov100', 'TOV /100 poss.'],
+  ['tov100', 'TOV /100 poss. du match'],
   ['orb_pct', 'OREB%'],
   ['fta_rate', 'FTA/FGA'],
   ['efg_pct', 'eFG%'],
@@ -43,7 +43,8 @@ function buildObservations({matches, teamStats}) {
       if (num(t.assists) > fgm(t)) { skip('anomalie AST > FGM'); continue; }
       const pt = possessions(t), po = possessions(o), poss = (pt + po) / 2;
       if (!(pt > 0) || !(po > 0)) { skip('possessions non positives'); continue; }
-      const sec = num(t.seconds_played) > 0 ? t.seconds_played : 12000;
+      if (!(num(t.seconds_played) > 0)) { skip('durée de jeu manquante'); continue; }
+      const sec = t.seconds_played;
       const orbDen = num(t.off_rebounds) + num(o.def_rebounds);
       if (!(orbDen > 0)) { skip('dénominateur OREB% nul'); continue; }
       rows.push({
@@ -52,7 +53,7 @@ function buildObservations({matches, teamStats}) {
           pace40: poss * 12000 / sec,
           tpa_rate: t.fg3_attempted / fga(t),
           ast_fgm: t.assists / fgm(t),
-          tov100: 100 * t.turnovers / pt,
+          tov100: 100 * t.turnovers / poss, // possessions du match (moyenne des deux équipes), comme le rythme et les ratings
           orb_pct: t.off_rebounds / orbDen,
           fta_rate: t.ft_attempted / fga(t),
           efg_pct: (fgm(t) + 0.5 * t.fg3_made) / fga(t),

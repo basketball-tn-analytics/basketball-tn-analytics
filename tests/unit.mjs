@@ -86,6 +86,15 @@ test('observations : calculs exacts et anomalie AST > FGM exclue', () => {
   close(x.orb_pct, 10 / 40); close(x.fta_rate, 20 / 70); close(x.efg_pct, 35 / 70);
 });
 
+test('ADN : TOV /100 sur les possessions du match ; durée manquante exclue, sans repli à 12 000', () => {
+  const t = {match_id: 1, team_code: 'A', seconds_played: 12000, fg2_made: 20, fg2_attempted: 40, fg3_made: 10, fg3_attempted: 30, ft_attempted: 20, off_rebounds: 10, def_rebounds: 30, turnovers: 12, assists: 18};
+  const o = {...t, team_code: 'B', turnovers: 22, seconds_played: null};
+  const {rows, excluded} = dna.buildObservations({matches: [{id: 1, home_team: 'A', away_team: 'B', round_no: 1}], teamStats: [t, o]});
+  const pa = 70 + 8.8 - 10 + 12, pb = 70 + 8.8 - 10 + 22;
+  close(rows[0].x.tov100, 100 * 12 / ((pa + pb) / 2));
+  assert.deepEqual(excluded, [{match_id: 1, team_code: 'B', reason: 'durée de jeu manquante'}]);
+});
+
 test('ADN : contrat complet sur données synthétiques, état « insuffisant » sous 20 observations', () => {
   const d = mockData();
   const r = dna.teamDNA({...d, season: '2026-2027'});
