@@ -457,24 +457,38 @@ export function linksSql({changes = [], links = [], snapshot = [], template = 'h
   const expected = ([t, k]) => snapshot.filter(r => r.team_code === t && r.canonical_key === k).map(rowText).sort((x, y) => x < y ? -1 : x > y ? 1 : 0).join('\n');
   const out = ['begin;', 'lock table public.player_identity_links in share row exclusive mode;'];
   for (const g of touched.values()) out.push(`do $$ begin if coalesce((select string_agg(player_id::text||'|'||canonical_name||'|'||jersey||'|'||source_url, chr(10) order by player_id::text collate "C") from public.player_identity_links where team_code=${q(g[0])} and canonical_key=${q(g[1])}),'') <> ${q(expected(g))} then raise exception 'groupe_modifie_entre_temps'; end if; end $$;`);
-  const restore = ['begin;', 'lock table public.player_identity_links in share row exclusive mode;'];
-  for (const l of fresh) restore.push(`delete from public.player_identity_links where player_id=${q(l.player_id)} and canonical_key=${q(l.canonical_key)};`);
   for (const c of changes) {
-    if (c.type === 'unlink') {
-      out.push(`do $$ begin delete from public.player_identity_links where player_id=${q(c.player_id)} and team_code=${q(c.team_code)} and canonical_key=${q(c.canonical_key)}; if not found then raise exception 'lien_modifie_entre_temps'; end if; end $$;`);
-      const r = c.previous;
-      restore.push(`insert into public.player_identity_links(player_id,canonical_key,canonical_name,team_code,jersey,source_url${r.checked_at ? ',checked_at' : ''}) values (${q(r.player_id)},${q(r.canonical_key)},${q(r.canonical_name)},${q(r.team_code)},${q(r.jersey)},${q(r.source_url)}${r.checked_at ? ',' + q(r.checked_at) : ''});`);
-    } else if (c.type === 'merge') {
-      out.push(`do $$ declare n int; begin update public.player_identity_links set canonical_key=${q(c.to_key)}, canonical_name=${q(c.to_name)}, checked_at=now() where team_code=${q(c.team_code)} and canonical_key=${q(c.from_key)} and player_id in (${c.players.map(x => q(x)).join(',')}); get diagnostics n = row_count; if n <> ${c.players.length} then raise exception 'groupe_modifie_entre_temps'; end if; end $$;`);
-      for (const r of c.previous) restore.push(`update public.player_identity_links set canonical_key=${q(r.canonical_key)}, canonical_name=${q(r.canonical_name)}${r.checked_at ? ', checked_at=' + q(r.checked_at) : ''} where player_id=${q(r.player_id)} and canonical_key=${q(c.to_key)};`);
-    }
+    if (c.type === 'unlink') out.push(`do $$ begin delete from public.player_identity_links where player_id=${q(c.player_id)} and team_code=${q(c.team_code)} and canonical_key=${q(c.canonical_key)}; if not found then raise exception 'lien_modifie_entre_temps'; end if; end $$;`);
+    else if (c.type === 'merge') out.push(`do $$ declare n int; begin update public.player_identity_links set canonical_key=${q(c.to_key)}, canonical_name=${q(c.to_name)}, checked_at=now() where team_code=${q(c.team_code)} and canonical_key=${q(c.from_key)} and player_id in (${c.players.map(x => q(x)).join(',')}); get diagnostics n = row_count; if n <> ${c.players.length} then raise exception 'groupe_modifie_entre_temps'; end if; end $$;`);
   }
   for (const l of fresh) out.push(`insert into public.player_identity_links(player_id,canonical_key,canonical_name,team_code,jersey,source_url) values (${q(l.player_id)},${q(l.canonical_key)},${q(l.canonical_name)},${q(l.team_code)},${q(l.jersey)},${q(l.source_url)});`);
   if (fresh.length) out.push(`do $$ begin if exists (select 1 from (values ${fresh.map(l => `(${q(String(l.player_id))},${q(String(l.source_id))},${q(String(l.source_match_id))},${q(l.jersey)})`).join(',')}) v(player_id,source_id,match_id,jersey) where not exists (select 1 from public.player_stats ps join public.sources s on s.drive_file_id::text=ps.source_id::text and s.match_id=ps.match_id and s.status='validated' where ps.player_id::text=v.player_id and ps.source_id::text=v.source_id and ps.match_id::text=v.match_id and ps.jersey::text=v.jersey)) then raise exception 'provenance_invalide'; end if; end $$;`);
   const affected = [...new Set([...fresh.map(l => l.team_code + '\u0000' + l.canonical_key), ...changes.filter(c => c.type === 'merge').map(c => c.team_code + '\u0000' + c.to_key)])].map(k => k.split('\u0000'));
   if (affected.length) out.push(`do $$ begin if exists (select 1 from public.player_stats ps join public.player_identity_links l on l.player_id=ps.player_id where (l.team_code,l.canonical_key) in (${affected.map(([t, k]) => `(${q(t)},${q(k)})`).join(',')}) group by ps.match_id,l.team_code,l.canonical_key having count(distinct ps.player_id)>1) then raise exception 'conflit_meme_match'; end if; end $$;`);
-  out.push('commit;'); restore.push('commit;');
+  out.push('commit;');
   const before = [...touched.values()].flatMap(([t, k]) => snapshot.filter(r => r.team_code === t && r.canonical_key === k));
+  // Restauration : reconstruite à partir de l'état avant (et non en inversant les opérations, qui peuvent
+  // s'enchaîner : fusion puis retrait). État après calculé dans l'ordre des opérations, puis garde :
+  // la restauration ne s'exécute que si la base est exactement dans cet état après (sinon un changement
+  // ultérieur serait écrasé).
+  const after = new Map(before.map(r => [String(r.player_id), {...r}]));
+  for (const c of changes) {
+    if (c.type === 'unlink') after.delete(String(c.player_id));
+    else if (c.type === 'merge') for (const p of c.players) { const r = after.get(String(p)); if (r) Object.assign(r, {canonical_key: c.to_key, canonical_name: c.to_name}); }
+  }
+  for (const l of fresh) after.set(String(l.player_id), {...l});
+  const sortText = a => a.sort((x, y) => x < y ? -1 : x > y ? 1 : 0).join('\n');
+  const players = [...new Set([...before, ...after.values()].map(r => String(r.player_id)))];
+  const fullText = r => [String(r.player_id), r.team_code, r.canonical_key, r.canonical_name, r.jersey, r.source_url].join('|');
+  const restore = ['begin;', 'lock table public.player_identity_links in share row exclusive mode;'];
+  for (const [t, k] of touched.values()) restore.push(`do $$ begin if coalesce((select string_agg(player_id::text||'|'||canonical_name||'|'||jersey||'|'||source_url, chr(10) order by player_id::text collate "C") from public.player_identity_links where team_code=${q(t)} and canonical_key=${q(k)}),'') <> ${q(sortText([...after.values()].filter(r => r.team_code === t && r.canonical_key === k).map(rowText)))} then raise exception 'etat_different_de_l_application'; end if; end $$;`);
+  if (players.length) {
+    const list = players.map(q).join(',');
+    restore.push(`do $$ begin if coalesce((select string_agg(player_id::text||'|'||team_code||'|'||canonical_key||'|'||canonical_name||'|'||jersey||'|'||source_url, chr(10) order by player_id::text collate "C") from public.player_identity_links where player_id::text in (${list})),'') <> ${q(sortText([...after.values()].map(fullText)))} then raise exception 'etat_different_de_l_application'; end if; end $$;`);
+    restore.push(`delete from public.player_identity_links where player_id::text in (${list});`);
+    for (const r of before) restore.push(`insert into public.player_identity_links(player_id,canonical_key,canonical_name,team_code,jersey,source_url${r.checked_at ? ',checked_at' : ''}) values (${q(r.player_id)},${q(r.canonical_key)},${q(r.canonical_name)},${q(r.team_code)},${q(r.jersey)},${q(r.source_url)}${r.checked_at ? ',' + q(r.checked_at) : ''});`);
+  }
+  restore.push('commit;');
   return {sql: out.join('\n') + '\n', restoreSql: restore.join('\n') + '\n', before, links: fresh};
 }
 

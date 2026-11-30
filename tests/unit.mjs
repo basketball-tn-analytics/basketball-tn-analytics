@@ -367,10 +367,27 @@ test('corrections : lien erroné retiré puis rattaché, deux clés fusionnées,
   assert.equal((sql.match(/string_agg/g) || []).length, 4);
   assert.ok(sql.includes('j1|Sami Jaziri|0|u'));
   assert.deepEqual(before.map(r => r.player_id).sort(), ['g1', 'g2', 'g3', 'j1', 'k1', 'k2']);
-  // Restauration : supprime le nouveau lien, remet les anciennes clés et le lien retiré.
-  assert.ok(restoreSql.indexOf("delete from public.player_identity_links where player_id='k2' and canonical_key='kahouli'") < restoreSql.indexOf("values ('k2','jaziri'"));
-  assert.ok(restoreSql.includes("set canonical_key='ghayaza'"));
+  // Restauration : garde sur l'état après, suppression des lignes touchées, réinsertion de l'état avant.
+  const iGuard = restoreSql.indexOf('etat_different_de_l_application'), iDel = restoreSql.indexOf('delete from public.player_identity_links where player_id::text in');
+  assert.ok(iGuard > 0 && iDel > iGuard && restoreSql.indexOf("values ('k2','jaziri'") > iDel);
+  assert.ok(restoreSql.includes("values ('g3','ghayaza'") || restoreSql.includes("values ('g1','ghayaza'") || restoreSql.includes("'ghayaza'"));
+  assert.ok(!restoreSql.includes('update public.player_identity_links'));
   assert.throws(() => idn.linksSql({template: 'https://exemple'}));
+});
+
+test('restauration : opérations enchaînées reconstruites depuis l’état avant', () => {
+  const row = (match_id, player_id, source_name) => ({match_id, team_code: 'BBB', player_id, jersey: '11', source_name, source_id: 's' + match_id});
+  const rows = [row(5, 'g1', 'Mokhtar Ghayeza'), row(6, 'g1', 'Mokhtar Ghayeza'), row(7, 'g2', 'Ghayaza Mokhtar')];
+  const L = (player_id, canonical_key, checked_at) => ({player_id, team_code: 'BBB', canonical_key, canonical_name: canonical_key, jersey: '11', source_url: 'u', checked_at});
+  const links = [L('g1', 'ghayeza', '2026-11-01 10:00:00+00'), L('g2', 'ghayaza', '2026-11-02 11:11:11.123456+00')];
+  const fix = idn.applyCorrections(idn.identities({playerStats: rows, links}), [{type: 'merge', a: 'g1', b: 'g2'}, {type: 'unlink', player_id: 'g2'}]);
+  assert.deepEqual(fix.changes.map(c => c.type), ['merge', 'unlink']);
+  const {restoreSql} = idn.linksSql({changes: fix.changes, snapshot: links});
+  // g2 revient sous sa clé d'origine avec son checked_at exact, quel que soit l'enchaînement.
+  assert.ok(restoreSql.includes("values ('g2','ghayaza','ghayaza','BBB','11','u','2026-11-02 11:11:11.123456+00')"));
+  assert.ok(restoreSql.includes("values ('g1','ghayeza','ghayeza','BBB','11','u','2026-11-01 10:00:00+00')"));
+  // Garde : état après attendu = g1 seul dans ghayeza, rien dans ghayaza.
+  assert.ok(restoreSql.includes("'g1|BBB|ghayeza|ghayeza|11|u'"));
 });
 
 test('revue : refus contredit par une chaîne, décision inconnue, correction dupliquée', () => {

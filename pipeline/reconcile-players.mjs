@@ -5,7 +5,8 @@
 //    Corrections de liens existants (colonne action) : « retirer » (id_a = identité à délier)
 //    ou « fusionner » (id_a et id_b : deux identités de clés différentes, même équipe).
 //    Chaque ligne doit porter la révision des données actuelles ; les refus (« non ») sont contrôlés.
-//    --write exige --journal fichier.json (état avant + SQL de restauration, à garder en privé).
+//    --write exige --journal fichier.json (nouveau fichier : état avant + SQL de restauration, à garder en privé)
+//    et checked_at sur chaque lien touché.
 // 3. Appliquer : node pipeline/reconcile-players.mjs apply --from propositions.csv [--source-url modèle] [--input export.json] [--conflicts conflits.csv] [--sql liens.sql.local] [--write --journal journal.json]
 //
 // player_identity_links exige player_id (clé primaire), canonical_key, canonical_name, team_code,
@@ -59,7 +60,7 @@ function load() {
     const keep = new Set((data.matches ?? []).filter(m => m.season_code === season).map(m => m.id));
     scope = new Set(playerStats.filter(r => keep.has(r.match_id)).map(r => r.player_id));
   }
-  return {playerStats, links: data.links ?? [], matches: data.matches ?? [], sources: data.sources ?? null, scope, revision: revisionOf(data)};
+  return {playerStats, links: data.links ?? [], matches: data.matches ?? [], sources: data.sources ?? null, scope, revision: revisionOf(data), raw: data};
 }
 
 const data = load();
@@ -112,7 +113,12 @@ if (cmd === 'apply') {
     // Journal privé obligatoire, écrit avant l'écriture : état avant, SQL appliqué et SQL de restauration.
     const journal = opt('journal');
     if (!journal) throw Error('--journal fichier.json requis avec --write (journal privé de restauration)');
-    writeFileSync(journal, JSON.stringify({at: new Date().toISOString(), revision: data.revision, before, changes: rev.changes, links: fresh, sql, restoreSql}, null, 2));
-    psql(sql); console.log('Écriture effectuée. Journal : ' + journal);
+    // Restauration exacte : checked_at de chaque ligne touchée obligatoire (absent d'un export --input incomplet).
+    if (before.some(r => !r.checked_at)) throw Error('checked_at manquant dans l\'instantané des liens : écriture refusée (relire depuis la base ou fournir checked_at)');
+    // La révision n'est pas un verrou global : relecture juste avant l'écriture, toute différence annule.
+    if (!opt('input') && revisionOf(load().raw) !== data.revision) { console.error('Données modifiées depuis la lecture : rien n\'est appliqué.'); process.exit(1); }
+    // Journal jamais écrasé (wx) : un ancien journal reste la seule trace de son SQL de restauration.
+    writeFileSync(journal, JSON.stringify({at: new Date().toISOString(), revision: data.revision, before, changes: rev.changes, links: fresh, sql, restoreSql}, null, 2), {flag: 'wx'});
+    psql(sql); console.log('Écriture effectuée. Journal : ' + journal + ' (le SQL de restauration vérifie l\'état courant avant d\'agir)');
   }
 }
