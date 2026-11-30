@@ -62,15 +62,15 @@ function simulate(ctx,data,body) {
   const valid=new Set(data.sources.filter(s=>s.status==='validated').map(s=>s.drive_file_id+'|'+s.match_id));
   const evidence=new Set(data.playerStats.filter(r=>valid.has(r.source_id+'|'+r.match_id)).map(r=>[r.player_id,r.source_id,r.match_id,r.jersey].join('|')));
   const existing=new Set(data.links.map(l=>l.player_id));
-  const used=new Set();
+  const used=new Map();
   for(const l of result.links){
     if(existing.has(l.player_id)||!evidence.has([l.player_id,l.source_id,l.source_match_id,l.jersey].join('|'))) errors.push({pair:l.player_id,problems:['Collision ou provenance invalide.']});
   }
   for(const r of data.playerStats){
     const l=proposed.get(r.player_id); if(!l)continue;
     const k=[r.match_id,l.team_code,l.canonical_key].join('|');
-    if(used.has(k)) {errors.push({pair:r.match_id,problems:['Deux lignes dans un même match pour une identité canonique.']});break;}
-    used.add(k);
+    if(used.has(k)&&used.get(k)!==r.player_id) {errors.push({pair:r.match_id,problems:['Deux lignes dans un même match pour une identité canonique.']});break;}
+    used.set(k,r.player_id);
   }
   const conflicts=[...result.conflicts,...errors];
   return [200,{ok:conflicts.length===0,accepted:accepted.length,rejected:rejected.length,newLinks:result.links.length,groups:new Set(result.links.map(l=>l.team_code+'|'+l.canonical_key)).size,conflicts,links:conflicts.length?[]:result.links.map(l=>({name:l.canonical_name,team:l.team_code,jersey:l.jersey,sourceUrl:'https://drive.google.com/file/d/'+encodeURIComponent(l.source_id)+'/view'})),write:false}];
@@ -81,7 +81,7 @@ module.exports=async function handler(req,res){
   try {
     let body;
     if(req.method==='POST'){
-      body=typeof req.body==='string'?JSON.parse(req.body):req.body;
+      try{body=typeof req.body==='string'?JSON.parse(req.body):req.body;}catch{return res.status(400).json({error:'JSON invalide'});}
       if(!body||JSON.stringify(body).length>600000)return res.status(400).json({error:'Requête invalide'});
     }
     const data=await load(),ctx=await context(data);
