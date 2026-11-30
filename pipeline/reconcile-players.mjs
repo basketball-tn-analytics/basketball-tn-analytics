@@ -2,7 +2,12 @@
 //
 // 1. Proposer :  node pipeline/reconcile-players.mjs report  --out propositions.csv [--input export.json] [--season 2026-2027]
 // 2. Relire le CSV : mettre « oui » ou « non » dans la colonne decision.
-// 3. Appliquer : node pipeline/reconcile-players.mjs apply --from propositions.csv [--input export.json] [--singletons] [--sql liens.sql.local] [--write]
+// 3. Appliquer : node pipeline/reconcile-players.mjs apply --from propositions.csv --source-url 'https://…{source_id}…' [--input export.json] [--singletons] [--conflicts conflits.csv] [--sql liens.sql.local] [--write]
+//
+// player_identity_links exige player_id (clé primaire), canonical_key, canonical_name, team_code,
+// jersey et source_url. jersey = maillot le plus fréquent du player_id ; source_url est construite
+// à partir de player_stats.source_id avec le modèle --source-url (même convention que les liens existants).
+// Aucun rapprochement entre clubs n'est appliqué.
 //
 // Source des données : --input (JSON au format de /api/stats) ou, à défaut, DATABASE_URL via psql.
 // Les CSV et .sql.local sont ignorés par git : ils contiennent des noms réels et restent privés.
@@ -35,8 +40,8 @@ function load() {
   if (opt('input')) data = JSON.parse(readFileSync(opt('input'), 'utf8'));
   else data = {
     matches: rows('select id,season_code from public.matches'),
-    playerStats: rows('select match_id,team_code,player_id,jersey,source_name from public.player_stats where player_id is not null'),
-    links: rows('select player_id,canonical_key,canonical_name,team_code from public.player_identity_links'),
+    playerStats: rows('select match_id,team_code,player_id,jersey,source_name,source_id from public.player_stats where player_id is not null'),
+    links: rows('select player_id,canonical_key,canonical_name,team_code,jersey,source_url from public.player_identity_links'),
   };
   let playerStats = data.playerStats ?? [];
   if (season) {
@@ -48,21 +53,21 @@ function load() {
 
 const data = load();
 const ids = identities(data);
-const COLS = ['decision', 'score', 'confiance', 'portee', 'motif', 'equipe_a', 'id_a', 'nom_a', 'maillots_a', 'matchs_a', 'equipe_b', 'id_b', 'nom_b', 'maillots_b', 'matchs_b', 'autres_orthographes'];
+const COLS = ['decision', 'score', 'confiance', 'portee', 'motif', 'graphie_compacte', 'maillot_commun', 'blocage', 'cle_a', 'cle_b', 'equipe_a', 'id_a', 'nom_a', 'maillots_a', 'matchs_a', 'equipe_b', 'id_b', 'nom_b', 'maillots_b', 'matchs_b', 'autres_orthographes'];
 
 if (cmd === 'report') {
   const out = opt('out');
   if (!out) throw Error('--out fichier.csv requis');
-  const pairs = candidatePairs(ids, {threshold: Number(opt('threshold') ?? 0.82)});
+  const pairs = candidatePairs(ids, {threshold: Number(opt('threshold') ?? 0.82), crossTeam: flag('cross-team')});
   const fmt = p => ({team: [...p.teams].join('+'), jerseys: [...p.jerseys].join(' '), n: p.matches.size});
-  const lines = pairs.map(({score, confidence, scope, reason, a, b}) => {
+  const lines = pairs.map(({score, confidence, scope, reason, a, b, ...rest}) => {
     const fa = fmt(a), fb = fmt(b);
     const others = [...a.names.keys(), ...b.names.keys()].filter(n => n !== a.name && n !== b.name);
-    return {decision: '', score, confiance: confidence, portee: scope, motif: reason, equipe_a: fa.team, id_a: a.player_id, nom_a: a.name, maillots_a: fa.jerseys, matchs_a: fa.n, equipe_b: fb.team, id_b: b.player_id, nom_b: b.name, maillots_b: fb.jerseys, matchs_b: fb.n, autres_orthographes: others.join(' | ')};
+    return {decision: '', score, confiance: confidence, portee: scope, motif: reason, graphie_compacte: rest.compact ? 'oui' : '', maillot_commun: rest.jersey ? 'oui' : '', blocage: rest.problems.join(' | '), cle_a: a.link?.canonical_key ?? '', cle_b: b.link?.canonical_key ?? '', equipe_a: fa.team, id_a: a.player_id, nom_a: a.name, maillots_a: fa.jerseys, matchs_a: fa.n, equipe_b: fb.team, id_b: b.player_id, nom_b: b.name, maillots_b: fb.jerseys, matchs_b: fb.n, autres_orthographes: others.join(' | ')};
   });
   writeFileSync(out, '﻿' + toCsv(lines, COLS));
   const unlinked = ids.filter(p => !p.link).length;
-  console.log(JSON.stringify({identites: ids.length, deja_rapprochees: ids.length - unlinked, non_rapprochees: unlinked, propositions: pairs.length, haute: pairs.filter(p => p.confidence === 'haute').length, transferts_possibles: pairs.filter(p => p.scope !== 'même équipe').length, fichier: out}, null, 2));
+  console.log(JSON.stringify({identites: ids.length, deja_rapprochees: ids.length - unlinked, non_rapprochees: unlinked, propositions: pairs.length, haute: pairs.filter(p => p.confidence === 'haute').length, moyenne: pairs.filter(p => p.confidence === 'moyenne').length, faible: pairs.filter(p => p.confidence === 'faible').length, bloquees: pairs.filter(p => p.problems.length).length, inter_clubs_signales: pairs.filter(p => p.scope !== 'même équipe').length, fichier: out}, null, 2));
 }
 
 if (cmd === 'apply') {
@@ -73,17 +78,20 @@ if (cmd === 'apply') {
   const known = new Map(ids.map(p => [String(p.player_id), p.player_id]));
   const accepted = reviewed.filter(r => yes(r.decision)).map(r => [known.get(String(r.id_a)) ?? r.id_a, known.get(String(r.id_b)) ?? r.id_b]);
   const {links, conflicts} = buildLinks(ids, accepted, {includeSingletons: flag('singletons')});
-  const existing = new Map(data.links.map(l => [l.player_id + '|' + l.team_code, l]));
-  const fresh = [], clashes = [];
-  for (const l of links) {
-    const e = existing.get(l.player_id + '|' + l.team_code);
-    if (!e) fresh.push(l); else if (e.canonical_key !== l.canonical_key) clashes.push({player_id: l.player_id, actuel: e.canonical_key, propose: l.canonical_key});
-  }
+  const template = opt('source-url');
+  const linkedIds = new Set(data.links.map(l => String(l.player_id)));
+  const fresh = links.filter(l => !linkedIds.has(String(l.player_id))).map(l => ({...l, source_url: template ? template.replaceAll('{source_id}', encodeURIComponent(l.source_id)) : null}));
+  if (opt('conflicts')) writeFileSync(opt('conflicts'), '﻿' + toCsv(conflicts.map(c => ({joueurs: c.players.join(' | '), raisons: c.problems.join(' | ')})), ['joueurs', 'raisons']));
   const q = v => v == null ? 'null' : typeof v === 'number' ? String(v) : "'" + String(v).replace(/'/g, "''") + "'";
-  // Non destructif : on n'écrase jamais un lien existant.
-  const sql = 'begin;\n' + fresh.map(l => `insert into public.player_identity_links(player_id,canonical_key,canonical_name,team_code) select ${q(l.player_id)},${q(l.canonical_key)},${q(l.canonical_name)},${q(l.team_code)} where not exists (select 1 from public.player_identity_links where player_id=${q(l.player_id)} and team_code=${q(l.team_code)});`).join('\n') + '\ncommit;\n';
+  // Insertion simple : la clé primaire player_id fait échouer la transaction si un lien est apparu entre-temps.
+  // Contrôle final dans la transaction : aucun groupe (équipe, clé) avec deux player_id dans un même match.
+  const sql = 'begin;\n' + fresh.map(l => `insert into public.player_identity_links(player_id,canonical_key,canonical_name,team_code,jersey,source_url) values (${q(l.player_id)},${q(l.canonical_key)},${q(l.canonical_name)},${q(l.team_code)},${q(l.jersey)},${q(l.source_url)});`).join('\n') +
+    `\ndo $$ begin if exists (select 1 from public.player_stats ps join public.player_identity_links l on l.player_id=ps.player_id group by ps.match_id,l.team_code,l.canonical_key having count(distinct ps.player_id)>1) then raise exception 'conflit_meme_match'; end if; end $$;\ncommit;\n`;
   if (opt('sql')) writeFileSync(opt('sql'), sql);
-  console.log(JSON.stringify({paires_validees: accepted.length, liens_a_creer: fresh.length, conflits_meme_match: conflicts, liens_existants_differents: clashes, ecriture: flag('write') ? 'oui' : 'non (ajouter --write)'}, null, 2));
-  if (conflicts.length || clashes.length) { console.error('Conflits à résoudre avant écriture.'); process.exitCode = 1; }
-  else if (flag('write')) { psql(sql); console.log('Liens écrits.'); }
+  console.log(JSON.stringify({paires_validees: accepted.length, liens_a_creer: fresh.length, groupes_refuses: conflicts.length, conflits: conflicts, source_url: template ? 'modèle fourni' : 'manquant (--source-url)', ecriture: flag('write') ? 'oui' : 'non (ajouter --write)'}, null, 2));
+  if (conflicts.length) { console.error('Groupes refusés : corriger la relecture avant écriture.'); process.exitCode = 1; }
+  else if (flag('write')) {
+    if (!template) throw Error('--source-url requis pour écrire (source_url est obligatoire)');
+    psql(sql); console.log('Liens écrits.');
+  }
 }

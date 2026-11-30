@@ -22,20 +22,21 @@ L'import crée un `player_id` par orthographe et par équipe (`player_aliases`).
 
 ```bash
 # 1. Propositions (CSV privé, ignoré par git). Source : DATABASE_URL, ou --input export.json au format de /api/stats.
-node pipeline/reconcile-players.mjs report --out propositions.csv [--season 2026-2027]
+node pipeline/reconcile-players.mjs report --out propositions.csv [--season 2026-2027] [--threshold 0.82] [--cross-team]
 # 2. Relire le CSV et mettre « oui » dans la colonne decision des paires correctes.
 # 3. Contrôle à blanc, puis écriture dans player_identity_links.
-node pipeline/reconcile-players.mjs apply --from propositions.csv [--singletons] [--sql liens.sql.local]
-node pipeline/reconcile-players.mjs apply --from propositions.csv --write
+node pipeline/reconcile-players.mjs apply --from propositions.csv --source-url '<modèle avec {source_id}>' --conflicts conflits.csv --sql liens.sql.local
+node pipeline/reconcile-players.mjs apply --from propositions.csv --source-url '<modèle avec {source_id}>' --write
 ```
 
-- Normalisation (`pipeline/identity.mjs`) : accents, casse, ordre NOM Prénom / Prénom NOM, particules collées (Ben Ali = Benali, El Amri = Elamri), initiales (H. Trabelsi), variantes de translittération (Med, Mohammed → Mohamed ; Yousef → Youssef…).
-- Règle dure : deux identités présentes dans un même match ne sont jamais proposées ni regroupées.
-- Le maillot n'est qu'un indice (+0,03), jamais une preuve.
-- Seuil 0,82 dans une même équipe ; 0,95 entre équipes, signalé « transfert possible ».
-- `apply` refuse un groupe dont deux membres ont joué le même match, et n'écrase jamais un lien existant.
-- Nom affiché : l'orthographe la plus fréquente du groupe. Clé : tokens triés (`hedi-trabelsi`), avec suffixe -2, -3 pour des homonymes non regroupés.
-- `--singletons` lie aussi les identités restées seules, pour les marquer comme relues (plus d'astérisque dans le dashboard).
+- Normalisation (`pipeline/identity.mjs`) : accents, casse, ordre NOM Prénom / Prénom NOM, particules collées (Ben Ali = Benali), préfixes de prénom collés (Medamine = Mohamed Amine), graphie compacte sans espace dans tous les ordres, initiales, variantes de translittération. Toutes les orthographes d'une identité sont comparées.
+- Un patronyme seul ne suffit jamais (score plafonné à 0,6).
+- Le seuil 0,82 est un filet de relecture, pas un seuil de fusion : rien n'est accepté automatiquement.
+- Ordre du CSV : sans blocage, même équipe, graphie compacte identique, même maillot, score.
+- Contrôles transitifs : une paire est étendue à tous les membres des clés existantes. Elle est bloquée si le groupe contient deux joueurs d'un même match, deux clés existantes distinctes ou deux clubs.
+- Pas de rapprochement entre clubs tant que l'identité globale n'est pas définie (`player_id` est la clé primaire de `player_identity_links`). `--cross-team` les liste pour information, `apply` les refuse.
+- Schéma écrit : `player_id, canonical_key, canonical_name, team_code, jersey, source_url` (`checked_at` par défaut). `jersey` = maillot le plus fréquent du `player_id`. `source_url` vient de `player_stats.source_id` via `--source-url`, à aligner sur la convention des liens existants. Un maillot ou une source manquants bloquent le groupe : aucune valeur n'est inventée.
+- Les liens existants ne sont jamais modifiés. Dans la transaction, l'insertion échoue si un `player_id` a été lié entre-temps, et un contrôle final annule tout si une clé regroupe deux joueurs d'un même match.
 
 ## Data quality
 - Keep source-level audit trail and raw data private.

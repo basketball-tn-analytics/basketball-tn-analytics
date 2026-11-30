@@ -28,6 +28,13 @@ export function stripAccents(s) {
   return String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 
+// Préfixes de prénom collés au mot suivant : « MEDAMINE » = « MED AMINE ».
+const GLUED = ['MOHAMMED', 'MOHAMMAD', 'MUHAMMAD', 'MOHAMAD', 'MOHAMED', 'MED'];
+function unglue(t) {
+  for (const p of GLUED) if (t.startsWith(p) && t.length - p.length >= 3) return ['MOHAMED', t.slice(p.length)];
+  return [t];
+}
+
 // Tokens normalisés d'un nom brut de feuille de match.
 export function nameTokens(raw) {
   const base = stripAccents(raw).toUpperCase()
@@ -35,7 +42,8 @@ export function nameTokens(raw) {
     .replace(/[^A-Z0-9.\s'-]/g, ' ')
     .replace(/['-]/g, ' ')
     .replace(/\./g, '. ')
-    .split(/\s+/).filter(Boolean);
+    .split(/\s+/).filter(Boolean)
+    .flatMap(t => t.endsWith('.') ? [t] : unglue(t));
   const out = [];
   for (let i = 0; i < base.length; i++) {
     let t = base[i];
@@ -53,9 +61,36 @@ export function nameTokens(raw) {
   return out;
 }
 
+const words = raw => nameTokens(raw).filter(t => !t.endsWith('.'));
+
 // Clé canonique stable : tokens triés (l'ordre NOM Prénom / Prénom NOM n'importe pas).
 export function nameKey(raw) {
-  return nameTokens(raw).filter(t => !t.endsWith('.')).sort().join('-').toLowerCase();
+  return words(raw).sort().join('-').toLowerCase();
+}
+
+// Formes compactes : tous les ordres possibles des mots, sans espace.
+// « MOHAMEDAMINE SASSI » et « Sassi Mohamed Amine » partagent une forme.
+function permutations(a) {
+  if (a.length <= 1) return [a];
+  return a.flatMap((x, i) => permutations([...a.slice(0, i), ...a.slice(i + 1)]).map(r => [x, ...r]));
+}
+const compactCache = new Map();
+export function compactForms(raw) {
+  if (compactCache.has(raw)) return compactCache.get(raw);
+  const w = words(raw);
+  const forms = compactFormsOf(w);
+  if (compactCache.size > 50000) compactCache.clear();
+  compactCache.set(raw, forms);
+  return forms;
+}
+function compactFormsOf(w) {
+  if (!w.length || w.length > 5) return new Set(w.length ? [w.join('')] : []);
+  return new Set(permutations(w).map(p => p.join('')));
+}
+export function sameCompact(a, b) {
+  const x = compactForms(a);
+  for (const y of compactForms(b)) if (x.has(y)) return true;
+  return false;
 }
 
 export function levenshtein(a, b) {
@@ -74,11 +109,14 @@ const ratio = (a, b) => 1 - levenshtein(a, b) / Math.max(a.length, b.length, 1);
 
 // Similarité entre deux noms, de 0 à 1, avec le motif principal.
 // Appariement glouton token à token : insensible à l'ordre, tolère les initiales.
+// Un patronyme seul ne suffit jamais à identifier un joueur.
 export function nameSimilarity(rawA, rawB) {
   const a = nameTokens(rawA), b = nameTokens(rawB);
   if (!a.length || !b.length) return {score: 0, reason: 'nom vide'};
-  if (nameKey(rawA) && nameKey(rawA) === nameKey(rawB) && a.length === b.length) return {score: 1, reason: 'même nom normalisé'};
+  if (sameCompact(rawA, rawB) && words(rawA).length && a.length === b.length) return {score: 1, reason: 'graphie compacte identique'};
+  if (sameCompact(rawA, rawB)) return {score: 0.97, reason: 'graphie compacte identique, découpage différent'};
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short.filter(t => !t.endsWith('.')).length < 2 && short.length < 2) return {score: Math.min(0.6, ratio(short[0], long.join(''))), reason: 'patronyme seul'};
   const used = new Set();
   let total = 0, initials = 0, fuzzy = 0;
   for (const t of short) {
@@ -95,7 +133,6 @@ export function nameSimilarity(rawA, rawB) {
     else if (best < 1 && best > 0) fuzzy++;
     total += best;
   }
-  // Un token manquant (deuxième prénom) pénalise peu ; plusieurs pénalisent davantage.
   const missing = long.length - short.length;
   const score = (total / short.length) * (missing ? Math.pow(0.92, missing) : 1);
   const reason = [
@@ -106,81 +143,146 @@ export function nameSimilarity(rawA, rawB) {
   return {score: Math.round(score * 1000) / 1000, reason};
 }
 
-// Une identité brute = un player_id, avec ses noms, maillots, matchs et équipes.
+// Meilleure similarité entre toutes les orthographes de deux identités.
+function bestSimilarity(a, b) {
+  let best = {score: -1, reason: ''};
+  for (const x of a.names.keys()) for (const y of b.names.keys()) {
+    const s = nameSimilarity(x, y);
+    if (s.score > best.score) best = s;
+  }
+  return best;
+}
+
+const mostFrequent = m => [...m].sort((x, y) => y[1] - x[1] || String(x[0]).localeCompare(String(y[0])))[0]?.[0] ?? null;
+
+// Une identité brute = un player_id, avec ses noms, maillots, matchs, équipes et sources.
 export function identities({playerStats, links = []}) {
   const linked = new Map(links.map(l => [l.player_id, l]));
   const byId = new Map();
   for (const r of playerStats) {
     if (r.player_id == null) continue;
     let p = byId.get(r.player_id);
-    if (!p) byId.set(r.player_id, p = {player_id: r.player_id, names: new Map(), jerseys: new Set(), matches: new Set(), teams: new Set(), link: linked.get(r.player_id) ?? null});
+    if (!p) byId.set(r.player_id, p = {player_id: r.player_id, names: new Map(), jerseyCounts: new Map(), matches: new Set(), teams: new Set(), sources: [], link: linked.get(r.player_id) ?? null});
     p.names.set(r.source_name, (p.names.get(r.source_name) ?? 0) + 1);
-    if (r.jersey != null && r.jersey !== '') p.jerseys.add(String(r.jersey));
+    if (r.jersey != null && r.jersey !== '') p.jerseyCounts.set(String(r.jersey), (p.jerseyCounts.get(String(r.jersey)) ?? 0) + 1);
     p.matches.add(r.match_id);
     p.teams.add(r.team_code);
+    if (r.source_id != null) p.sources.push({match_id: r.match_id, source_id: r.source_id});
   }
-  return [...byId.values()].map(p => ({...p, name: [...p.names].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0][0], team: [...p.teams].sort()[0]}));
+  return [...byId.values()].map(p => ({
+    ...p,
+    jerseys: new Set(p.jerseyCounts.keys()),
+    jersey: mostFrequent(p.jerseyCounts),
+    source_id: p.sources.sort((x, y) => String(y.match_id).localeCompare(String(x.match_id), undefined, {numeric: true}))[0]?.source_id ?? null,
+    name: mostFrequent(p.names),
+    team: [...p.teams].sort()[0],
+  }));
 }
 
 const overlap = (a, b) => { for (const x of a) if (b.has(x)) return true; return false; };
+const groupKey = l => l.team_code + '|' + l.canonical_key;
 
-// Paires candidates. Règle dure : deux identités présentes dans un même match
-// ne sont jamais proposées (ce sont deux joueurs différents).
-// Le numéro de maillot n'est qu'un indice, jamais une preuve.
-export function candidatePairs(ids, {threshold = 0.82, crossTeamThreshold = 0.95} = {}) {
+// Membres de chaque groupe canonique existant, pour les contrôles transitifs.
+function existingGroups(ids) {
+  const g = new Map();
+  for (const p of ids) if (p.link) { const k = groupKey(p.link); if (!g.has(k)) g.set(k, []); g.get(k).push(p); }
+  return g;
+}
+const expand = (p, groups) => p.link ? groups.get(groupKey(p.link)) : [p];
+
+// Problèmes qui interdisent de regrouper un ensemble d'identités.
+function groupProblems(members) {
+  const problems = [];
+  const teams = new Set(members.flatMap(m => [...m.teams]));
+  if (teams.size > 1) problems.push('équipes différentes (' + [...teams].sort().join(', ') + ')');
+  const keys = new Set(members.map(m => m.link && groupKey(m.link)).filter(Boolean));
+  if (keys.size > 1) problems.push('deux clés existantes distinctes');
+  const seen = new Map();
+  for (const m of members) for (const match of m.matches) {
+    if (seen.has(match) && seen.get(match) !== m.player_id) { problems.push('même match (' + match + ')'); break; }
+    seen.set(match, m.player_id);
+  }
+  return [...new Set(problems)];
+}
+
+// Paires candidates à relire. Rien n'est accepté automatiquement.
+// Règles : jamais deux identités présentes dans un même match, y compris via
+// les autres membres de leur groupe existant ; pas de rapprochement entre clubs
+// (signalé seulement avec crossTeam) ; le maillot n'est qu'un indice.
+export function candidatePairs(ids, {threshold = 0.82, crossTeam = false, crossTeamThreshold = 0.95} = {}) {
+  const groups = existingGroups(ids);
   const out = [];
   for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
     const a = ids[i], b = ids[j];
-    const sameTeam = overlap(a.teams, b.teams);
+    if (a.link && b.link && groupKey(a.link) === groupKey(b.link)) continue;
     if (overlap(a.matches, b.matches)) continue;
-    if (a.link && b.link && a.link.canonical_key === b.link.canonical_key && a.link.team_code === b.link.team_code) continue;
-    const sim = nameSimilarity(a.name, b.name);
+    const sameTeam = overlap(a.teams, b.teams);
+    if (!sameTeam && !crossTeam) continue;
+    const sim = bestSimilarity(a, b);
     const jersey = overlap(a.jerseys, b.jerseys);
     const score = Math.min(1, sim.score + (jersey ? 0.03 : 0));
     if (score < (sameTeam ? threshold : crossTeamThreshold)) continue;
+    const compact = [...a.names.keys()].some(x => [...b.names.keys()].some(y => sameCompact(x, y)));
+    const problems = groupProblems([...expand(a, groups), ...expand(b, groups)]);
     out.push({
       score: Math.round(score * 1000) / 1000,
-      confidence: score >= 0.97 && sameTeam ? 'haute' : score >= 0.9 ? 'moyenne' : 'faible',
-      scope: sameTeam ? 'même équipe' : 'transfert possible',
+      confidence: problems.length ? 'bloquée' : score >= 0.97 && sameTeam ? 'haute' : score >= 0.9 ? 'moyenne' : 'faible',
+      scope: sameTeam ? 'même équipe' : 'inter-clubs (non applicable)',
       reason: sim.reason + (jersey ? ', même maillot' : ''),
+      compact, jersey, problems,
       a, b,
     });
   }
-  return out.sort((x, y) => y.score - x.score || x.a.team.localeCompare(y.a.team) || x.a.name.localeCompare(y.a.name));
+  // Ordre de relecture : sans conflit, même équipe, graphie compacte, maillot, score.
+  const rank = p => [p.problems.length ? 1 : 0, p.scope === 'même équipe' ? 0 : 1, p.compact ? 0 : 1, p.jersey ? 0 : 1, -p.score];
+  return out.sort((x, y) => { const rx = rank(x), ry = rank(y); for (let k = 0; k < rx.length; k++) if (rx[k] !== ry[k]) return rx[k] - ry[k]; return x.a.name.localeCompare(y.a.name); });
 }
 
-// À partir des paires validées par un humain, construit les liens canoniques.
-// Refuse tout groupe dont deux membres ont joué le même match.
+// À partir des paires validées par un humain, construit les nouveaux liens.
+// Le groupe est étendu à tous les membres des clés existantes touchées, puis
+// refusé en entier s'il mélange des clubs, deux clés existantes ou deux
+// joueurs d'un même match. Les liens existants ne sont jamais modifiés.
 export function buildLinks(ids, acceptedPairs, {includeSingletons = false} = {}) {
   const byId = new Map(ids.map(p => [p.player_id, p]));
   const parent = new Map();
+  const add = x => { if (!parent.has(x)) parent.set(x, x); };
   const find = x => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
-  const touched = new Set();
+  const union = (x, y) => { add(x); add(y); parent.set(find(x), find(y)); };
   for (const [x, y] of acceptedPairs) {
     if (!byId.has(x) || !byId.has(y)) throw Error('identité inconnue : ' + (byId.has(x) ? y : x));
-    for (const z of [x, y]) if (!parent.has(z)) parent.set(z, z);
-    parent.set(find(x), find(y)); touched.add(x); touched.add(y);
+    union(x, y);
   }
-  if (includeSingletons) for (const p of ids) if (!parent.has(p.player_id) && !p.link) { parent.set(p.player_id, p.player_id); touched.add(p.player_id); }
-  const groups = new Map();
-  for (const id of touched) { const r = find(id); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(byId.get(id)); }
-  const links = [], conflicts = [];
+  if (includeSingletons) for (const p of ids) if (!p.link) add(p.player_id);
+  // Rattache tous les membres des groupes existants touchés.
+  const groups = existingGroups(ids);
+  for (const id of [...parent.keys()]) { const p = byId.get(id); if (p.link) for (const m of groups.get(groupKey(p.link))) union(id, m.player_id); }
+  const comps = new Map();
+  for (const id of parent.keys()) { const r = find(id); if (!comps.has(r)) comps.set(r, []); comps.get(r).push(byId.get(id)); }
   const takenKeys = new Set(ids.map(p => p.link?.canonical_key).filter(Boolean));
-  for (const members of groups.values()) {
-    const seen = new Map();
-    let clash = null;
-    for (const m of members) for (const match of m.matches) { if (seen.has(match) && seen.get(match) !== m.player_id) clash = match; seen.set(match, m.player_id); }
-    if (clash != null) { conflicts.push({match_id: clash, players: members.map(m => m.player_id + ' (' + m.name + ')')}); continue; }
-    // Nom affiché : l'orthographe la plus fréquente sur l'ensemble du groupe.
-    const counts = new Map();
-    for (const m of members) for (const [n, c] of m.names) counts.set(n, (counts.get(n) ?? 0) + c);
-    const canonical_name = [...counts].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0][0];
-    const existing = members.map(m => m.link?.canonical_key).find(Boolean);
-    // Homonymes : deux groupes distincts ne partagent jamais une clé (suffixe -2, -3…).
-    let canonical_key = existing ?? nameKey(canonical_name);
-    if (!existing) { const base = canonical_key; for (let k = 2; takenKeys.has(canonical_key); k++) canonical_key = base + '-' + k; }
+  const links = [], conflicts = [];
+  for (const members of comps.values()) {
+    const fresh = members.filter(m => !m.link);
+    const problems = groupProblems(members);
+    if (!fresh.length && !problems.length) continue;
+    for (const m of fresh) {
+      if (!m.jersey) problems.push('maillot manquant pour ' + m.player_id);
+      if (m.source_id == null) problems.push('source manquante pour ' + m.player_id);
+    }
+    if (problems.length) { conflicts.push({players: members.map(m => m.player_id + ' (' + m.name + ')'), problems}); continue; }
+    const existing = members.find(m => m.link)?.link;
+    let canonical_key = existing?.canonical_key, canonical_name = existing?.canonical_name;
+    if (!existing) {
+      // Nom affiché : l'orthographe la plus fréquente du groupe.
+      const counts = new Map();
+      for (const m of members) for (const [n, c] of m.names) counts.set(n, (counts.get(n) ?? 0) + c);
+      canonical_name = mostFrequent(counts);
+      // Homonymes : deux groupes distincts ne partagent jamais une clé (suffixe -2, -3…).
+      const base = nameKey(canonical_name) || 'joueur';
+      canonical_key = base;
+      for (let k = 2; takenKeys.has(canonical_key); k++) canonical_key = base + '-' + k;
+    }
     takenKeys.add(canonical_key);
-    for (const m of members) for (const team_code of m.teams) links.push({player_id: m.player_id, canonical_key, canonical_name, team_code});
+    for (const m of fresh) links.push({player_id: m.player_id, canonical_key, canonical_name, team_code: m.team, jersey: m.jersey, source_id: m.source_id});
   }
   return {links, conflicts};
 }
