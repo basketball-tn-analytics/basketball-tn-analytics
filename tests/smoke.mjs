@@ -22,7 +22,7 @@ const server = http.createServer((req, res) => {
     const ok = req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
     if (!ok) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
     const q = new URL(req.url, 'http://local').searchParams;
-    return compute(q.get('kind'), {season: q.get('season') || undefined, phase: q.get('phase') || undefined}, async () => data)
+    return compute(q.get('kind'), {season: q.get('season') || undefined, phase: q.get('phase') || undefined, home: q.get('home') || undefined, away: q.get('away') || undefined}, async () => data)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); });
   }
   if (req.url.startsWith('/api/stats')) {
@@ -91,6 +91,15 @@ try {
     const dnaText = await page.textContent('#content');
     if (dnaText.includes('n’a pas abouti')) fail(`${viewport.width}px · ACP : erreur de l'endpoint`);
     if (!/Clusters de matchs|Données insuffisantes/.test(dnaText)) fail(`${viewport.width}px · ACP : résultat absent`);
+    // Probabilité avant match : validation (Coaching) et duel (Scouting) servis par /api/models.
+    for (const [tabName, needle] of [['coach', 'validation'], ['scout', 'hypothèse']]) {
+      await page.click(`[data-tab="${tabName}"]`);
+      await page.waitForFunction(() => !document.querySelector('#content').textContent.includes('Calcul en cours'), null, {timeout: 10000}).catch(() => fail(`${viewport.width}px · ${tabName} : prédiction jamais calculée`));
+      const t = await page.textContent('#content');
+      if (!t.includes('Probabilité avant match · ' + needle)) fail(`${viewport.width}px · ${tabName} : panneau de probabilité absent`);
+      if (t.includes('n’a pas abouti')) fail(`${viewport.width}px · ${tabName} : erreur de l'endpoint de prédiction`);
+      if (/NaN|undefined|Infinity/.test(t)) fail(`${viewport.width}px · ${tabName} : valeur invalide dans la prédiction`);
+    }
     // L'état est conservé dans l'URL.
     await page.click('[data-tab="stats"]');
     if (!(await page.evaluate(() => location.hash)).includes('tab=stats')) fail('état non conservé dans l’URL');
