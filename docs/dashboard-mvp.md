@@ -40,6 +40,11 @@ Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unles
 - **Titulaires et banc** : points, part du banc, TS% et minutes du banc, en victoires et en défaites (approximation des configurations).
 - **Probabilité avant match** et **comparaison des cinq** : états « indisponible » explicites, avec les champs attendus (modèle validé chronologiquement, date d’arrêt des données ; play-by-play pour les cinq). Aucun résultat simulé.
 
+## Navigation et robustesse
+- Onglets en français, onglet actif signalé (`aria-current`) et ramené dans la zone visible sur mobile, lien d’évitement « Aller au contenu ».
+- L’onglet et les filtres principaux sont conservés dans l’URL (`#tab=…&team=…`) : un lien partagé ou un rechargement rouvre la même vue après connexion. Aucune donnée sensible dans l’URL.
+- Messages d’erreur explicites à la connexion : mot de passe (401), variables Vercel manquantes (503), base injoignable (502), réseau, réponse inattendue. État vide si aucun match n’est importé.
+
 ## Graphiques
 - **Course au classement** (Classement) : bilan cumulé victoires − défaites après chaque journée ; l’équipe mise en avant en bleu, les autres en gris (focus + contexte, pas de palette à 12 couleurs).
 - **Top 10** (Stats) : barres classées sur la colonne triée, rouge pour les valeurs négatives ; barre de fond proportionnelle dans la colonne triée du tableau.
