@@ -13,7 +13,7 @@ Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unles
  
 ## Classement et Stats (style NBA.com)
 - **Classement** (écran d’accueil) : MJ, V, D, % de victoires, écart au premier (GB), points FIBA (2 V / 1 D), points marqués/encaissés par match, différentiel, bilans domicile/extérieur, 5 derniers matchs, série en cours, ORtg/DRtg/Net. Tri par % de victoires puis différentiel. Les départages officiels (confrontations directes) et les forfaits ne sont pas modélisés : classement indicatif. Basé sur les scores finaux de `matches` (status `final`), y compris les matchs dont le box score individuel n’est pas encore vérifié.
-- **Stats** : tableau triable (clic sur l’en-tête), joueurs ou équipes, modes Par match / Totaux / Par 36 min (joueurs) / Avancées, filtre équipe, minimum de matchs, recherche instantanée. Joueurs : box scores vérifiés uniquement. Les valeurs manquantes sont affichées « — » et classées en dernier.
+- **Stats** : tableau triable (clic sur l’en-tête), joueurs ou équipes, modes Par match / Totaux / Par 40 min (joueurs) / Avancées, filtre équipe, minimum de matchs, recherche instantanée. Joueurs : box scores vérifiés uniquement. Les valeurs manquantes sont affichées « — » et classées en dernier.
 
 ## Graphiques
 - **Course au classement** (Classement) : bilan cumulé victoires − défaites après chaque journée ; l’équipe mise en avant en bleu, les autres en gris (focus + contexte, pas de palette à 12 couleurs).
@@ -35,3 +35,5 @@ Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unles
 - Browser smoke test (headless Chromium, desktop and 390 px mobile) against a local mock of `/api/stats` with synthetic data: login (wrong and correct password), all five screens, every filter, no runtime errors, no NaN/undefined in the output, no horizontal overflow on mobile.
 - A Vercel preview is deployed for each push to this branch. It returns 503 until the three environment variables above are set, and 502 while the Supabase project is paused.
 - Still pending: a run of the preview against the live Supabase data.
+
+- FIBA normalization: per 40 minutes = total × 2400 / seconds played. Replaces the NBA-style per 36; rankings and percentiles are unchanged by the constant scaling. ON/OFF and pace were already per 40. Qualification remains 100 minutes where applicable.
