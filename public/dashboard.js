@@ -1,4 +1,5 @@
 import {glossary,glossaryCats} from './glossary.js';
+import {phaseLabel,comparePhases} from './phases.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=1)=>n==null||!Number.isFinite(n)?'—':n.toLocaleString('fr-FR',{maximumFractionDigits:d,minimumFractionDigits:d});
@@ -408,7 +409,7 @@ function playerSplits(p,m){
  const by=f=>rs.filter(r=>{const c=gameCtx(r,m);return c&&f(c,r)});
  const groups=[['Saison',rs],['Domicile',by(c=>c.home)],['Extérieur',by(c=>!c.home)],['Victoires',by(c=>c.win===true)],['Défaites',by(c=>c.win===false)],['Titulaire',rs.filter(r=>r.starter===true)],['Remplaçant',rs.filter(r=>r.starter===false)],['5 derniers matchs',rs.slice(-5)]];
  const ph=[...new Set(rs.map(r=>{const g=m.matchMap.get(r.match_id);return phases.get(g.season_code+':'+g.round_no)}).filter(Boolean))];
- if(ph.length>1)for(const x of ph)groups.push(['Phase · '+x,by(c=>phases.get(c.g.season_code+':'+c.g.round_no)===x)]);
+ if(ph.length>1)for(const x of ph.sort(comparePhases))groups.push(['Phase · '+phaseLabel(x),by(c=>phases.get(c.g.season_code+':'+c.g.round_no)===x)]);
  const base=stats(rs);
  const cell=(v,k,ref,n)=>{if(!Number.isFinite(v))return '<td>—</td>';const txt=esc(isPct(k)?fmt(v,1):k==='seconds_played'?time(v):fmt(v));if(k==='plus_minus')return '<td class="'+(v>0?'pos':v<0?'neg':'')+'">'+(v>0?'+':'')+txt+'</td>';if(k==='seconds_played'||n<3)return '<td>'+txt+'</td>';const d=Number.isFinite(ref)&&ref!==0?(v-ref)/Math.abs(ref):0,cls=Math.abs(d)>=.15?(d>0===(k!=='turnovers')?' class="up"':' class="down"'):'';return '<td'+cls+'>'+esc(isPct(k)?fmt(v,1):k==='seconds_played'?time(v):fmt(v))+'</td>'};
  const keys=['seconds_played','points','reb','assists','steals','turnovers','fg_pct','tp_pct','ft_pct','ts_pct','plus_minus'];
@@ -469,7 +470,7 @@ function teamNetChart(gs){
 function teamSplits(t,m,gs){
  const phases=new Map(data.rounds.map(r=>[r.season_code+':'+r.round_no,r.phase]));
  const grp=[['Saison',gs],['Domicile',gs.filter(x=>x.home)],['Extérieur',gs.filter(x=>!x.home)],['Victoires',gs.filter(x=>x.win)],['Défaites',gs.filter(x=>!x.win)],['5 derniers matchs',gs.slice(-5)]];
- const ph=[...new Set(gs.map(x=>phases.get(x.g.season_code+':'+x.g.round_no)).filter(Boolean))];if(ph.length>1)for(const p of ph)grp.push(['Phase · '+p,gs.filter(x=>phases.get(x.g.season_code+':'+x.g.round_no)===p)]);
+ const ph=[...new Set(gs.map(x=>phases.get(x.g.season_code+':'+x.g.round_no)).filter(Boolean))];if(ph.length>1)for(const p of ph.sort(comparePhases))grp.push(['Phase · '+phaseLabel(p),gs.filter(x=>phases.get(x.g.season_code+':'+x.g.round_no)===p)]);
  const rows=grp.filter(([,g])=>g.length).map(([l,g],i)=>{const a=advancedTeam(g.map(x=>x.r),m),w=g.filter(x=>x.win).length,pf=g.reduce((s,x)=>s+x.pf,0)/g.length,pa=g.reduce((s,x)=>s+x.pa,0)/g.length;
   return '<tr'+(i===0?' class="hl"':'')+'><td>'+esc(l)+'</td><td>'+g.length+'</td><td>'+w+'-'+(g.length-w)+'</td><td>'+fmt(pf)+'</td><td>'+fmt(pa)+'</td><td class="'+(pf-pa>=0?'pos':'neg')+'">'+(pf-pa>0?'+':'')+fmt(pf-pa)+'</td>'+['ortg','drtg','netrtg','pace','efg_pct','tov_pct','orb_pct','ft_rate_pct'].map(k=>'<td'+(k==='netrtg'&&Number.isFinite(a[k])?' class="'+(a[k]>=0?'pos':'neg')+'"':'')+'>'+esc(fmt(a[k]))+'</td>').join('')+'</tr>'});
  return '<div class="table-wrap"><table class="splits"><thead><tr>'+['Split','MJ','V-D','PF','PA','Diff','ORtg','DRtg','Net','Pace','eFG%','TOV%','OREB%','FTr'].map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div><p class="muted">Points par match ; ratings pour 100 possessions estimées. Petits échantillons : lire avec la colonne MJ.</p>';
@@ -637,7 +638,7 @@ function render(){
  $('coverage').textContent=m.matches.length+' rencontres PDF · '+m.matches.filter(x=>x.verified).length+' box scores complets · identités joueurs en cours de contrôle';
  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);if(on){b.setAttribute('aria-current','page');try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch{}}else b.removeAttribute('aria-current')});
  if(!data.matches.length){$('filters').innerHTML='';$('content').innerHTML=panel('Aucune donnée','<p class="muted">Aucun match final n’est encore importé dans la base. Les écrans se rempliront après l’import des feuilles de match.</p>');saveHash();return}
- let filters=field('season','Saison',choose('season',[...new Set(data.matches.map(x=>x.season_code))].map(x=>opt(x))))+'<div class="field"><label>Compétition</label><input value="PRO A – Tunisie" readonly></div>'+field('phase','Phase',choose('phase',[opt('all','Toutes'),...new Set(data.rounds.filter(r=>r.season_code===state.season).map(r=>r.phase))].map(x=>Array.isArray(x)?x:opt(x))));
+ let filters=field('season','Saison',choose('season',[...new Set(data.matches.map(x=>x.season_code))].map(x=>opt(x))))+'<div class="field"><label>Compétition</label><input value="PRO A – Tunisie" readonly></div>'+field('phase','Phase',choose('phase',[opt('all','Toutes'),...[...new Set(data.rounds.filter(r=>r.season_code===state.season).map(r=>r.phase).filter(x=>x!=null&&x!==''))].sort(comparePhases)].map(x=>Array.isArray(x)?x:opt(x,phaseLabel(x)))));
  let body='';
  if(tab==='coach'){
    filters+=field('team','Équipe',choose('team',teamList));

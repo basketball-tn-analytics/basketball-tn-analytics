@@ -21,3 +21,10 @@
 - Review remaining scanned box scores and conflicting records.
 - Extend identity reconciliation to all teams, including transfers and jersey changes.
 - Implement a source-aware results screen and quality dashboard.
+
+## Phases (`rounds.phase`)
+- Le code brut de `rounds.phase` reste la valeur de référence : filtres, URL partagée et API l'utilisent tel quel.
+- Seul l'affichage est traduit, par `public/phases.js`. Normalisation : minuscules, accents retirés, espaces et tirets remplacés par `_`.
+- Correspondances : `regular` / `regular_season` / `saison_reguliere` → Saison régulière ; `first_phase` / `phase_1` → 1re phase ; `second_phase` / `phase_2` → 2e phase ; `playoffs` / `playoff` / `play_off(s)` → Play-offs ; `super_playoffs` → Super play-offs ; `quarter(_)finals` → Quarts de finale ; `semi(_)finals` → Demi-finales ; `final(s)` → Finale ; `playout(s)` / `play_out` → Play-out ; `playdown` / `play_down` → Play-down ; `relegation` → Maintien / relégation.
+- Code inconnu : affiché tel quel, rangé après les phases connues. Phase vide : « Phase non renseignée ». Aucune règle de compétition FTBB n'est déduite de ces libellés.
+- Pour ajouter un code réel, compléter `PHASES` dans `public/phases.js` et le test de `tests/unit.mjs`.
