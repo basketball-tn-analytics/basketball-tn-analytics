@@ -34,6 +34,12 @@ Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unles
 - **Plan de match · KPI** : historique (notre saison, nos victoires, adversaire) séparé des **objectifs proposés** (notre niveau moyen dans nos victoires), à valider par le staff.
 - Bouton **Imprimer** : feuille d’impression claire sans navigation ni filtres.
 
+## Coaching (onglet Coaching)
+- **Leviers de performance** : corrélation (r de Pearson, n affiché) entre l’écart de chaque facteur (eFG%, pertes, rebond offensif, LF/tir), le rythme, les passes /100 et l’écart final, sur toute la ligue et pour l’équipe choisie. Descriptif uniquement.
+- **Dépendance offensive** : part des points et des actions par joueur, nombre effectif de joueurs, bilan selon que la 1re option dépasse sa médiane de points.
+- **Titulaires et banc** : points, part du banc, TS% et minutes du banc, en victoires et en défaites (approximation des configurations).
+- **Probabilité avant match** et **comparaison des cinq** : états « indisponible » explicites, avec les champs attendus (modèle validé chronologiquement, date d’arrêt des données ; play-by-play pour les cinq). Aucun résultat simulé.
+
 ## Graphiques
 - **Course au classement** (Classement) : bilan cumulé victoires − défaites après chaque journée ; l’équipe mise en avant en bleu, les autres en gris (focus + contexte, pas de palette à 12 couleurs).
 - **Top 10** (Stats) : barres classées sur la colonne triée, rouge pour les valeurs négatives ; barre de fond proportionnelle dans la colonne triée du tableau.
