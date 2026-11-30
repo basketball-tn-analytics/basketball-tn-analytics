@@ -19,7 +19,7 @@
 
 ## Next steps
 - Review remaining scanned box scores and conflicting records.
-- Extend identity reconciliation to all teams, including transfers and jersey changes.
+- Extend identity reconciliation to all teams, including transfers and jersey changes. Tool: `pipeline/reconcile-players.mjs` (propositions → relecture humaine → liens), voir `pipeline/README.md`.
 - Implement a source-aware results screen and quality dashboard.
 
 ## Phases (`rounds.phase`)

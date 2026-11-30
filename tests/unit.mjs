@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {phaseLabel, comparePhases, isKnownPhase, normalizePhase} from '../public/phases.js';
 import {mockData} from './mock-data.mjs';
+import * as idn from '../pipeline/identity.mjs';
 
 const require = createRequire(import.meta.url);
 const dna = require('../api/_lib/teamdna.js');
@@ -167,6 +168,64 @@ test('prédiction : contrat, probabilité dans ]0,1[, état « insuffisant »', 
   } else assert.equal(r.status, 'insufficient');
   const small = pm.prediction({...d, matches: d.matches.slice(0, 6), season: '2026-2027'});
   assert.equal(small.status, 'insufficient');
+});
+
+// Rapprochement des noms (noms fictifs).
+test('noms : accents, casse, ordre, particules et translittérations', () => {
+  assert.equal(idn.nameKey('BEN ALI Mohamed'), idn.nameKey('Mohamed Ben-Ali'));
+  assert.equal(idn.nameKey('Mohammed BENALI'), idn.nameKey('Med Ben Ali'));
+  assert.equal(idn.nameKey('Hédi Trabelsi'), idn.nameKey('HEDI TRABELSI'));
+  assert.equal(idn.nameKey('Youssef El Amri (C)'), idn.nameKey('Yousef ELAMRI'));
+  assert.equal(idn.nameSimilarity('Trabelsi Hedi', 'Hedi Trabelsi').score, 1);
+  assert.ok(idn.nameSimilarity('H. Trabelsi', 'Hedi Trabelsi').score >= 0.85);
+  assert.ok(idn.nameSimilarity('Hedi Trabelsy', 'Hedi Trabelsi').score >= 0.9);
+  assert.ok(idn.nameSimilarity('Hedi Trabelsi', 'Karim Jlassi').score < 0.6);
+});
+
+const idRows = [
+  {match_id: 1, team_code: 'AAA', player_id: 'p1', jersey: '7', source_name: 'TRABELSI Hedi'},
+  {match_id: 1, team_code: 'AAA', player_id: 'p2', jersey: '9', source_name: 'Trabelsi Hamza'},
+  {match_id: 2, team_code: 'AAA', player_id: 'p3', jersey: '7', source_name: 'Hedi Trabelsy'},
+  {match_id: 2, team_code: 'AAA', player_id: 'p4', jersey: '9', source_name: 'Hamza Trabelsi'},
+  {match_id: 3, team_code: 'BBB', player_id: 'p5', jersey: '4', source_name: 'Hedi TRABELSI'},
+  {match_id: 3, team_code: 'BBB', player_id: 'p6', jersey: '5', source_name: 'Karim Jlassi'},
+];
+
+test('paires candidates : jamais deux joueurs du même match, transferts signalés', () => {
+  const ids = idn.identities({playerStats: idRows});
+  const pairs = idn.candidatePairs(ids);
+  const has = (x, y) => pairs.some(p => [p.a.player_id, p.b.player_id].sort().join() === [x, y].sort().join());
+  assert.ok(has('p1', 'p3'));
+  assert.ok(has('p2', 'p4'));
+  assert.ok(!has('p1', 'p2'), 'même match : jamais proposés');
+  assert.ok(!has('p3', 'p4'), 'même match : jamais proposés');
+  assert.ok(!has('p1', 'p4'), 'prénoms différents');
+  const transfer = pairs.find(p => [p.a.player_id, p.b.player_id].includes('p5'));
+  assert.equal(transfer?.scope, 'transfert possible');
+  assert.ok(!has('p6', 'p1'));
+});
+
+test('liens : groupe validé, nom le plus fréquent, conflit même match refusé', () => {
+  const ids = idn.identities({playerStats: idRows});
+  const ok = idn.buildLinks(ids, [['p1', 'p3']]);
+  assert.equal(ok.conflicts.length, 0);
+  assert.equal(ok.links.length, 2);
+  assert.equal(new Set(ok.links.map(l => l.canonical_key)).size, 1);
+  // p1-p3 puis p3-p2 : p1 et p2 ont joué le même match, le groupe est refusé.
+  const bad = idn.buildLinks(ids, [['p1', 'p3'], ['p3', 'p2']]);
+  assert.equal(bad.links.length, 0);
+  assert.equal(bad.conflicts[0].match_id, 1);
+  const single = idn.buildLinks(ids, [], {includeSingletons: true});
+  assert.equal(single.links.length, 6);
+  // p1 (AAA) et p5 (BBB) portent le même nom mais n'ont pas été validés ensemble : clés distinctes.
+  const keyOf = id => single.links.find(l => l.player_id === id).canonical_key;
+  assert.notEqual(keyOf('p1'), keyOf('p5'));
+  assert.equal(new Set(single.links.map(l => l.canonical_key)).size, 6);
+});
+
+test('CSV aller-retour avec ; et guillemets', () => {
+  const rows = [{a: 'x;y', b: 'il a dit "oui"'}, {a: '1', b: ''}];
+  assert.deepEqual(idn.parseCsv(idn.toCsv(rows, ['a', 'b'])), rows);
 });
 
 console.log(`${n} tests unitaires OK`);
