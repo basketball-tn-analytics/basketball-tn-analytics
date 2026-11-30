@@ -11,7 +11,7 @@ Code : `api/_lib/teamdna.js` (module pur, testé dans `tests/unit.mjs`).
 - Rythme /40 = possessions × 12 000 ÷ secondes équipe.
 - 3PA/FGA.
 - AST/FGM.
-- TOV /100 possessions de l'équipe.
+- TOV /100 possessions du match (moyenne des deux équipes, même convention que le rythme et les ratings ; le TOV% des Four Factors du dashboard reste TOV ÷ (FGA + 0,44 × FTA + TOV) de l'équipe).
 - OREB% = OREB ÷ (OREB + DREB adverse).
 - FTA/FGA.
 - eFG% = (FGM + 0,5 × 3PM) ÷ FGA.
@@ -21,7 +21,8 @@ Code : `api/_lib/teamdna.js` (module pur, testé dans `tests/unit.mjs`).
 - aucun tir réussi ou tenté ;
 - anomalie AST > FGM ;
 - possessions non positives ;
-- dénominateur OREB% nul.
+- dénominateur OREB% nul ;
+- durée de jeu manquante (pas de repli silencieux à 12 000 secondes).
 
 **Méthode.**
 - Standardisation z-score (écart-type de population) sur le périmètre choisi.

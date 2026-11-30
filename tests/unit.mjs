@@ -20,6 +20,11 @@ test('phases connues traduites, variantes d’écriture comprises', () => {
   assert.equal(phaseLabel('PLAYOFFS'), 'Play-offs');
   assert.equal(phaseLabel('play-out'), 'Play-out');
   assert.equal(phaseLabel('final'), 'Finale');
+  // Codes réels relevés sur Supabase (2026-11-30) : aller, retour, regular, playoffs, semifinals, third_place.
+  assert.equal(phaseLabel('aller'), 'Phase aller');
+  assert.equal(phaseLabel('retour'), 'Phase retour');
+  assert.equal(phaseLabel('semifinals'), 'Demi-finales');
+  assert.equal(phaseLabel('third_place'), 'Match(s) pour la 3e place');
 });
 
 test('code inconnu conservé tel quel, code vide signalé', () => {
@@ -36,6 +41,8 @@ test('normalisation stable', () => {
 test('ordre de compétition puis inconnues par ordre alphabétique', () => {
   const sorted = ['zeta', 'playoffs', 'final', 'regular', 'alpha', 'play-out'].sort(comparePhases);
   assert.deepEqual(sorted, ['regular', 'playoffs', 'final', 'play-out', 'alpha', 'zeta']);
+  assert.deepEqual(['retour', 'aller'].sort(comparePhases), ['aller', 'retour']);
+  assert.deepEqual(['third_place', 'final', 'semifinals', 'playoffs', 'regular'].sort(comparePhases), ['regular', 'playoffs', 'semifinals', 'third_place', 'final']);
 });
 
 // ---- ADN d'équipe (ACP + K-means) ----
@@ -78,6 +85,15 @@ test('observations : calculs exacts et anomalie AST > FGM exclue', () => {
   const x = rows[0].x, poss = 70 + 0.44 * 20 - 10 + 12;
   close(x.pace40, poss); close(x.tpa_rate, 30 / 70); close(x.ast_fgm, 18 / 30); close(x.tov100, 100 * 12 / poss);
   close(x.orb_pct, 10 / 40); close(x.fta_rate, 20 / 70); close(x.efg_pct, 35 / 70);
+});
+
+test('ADN : TOV /100 sur les possessions du match ; durée manquante exclue, sans repli à 12 000', () => {
+  const t = {match_id: 1, team_code: 'A', seconds_played: 12000, fg2_made: 20, fg2_attempted: 40, fg3_made: 10, fg3_attempted: 30, ft_attempted: 20, off_rebounds: 10, def_rebounds: 30, turnovers: 12, assists: 18};
+  const o = {...t, team_code: 'B', turnovers: 22, seconds_played: null};
+  const {rows, excluded} = dna.buildObservations({matches: [{id: 1, home_team: 'A', away_team: 'B', round_no: 1}], teamStats: [t, o]});
+  const pa = 70 + 8.8 - 10 + 12, pb = 70 + 8.8 - 10 + 22;
+  close(rows[0].x.tov100, 100 * 12 / ((pa + pb) / 2));
+  assert.deepEqual(excluded, [{match_id: 1, team_code: 'B', reason: 'durée de jeu manquante'}]);
 });
 
 test('ADN : contrat complet sur données synthétiques, état « insuffisant » sous 20 observations', () => {
