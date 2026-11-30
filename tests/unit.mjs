@@ -325,6 +325,47 @@ test('initiales et patronyme seul : jamais une preuve', () => {
   assert.ok(!pairOf(pairs, 'i1', 'i3'));
 });
 
+test('corrections : lien erroné retiré puis rattaché, deux clés fusionnées, SQL contrôlé', () => {
+  const row = (match_id, team_code, player_id, jersey, source_name) => ({match_id, team_code, player_id, jersey, source_name, source_id: 's' + match_id});
+  const rows = [
+    row(1, 'AAA', 'k1', '3', 'Hedi Kahouli'), row(2, 'AAA', 'k1', '3', 'Hedi Kahouli'),
+    row(1, 'AAA', 'j1', '7', 'Sami Jaziri'), row(2, 'AAA', 'j1', '7', 'Sami Jaziri'), row(4, 'AAA', 'j1', '7', 'Sami Jaziri'),
+    row(4, 'AAA', 'k2', '9', 'Hedi Khaouli'),
+    row(5, 'BBB', 'g1', '11', 'Mokhtar Ghayeza'), row(6, 'BBB', 'g1', '11', 'Mokhtar Ghayeza'),
+    row(7, 'BBB', 'g2', '11', 'Ghayaza Mokhtar'), row(8, 'BBB', 'g3', '11', 'Ghayaza Mokhtar'),
+    row(5, 'BBB', 'x1', '4', 'Ali Ben Salah'), row(9, 'BBB', 'x1', '4', 'Ali Ben Salah'),
+  ];
+  const L = (player_id, team_code, canonical_key, canonical_name) => ({player_id, team_code, canonical_key, canonical_name, jersey: '0', source_url: 'u'});
+  const links = [L('k1', 'AAA', 'kahouli', 'Hedi Kahouli'), L('j1', 'AAA', 'jaziri', 'Sami Jaziri'), L('k2', 'AAA', 'jaziri', 'Sami Jaziri'),
+    L('g1', 'BBB', 'ghayeza', 'Mokhtar Ghayeza'), L('g2', 'BBB', 'ghayaza', 'Ghayaza Mokhtar'), L('g3', 'BBB', 'ghayaza', 'Ghayaza Mokhtar'), L('x1', 'BBB', 'bensalah', 'Ali Ben Salah')];
+  const ids = idn.identities({playerStats: rows, links});
+  // Le lien erroné est signalé : même match (4) et nom sans rapport.
+  const issue = idn.existingLinkIssues(ids).find(i => i.canonical_key === 'jaziri');
+  assert.ok(issue.problems.some(x => x.startsWith('même match')));
+  assert.deepEqual(issue.unrelated, ['k2']);
+  // Sans correction, la paire k1-k2 est bloquée ; après retrait du lien de k2, elle devient applicable.
+  assert.ok(idn.buildLinks(ids, [['k1', 'k2']]).conflicts.length);
+  const fixed = idn.applyCorrections(ids, [{type: 'unlink', player_id: 'k2'}, {type: 'merge', a: 'g1', b: 'g2'}]);
+  assert.equal(fixed.conflicts.length, 0);
+  const merge = fixed.changes.find(c => c.type === 'merge');
+  assert.deepEqual([merge.from_key, merge.to_key, merge.players.sort().join()], ['ghayaza', 'ghayeza', 'g2,g3']);
+  const built = idn.buildLinks(fixed.ids, [['k1', 'k2']]);
+  assert.equal(built.conflicts.length, 0);
+  assert.deepEqual(built.links.map(l => [l.player_id, l.canonical_key]), [['k2', 'kahouli']]);
+  // Fusion refusée si les deux groupes ont un match commun ; action inconnue refusée.
+  const bad = idn.applyCorrections(ids, [{type: 'merge', a: 'g1', b: 'x1'}, {type: 'drop'}, {type: 'unlink', player_id: 'zz'}]);
+  assert.equal(bad.changes.length, 0);
+  assert.equal(bad.conflicts.length, 3);
+  assert.ok(bad.conflicts[0].problems.some(x => x.startsWith('même match')));
+  // SQL : corrections conditionnées avant les insertions, anciennes lignes en commentaire.
+  const {sql} = idn.linksSql({changes: fixed.changes, links: built.links});
+  const iDelete = sql.indexOf('delete from public.player_identity_links'), iUpdate = sql.indexOf('update public.player_identity_links'), iInsert = sql.indexOf('insert into public.player_identity_links');
+  assert.ok(iDelete > 0 && iUpdate > iDelete && iInsert > iUpdate);
+  assert.ok(sql.includes("lien_modifie_entre_temps") && sql.includes('if n <> 2'));
+  assert.ok(sql.includes('-- avant : {"player_id":"k2"'));
+  assert.throws(() => idn.linksSql({template: 'https://exemple'}));
+});
+
 test('CSV aller-retour avec ; et guillemets', () => {
   const rows = [{a: 'x;y', b: 'il a dit "oui"'}, {a: '1', b: ''}];
   assert.deepEqual(idn.parseCsv(idn.toCsv(rows, ['a', 'b'])), rows);
