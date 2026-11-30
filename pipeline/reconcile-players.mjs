@@ -2,11 +2,11 @@
 //
 // 1. Proposer :  node pipeline/reconcile-players.mjs report  --out propositions.csv [--input export.json] [--season 2026-2027]
 // 2. Relire le CSV : mettre « oui » ou « non » dans la colonne decision.
-// 3. Appliquer : node pipeline/reconcile-players.mjs apply --from propositions.csv --source-url 'https://…{source_id}…' [--input export.json] [--singletons] [--conflicts conflits.csv] [--sql liens.sql.local] [--write]
+// 3. Appliquer : node pipeline/reconcile-players.mjs apply --from propositions.csv [--source-url modèle] [--input export.json] [--singletons] [--conflicts conflits.csv] [--sql liens.sql.local] [--write]
 //
 // player_identity_links exige player_id (clé primaire), canonical_key, canonical_name, team_code,
 // jersey et source_url. jersey = maillot le plus fréquent du player_id ; source_url est construite
-// à partir de player_stats.source_id avec le modèle --source-url (même convention que les liens existants).
+// à partir de player_stats.source_id (défaut : https://drive.google.com/file/d/{source_id}/view), vérifiée en transaction.
 // Aucun rapprochement entre clubs n'est appliqué.
 //
 // Source des données : --input (JSON au format de /api/stats) ou, à défaut, DATABASE_URL via psql.
@@ -39,16 +39,19 @@ function load() {
   let data;
   if (opt('input')) data = JSON.parse(readFileSync(opt('input'), 'utf8'));
   else data = {
-    matches: rows('select id,season_code from public.matches'),
+    matches: rows('select id,season_code,played_on from public.matches'),
+    sources: rows('select drive_file_id,match_id,status from public.sources where match_id is not null'),
     playerStats: rows('select match_id,team_code,player_id,jersey,source_name,source_id from public.player_stats where player_id is not null'),
     links: rows('select player_id,canonical_key,canonical_name,team_code,jersey,source_url from public.player_identity_links'),
   };
-  let playerStats = data.playerStats ?? [];
+  const playerStats = data.playerStats ?? [];
+  // --season limite les propositions, jamais les contrôles : toutes les lignes restent chargées.
+  let scope = null;
   if (season) {
     const keep = new Set((data.matches ?? []).filter(m => m.season_code === season).map(m => m.id));
-    playerStats = playerStats.filter(r => keep.has(r.match_id));
+    scope = new Set(playerStats.filter(r => keep.has(r.match_id)).map(r => r.player_id));
   }
-  return {playerStats, links: data.links ?? []};
+  return {playerStats, links: data.links ?? [], matches: data.matches ?? [], sources: data.sources ?? null, scope};
 }
 
 const data = load();
@@ -58,7 +61,7 @@ const COLS = ['decision', 'score', 'confiance', 'portee', 'motif', 'graphie_comp
 if (cmd === 'report') {
   const out = opt('out');
   if (!out) throw Error('--out fichier.csv requis');
-  const pairs = candidatePairs(ids, {threshold: Number(opt('threshold') ?? 0.82), crossTeam: flag('cross-team')});
+  const pairs = candidatePairs(ids, {threshold: Number(opt('threshold') ?? 0.82), crossTeam: flag('cross-team'), scope: data.scope});
   const fmt = p => ({team: [...p.teams].join('+'), jerseys: [...p.jerseys].join(' '), n: p.matches.size});
   const lines = pairs.map(({score, confidence, scope, reason, a, b, ...rest}) => {
     const fa = fmt(a), fb = fmt(b);
@@ -78,7 +81,7 @@ if (cmd === 'apply') {
   const known = new Map(ids.map(p => [String(p.player_id), p.player_id]));
   const accepted = reviewed.filter(r => yes(r.decision)).map(r => [known.get(String(r.id_a)) ?? r.id_a, known.get(String(r.id_b)) ?? r.id_b]);
   const {links, conflicts} = buildLinks(ids, accepted, {includeSingletons: flag('singletons')});
-  const template = opt('source-url');
+  const template = opt('source-url') ?? 'https://drive.google.com/file/d/{source_id}/view';
   const linkedIds = new Set(data.links.map(l => String(l.player_id)));
   const fresh = links.filter(l => !linkedIds.has(String(l.player_id))).map(l => ({...l, source_url: template ? template.replaceAll('{source_id}', encodeURIComponent(l.source_id)) : null}));
   if (opt('conflicts')) writeFileSync(opt('conflicts'), '﻿' + toCsv(conflicts.map(c => ({joueurs: c.players.join(' | '), raisons: c.problems.join(' | ')})), ['joueurs', 'raisons']));
@@ -86,12 +89,12 @@ if (cmd === 'apply') {
   // Insertion simple : la clé primaire player_id fait échouer la transaction si un lien est apparu entre-temps.
   // Contrôle final dans la transaction : aucun groupe (équipe, clé) avec deux player_id dans un même match.
   const sql = 'begin;\n' + fresh.map(l => `insert into public.player_identity_links(player_id,canonical_key,canonical_name,team_code,jersey,source_url) values (${q(l.player_id)},${q(l.canonical_key)},${q(l.canonical_name)},${q(l.team_code)},${q(l.jersey)},${q(l.source_url)});`).join('\n') +
+    (fresh.length ? `\ndo $$ begin if exists (select 1 from (values ${fresh.map(l => `(${q(String(l.player_id))},${q(String(l.source_id))},${q(String(l.source_match_id))},${q(l.jersey)})`).join(',')}) v(player_id,source_id,match_id,jersey) where not exists (select 1 from public.player_stats ps join public.sources s on s.drive_file_id::text=ps.source_id::text and s.match_id=ps.match_id and s.status='validated' where ps.player_id::text=v.player_id and ps.source_id::text=v.source_id and ps.match_id::text=v.match_id and ps.jersey::text=v.jersey)) then raise exception 'provenance_invalide'; end if; end $$;` : '') +
     `\ndo $$ begin if exists (select 1 from public.player_stats ps join public.player_identity_links l on l.player_id=ps.player_id group by ps.match_id,l.team_code,l.canonical_key having count(distinct ps.player_id)>1) then raise exception 'conflit_meme_match'; end if; end $$;\ncommit;\n`;
   if (opt('sql')) writeFileSync(opt('sql'), sql);
-  console.log(JSON.stringify({paires_validees: accepted.length, liens_a_creer: fresh.length, groupes_refuses: conflicts.length, conflits: conflicts, source_url: template ? 'modèle fourni' : 'manquant (--source-url)', ecriture: flag('write') ? 'oui' : 'non (ajouter --write)'}, null, 2));
+  console.log(JSON.stringify({paires_validees: accepted.length, liens_a_creer: fresh.length, groupes_refuses: conflicts.length, conflits: conflicts, source_url: template, ecriture: flag('write') ? 'oui' : 'non (ajouter --write)'}, null, 2));
   if (conflicts.length) { console.error('Groupes refusés : corriger la relecture avant écriture.'); process.exitCode = 1; }
   else if (flag('write')) {
-    if (!template) throw Error('--source-url requis pour écrire (source_url est obligatoire)');
     psql(sql); console.log('Liens écrits.');
   }
 }

@@ -231,7 +231,7 @@ test('paires : conflit transitif avec un groupe existant signalé', () => {
   assert.equal(r.conflicts.length, 1);
   // Paire valide rattachée à la clé existante, avec maillot et source.
   const ok = idn.buildLinks(ids, [['p1', 'p3']]);
-  assert.deepEqual(ok.links, [{player_id: 'p3', canonical_key: 'hedi', canonical_name: 'Hedi Trabelsi', team_code: 'AAA', jersey: '7', source_id: 's2'}]);
+  assert.deepEqual(ok.links, [{player_id: 'p3', canonical_key: 'hedi', canonical_name: 'Hedi Trabelsi', team_code: 'AAA', jersey: '7', source_id: 's2', source_match_id: 2}]);
 });
 
 test('liens : deux clés existantes, inter-clubs et même match refusés', () => {
@@ -258,6 +258,50 @@ test('liens : maillot et source obligatoires, homonymes sur clés distinctes', (
   assert.equal(ok.links.length, 2);
   assert.equal(new Set(ok.links.map(l => l.canonical_key)).size, 1);
   assert.ok(ok.links.every(l => l.jersey === '7' && l.source_id));
+});
+
+test('graphies : MED collé prudent, forme brute exacte, compacte floue', () => {
+  // « MEDDEB » est un patronyme : pas de découpage en MOHAMED + DEB.
+  assert.deepEqual(idn.nameTokens('ALI MEDDEB'), ['ALI', 'MEDDEB']);
+  assert.ok(idn.sameCompact('ALIMEDDEB', 'Ali Meddeb'));
+  assert.ok(idn.sameCompact('MEDAMINE Sassi', 'Mohamed Amine Sassi'));
+  // Nom complet collé avec une faute : proche, à relire ; patronyme seul : écarté.
+  const glued = idn.nameSimilarity('HEDITRABELSY', 'Hedi Trabelsi');
+  assert.ok(glued.score >= 0.82 && glued.score < 1, String(glued.score));
+  assert.equal(glued.reason, 'graphie compacte proche');
+  assert.ok(idn.nameSimilarity('TRABELSI', 'Hedi Trabelsi').score <= 0.6);
+});
+
+test('source : maillot retenu, match le plus récent, source validée uniquement', () => {
+  const rows = [
+    {match_id: 'm-b', team_code: 'AAA', player_id: 'q1', jersey: '7', source_name: 'Hedi Trabelsi', source_id: 'sB'},
+    {match_id: 'm-a', team_code: 'AAA', player_id: 'q1', jersey: '7', source_name: 'Hedi Trabelsi', source_id: 'sA'},
+    {match_id: 'm-c', team_code: 'AAA', player_id: 'q1', jersey: '12', source_name: 'Hedi Trabelsi', source_id: 'sC'},
+    {match_id: 'm-d', team_code: 'AAA', player_id: 'q1', jersey: '7', source_name: 'Hedi Trabelsi', source_id: 'sD'},
+  ];
+  // Dates : m-a la plus récente ; l'ordre des identifiants ne compte pas. m-c porte un autre maillot, m-d n'est pas validé.
+  const matches = [{id: 'm-a', played_on: '2026-11-20'}, {id: 'm-b', played_on: '2026-10-01'}, {id: 'm-c', played_on: '2026-11-28'}, {id: 'm-d', played_on: '2026-11-29'}];
+  const sources = [{drive_file_id: 'sA', match_id: 'm-a', status: 'validated'}, {drive_file_id: 'sB', match_id: 'm-b', status: 'validated'}, {drive_file_id: 'sC', match_id: 'm-c', status: 'validated'}, {drive_file_id: 'sD', match_id: 'm-d', status: 'review'}];
+  const [p] = idn.identities({playerStats: rows, matches, sources});
+  assert.equal(p.jersey, '7');
+  assert.equal(p.source_id, 'sA');
+  assert.equal(p.source_match_id, 'm-a');
+});
+
+test('saison : propositions limitées, contrôles sur tout l’historique', () => {
+  // p1 et p7 liés (clé hedi). p7 a joué le match 11 avec p8 ; le périmètre ne contient que p1 et p8.
+  const rows = [
+    {match_id: 10, team_code: 'AAA', player_id: 'p1', jersey: '7', source_name: 'Hedi Trabelsi', source_id: 's10'},
+    {match_id: 11, team_code: 'AAA', player_id: 'p7', jersey: '7', source_name: 'TRABELSI Hedi', source_id: 's11'},
+    {match_id: 11, team_code: 'AAA', player_id: 'p8', jersey: '9', source_name: 'Hedi Trabelssi', source_id: 's11'},
+    {match_id: 12, team_code: 'AAA', player_id: 'p8', jersey: '9', source_name: 'Hedi Trabelssi', source_id: 's12'},
+  ];
+  const links = [{player_id: 'p1', canonical_key: 'hedi', canonical_name: 'Hedi Trabelsi', team_code: 'AAA'}, {player_id: 'p7', canonical_key: 'hedi', canonical_name: 'Hedi Trabelsi', team_code: 'AAA'}];
+  const ids = idn.identities({playerStats: rows, links});
+  const pairs = idn.candidatePairs(ids, {scope: new Set(['p1', 'p8'])});
+  const p = pairOf(pairs, 'p1', 'p8');
+  assert.equal(p.confidence, 'bloquée', 'le match 11 (hors saison) reste contrôlé');
+  assert.equal(pairs.length, 1, 'seules les identités du périmètre sont proposées');
 });
 
 test('CSV aller-retour avec ; et guillemets', () => {
