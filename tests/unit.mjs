@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {phaseLabel, comparePhases, isKnownPhase, normalizePhase} from '../public/phases.js';
 import {mockData} from './mock-data.mjs';
+import * as idn from '../pipeline/identity.mjs';
 
 const require = createRequire(import.meta.url);
 const dna = require('../api/_lib/teamdna.js');
@@ -167,6 +168,166 @@ test('prédiction : contrat, probabilité dans ]0,1[, état « insuffisant »', 
   } else assert.equal(r.status, 'insufficient');
   const small = pm.prediction({...d, matches: d.matches.slice(0, 6), season: '2026-2027'});
   assert.equal(small.status, 'insufficient');
+});
+
+// Rapprochement des noms (noms fictifs).
+test('noms : accents, casse, ordre, particules, translittérations, graphies collées', () => {
+  assert.equal(idn.nameKey('BEN ALI Mohamed'), idn.nameKey('Mohamed Ben-Ali'));
+  assert.equal(idn.nameKey('Mohammed BENALI'), idn.nameKey('Med Ben Ali'));
+  assert.equal(idn.nameKey('Hédi Trabelsi'), idn.nameKey('HEDI TRABELSI'));
+  assert.equal(idn.nameKey('Youssef El Amri (C)'), idn.nameKey('Yousef ELAMRI'));
+  assert.equal(idn.nameSimilarity('Trabelsi Hedi', 'Hedi Trabelsi').score, 1);
+  assert.ok(idn.nameSimilarity('H. Trabelsi', 'Hedi Trabelsi').score >= 0.85);
+  assert.ok(idn.nameSimilarity('Hedi Trabelsy', 'Hedi Trabelsi').score >= 0.9);
+  assert.ok(idn.nameSimilarity('Hedi Trabelsi', 'Karim Jlassi').score < 0.6);
+  // Graphies collées : préfixe de prénom et mots sans espace.
+  assert.ok(idn.sameCompact('MEDAMINE SASSI', 'Sassi Mohamed Amine'));
+  assert.ok(idn.sameCompact('Sassi Ameur Hedi', 'SASSIAMEUR Hedi'));
+  assert.ok(idn.nameSimilarity('SASSIAMEUR Hedi', 'Hedi Sassi Ameur').score >= 0.97);
+  // Un patronyme seul ne suffit pas.
+  assert.ok(idn.nameSimilarity('TRABELSI', 'Hedi Trabelsi').score < 0.82);
+});
+
+const idRows = [
+  {match_id: 1, team_code: 'AAA', player_id: 'p1', jersey: '7', source_name: 'TRABELSI Hedi', source_id: 's1'},
+  {match_id: 1, team_code: 'AAA', player_id: 'p2', jersey: '9', source_name: 'Trabelsi Hamza', source_id: 's1'},
+  {match_id: 2, team_code: 'AAA', player_id: 'p3', jersey: '7', source_name: 'Hedi Trabelsy', source_id: 's2'},
+  {match_id: 2, team_code: 'AAA', player_id: 'p4', jersey: '9', source_name: 'Hamza Trabelsi', source_id: 's2'},
+  {match_id: 3, team_code: 'BBB', player_id: 'p5', jersey: '4', source_name: 'Hedi TRABELSI', source_id: 's3'},
+  {match_id: 3, team_code: 'BBB', player_id: 'p6', jersey: '5', source_name: 'Karim Jlassi', source_id: 's3'},
+];
+const pairOf = (pairs, x, y) => pairs.find(p => [p.a.player_id, p.b.player_id].sort().join() === [x, y].sort().join());
+
+test('paires : jamais deux joueurs du même match, inter-clubs exclus par défaut', () => {
+  const ids = idn.identities({playerStats: idRows});
+  const pairs = idn.candidatePairs(ids);
+  assert.ok(pairOf(pairs, 'p1', 'p3'));
+  assert.ok(pairOf(pairs, 'p2', 'p4'));
+  assert.ok(!pairOf(pairs, 'p1', 'p2'), 'même match : jamais proposés');
+  assert.ok(!pairOf(pairs, 'p3', 'p4'), 'même match : jamais proposés');
+  assert.ok(!pairOf(pairs, 'p1', 'p4'), 'prénoms différents');
+  assert.ok(!pairOf(pairs, 'p1', 'p5'), 'inter-clubs exclus par défaut');
+  const signalled = pairOf(idn.candidatePairs(ids, {crossTeam: true}), 'p1', 'p5');
+  assert.equal(signalled?.scope, 'inter-clubs (non applicable)');
+  assert.ok(signalled.problems.length, 'inter-clubs bloqué');
+});
+
+test('paires : conflit transitif avec un groupe existant signalé', () => {
+  // p1 et p7 sont déjà liés (clé hedi). p8 n'a jamais joué avec p1 mais a joué avec p7.
+  const rows = [...idRows,
+    {match_id: 4, team_code: 'AAA', player_id: 'p7', jersey: '7', source_name: 'Hedi Trabelsi', source_id: 's4'},
+    {match_id: 4, team_code: 'AAA', player_id: 'p8', jersey: '11', source_name: 'Hedi Trabelssi', source_id: 's4'},
+  ];
+  const links = [{player_id: 'p1', canonical_key: 'hedi', canonical_name: 'Hedi Trabelsi', team_code: 'AAA'}, {player_id: 'p7', canonical_key: 'hedi', canonical_name: 'Hedi Trabelsi', team_code: 'AAA'}];
+  const ids = idn.identities({playerStats: rows, links});
+  const pairs = idn.candidatePairs(ids);
+  const p = pairOf(pairs, 'p1', 'p8');
+  assert.ok(p, 'proposée pour information');
+  assert.equal(p.confidence, 'bloquée');
+  assert.ok(p.problems.some(x => x.startsWith('même match')));
+  // Et buildLinks refuse le groupe même si un humain valide la paire.
+  const r = idn.buildLinks(ids, [['p1', 'p8']]);
+  assert.equal(r.links.length, 0);
+  assert.equal(r.conflicts.length, 1);
+  // Paire valide rattachée à la clé existante, avec maillot et source.
+  const ok = idn.buildLinks(ids, [['p1', 'p3']]);
+  assert.deepEqual(ok.links, [{player_id: 'p3', canonical_key: 'hedi', canonical_name: 'Hedi Trabelsi', team_code: 'AAA', jersey: '7', source_id: 's2', source_match_id: 2}]);
+});
+
+test('liens : deux clés existantes, inter-clubs et même match refusés', () => {
+  const links = [{player_id: 'p1', canonical_key: 'k1', canonical_name: 'X', team_code: 'AAA'}, {player_id: 'p3', canonical_key: 'k2', canonical_name: 'Y', team_code: 'AAA'}];
+  const ids = idn.identities({playerStats: idRows, links});
+  assert.ok(idn.buildLinks(ids, [['p1', 'p3']]).conflicts[0].problems.includes('deux clés existantes distinctes'));
+  const plain = idn.identities({playerStats: idRows});
+  assert.ok(idn.buildLinks(plain, [['p1', 'p5']]).conflicts[0].problems[0].startsWith('équipes différentes'));
+  const bad = idn.buildLinks(plain, [['p1', 'p3'], ['p3', 'p2']]);
+  assert.equal(bad.links.length, 0);
+  assert.ok(bad.conflicts[0].problems.some(x => x.startsWith('même match')));
+});
+
+test('liens : maillot et source obligatoires, homonymes sur clés distinctes', () => {
+  const rows = idRows.map(r => r.player_id === 'p6' ? {...r, jersey: null} : r);
+  const ids = idn.identities({playerStats: rows});
+  const single = idn.buildLinks(ids, [], {includeSingletons: true});
+  assert.equal(single.links.length, 5);
+  assert.ok(single.conflicts[0].problems.some(x => x.startsWith('maillot manquant')));
+  const keyOf = id => single.links.find(l => l.player_id === id).canonical_key;
+  assert.notEqual(keyOf('p1'), keyOf('p5'), 'homonymes non regroupés : clés distinctes');
+  assert.equal(new Set(single.links.map(l => l.canonical_key)).size, 5);
+  const ok = idn.buildLinks(ids, [['p1', 'p3']]);
+  assert.equal(ok.links.length, 2);
+  assert.equal(new Set(ok.links.map(l => l.canonical_key)).size, 1);
+  assert.ok(ok.links.every(l => l.jersey === '7' && l.source_id));
+});
+
+test('graphies : MED collé prudent, forme brute exacte, compacte floue', () => {
+  // « MEDDEB » est un patronyme : pas de découpage en MOHAMED + DEB.
+  assert.deepEqual(idn.nameTokens('ALI MEDDEB'), ['ALI', 'MEDDEB']);
+  assert.ok(idn.sameCompact('ALIMEDDEB', 'Ali Meddeb'));
+  assert.ok(idn.sameCompact('MEDAMINE Sassi', 'Mohamed Amine Sassi'));
+  // Nom complet collé avec une faute : proche, à relire ; patronyme seul : écarté.
+  const glued = idn.nameSimilarity('HEDITRABELSY', 'Hedi Trabelsi');
+  assert.ok(glued.score >= 0.82 && glued.score < 1, String(glued.score));
+  assert.equal(glued.reason, 'graphie compacte proche');
+  assert.ok(idn.nameSimilarity('TRABELSI', 'Hedi Trabelsi').score <= 0.6);
+});
+
+test('source : maillot retenu, match le plus récent, source validée uniquement', () => {
+  const rows = [
+    {match_id: 'm-b', team_code: 'AAA', player_id: 'q1', jersey: '7', source_name: 'Hedi Trabelsi', source_id: 'sB'},
+    {match_id: 'm-a', team_code: 'AAA', player_id: 'q1', jersey: '7', source_name: 'Hedi Trabelsi', source_id: 'sA'},
+    {match_id: 'm-c', team_code: 'AAA', player_id: 'q1', jersey: '12', source_name: 'Hedi Trabelsi', source_id: 'sC'},
+    {match_id: 'm-d', team_code: 'AAA', player_id: 'q1', jersey: '7', source_name: 'Hedi Trabelsi', source_id: 'sD'},
+  ];
+  // Dates : m-a la plus récente ; l'ordre des identifiants ne compte pas. m-c porte un autre maillot, m-d n'est pas validé.
+  const matches = [{id: 'm-a', played_on: '2026-11-20'}, {id: 'm-b', played_on: '2026-10-01'}, {id: 'm-c', played_on: '2026-11-28'}, {id: 'm-d', played_on: '2026-11-29'}];
+  const sources = [{drive_file_id: 'sA', match_id: 'm-a', status: 'validated'}, {drive_file_id: 'sB', match_id: 'm-b', status: 'validated'}, {drive_file_id: 'sC', match_id: 'm-c', status: 'validated'}, {drive_file_id: 'sD', match_id: 'm-d', status: 'review'}];
+  const [p] = idn.identities({playerStats: rows, matches, sources});
+  assert.equal(p.jersey, '7');
+  assert.equal(p.source_id, 'sA');
+  assert.equal(p.source_match_id, 'm-a');
+});
+
+test('saison : propositions limitées, contrôles sur tout l’historique', () => {
+  // p1 et p7 liés (clé hedi). p7 a joué le match 11 avec p8 ; le périmètre ne contient que p1 et p8.
+  const rows = [
+    {match_id: 10, team_code: 'AAA', player_id: 'p1', jersey: '7', source_name: 'Hedi Trabelsi', source_id: 's10'},
+    {match_id: 11, team_code: 'AAA', player_id: 'p7', jersey: '7', source_name: 'TRABELSI Hedi', source_id: 's11'},
+    {match_id: 11, team_code: 'AAA', player_id: 'p8', jersey: '9', source_name: 'Hedi Trabelssi', source_id: 's11'},
+    {match_id: 12, team_code: 'AAA', player_id: 'p8', jersey: '9', source_name: 'Hedi Trabelssi', source_id: 's12'},
+  ];
+  const links = [{player_id: 'p1', canonical_key: 'hedi', canonical_name: 'Hedi Trabelsi', team_code: 'AAA'}, {player_id: 'p7', canonical_key: 'hedi', canonical_name: 'Hedi Trabelsi', team_code: 'AAA'}];
+  const ids = idn.identities({playerStats: rows, links});
+  const pairs = idn.candidatePairs(ids, {scope: new Set(['p1', 'p8'])});
+  const p = pairOf(pairs, 'p1', 'p8');
+  assert.equal(p.confidence, 'bloquée', 'le match 11 (hors saison) reste contrôlé');
+  assert.equal(pairs.length, 1, 'seules les identités du périmètre sont proposées');
+});
+
+test('initiales et patronyme seul : jamais une preuve', () => {
+  const sim = (x, y) => idn.nameSimilarity(x, y).score;
+  assert.ok(sim('A. DUPONT', 'B. DUPONT') < 0.82, 'initiales incompatibles');
+  const compatible = sim('A. Dupont', 'Alexandre Dupont');
+  assert.ok(compatible >= 0.82 && compatible <= 0.88, 'initiale compatible : à relire, jamais haute');
+  assert.ok(sim('DUPONT', 'DUPONT') <= 0.6, 'patronyme identique seul');
+  assert.ok(sim('A. DUPONT', 'DUPONT') <= 0.6);
+  assert.ok(sim('Alexandre Dupont', 'Bernard Dupont') < 0.82, 'prénom différent, même patronyme');
+  assert.equal(idn.nameSimilarity('ALEXANDREDUPONT', 'Alexandre Dupont').reason, 'nom complet collé');
+  assert.ok(sim('ALEXANDREDUPONT', 'Alexandre Dupont') < 0.97, 'collé : moyenne, pas haute');
+  // Avec maillot commun, une initiale compatible n'atteint pas « haute ».
+  const rows = [
+    {match_id: 1, team_code: 'AAA', player_id: 'i1', jersey: '5', source_name: 'A. Dupont', source_id: 's1'},
+    {match_id: 2, team_code: 'AAA', player_id: 'i2', jersey: '5', source_name: 'Alexandre Dupont', source_id: 's2'},
+    {match_id: 3, team_code: 'AAA', player_id: 'i3', jersey: '8', source_name: 'B. Dupont', source_id: 's3'},
+  ];
+  const pairs = idn.candidatePairs(idn.identities({playerStats: rows}));
+  assert.notEqual(pairOf(pairs, 'i1', 'i2')?.confidence, 'haute');
+  assert.ok(!pairOf(pairs, 'i1', 'i3'));
+});
+
+test('CSV aller-retour avec ; et guillemets', () => {
+  const rows = [{a: 'x;y', b: 'il a dit "oui"'}, {a: '1', b: ''}];
+  assert.deepEqual(idn.parseCsv(idn.toCsv(rows, ['a', 'b'])), rows);
 });
 
 console.log(`${n} tests unitaires OK`);

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "test": "node --check api/stats.js && node --check public/dashboard.js && node --check public/glossary.js && node --check public/phases.js && node --check api/models.js && node --check api/_lib/teamdna.js && node --check api/_lib/predict.js && node --check api/_lib/supabase.js && node --check tests/smoke.mjs && node --no-warnings tests/unit.mjs",
+    "test": "node --check api/stats.js && node --check public/dashboard.js && node --check public/glossary.js && node --check public/phases.js && node --check api/models.js && node --check api/_lib/teamdna.js && node --check api/_lib/predict.js && node --check api/_lib/supabase.js && node --check pipeline/identity.mjs && node --check pipeline/reconcile-players.mjs && node --check tests/smoke.mjs && node --no-warnings tests/unit.mjs",
     "smoke": "node tests/smoke.mjs"
   },
   "engines": {
