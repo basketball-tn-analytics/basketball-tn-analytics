@@ -26,6 +26,14 @@ Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unles
 - **Splits** (domicile/extérieur, V/D, 5 derniers, phases) et **game log** avec ratings et Four Factors par match.
 - **ACP / clusters** : état « indisponible » explicite et liste des champs attendus de l’API ; aucun résultat simulé.
 
+## Scouting adversaire (onglet Scouting)
+- Choix de « Mon équipe » et de l’adversaire : bilan, Net Rating et forme des deux équipes, confrontations de la saison.
+- **Forces et faiblesses** de l’adversaire : 3 meilleurs et 3 moins bons rangs sur les dimensions de l’ADN.
+- **Duel des Four Factors** : l’attaque de chaque équipe face à ce que l’autre concède, comparées à la moyenne de la ligue (Avantage / Équilibré / Désavantage, écart combiné < 1 point = équilibré). Descriptif, pas prédictif.
+- **Joueurs à surveiller** : top 6 aux points avec TS%, USG%, 3P% et profils.
+- **Plan de match · KPI** : historique (notre saison, nos victoires, adversaire) séparé des **objectifs proposés** (notre niveau moyen dans nos victoires), à valider par le staff.
+- Bouton **Imprimer** : feuille d’impression claire sans navigation ni filtres.
+
 ## Graphiques
 - **Course au classement** (Classement) : bilan cumulé victoires − défaites après chaque journée ; l’équipe mise en avant en bleu, les autres en gris (focus + contexte, pas de palette à 12 couleurs).
 - **Top 10** (Stats) : barres classées sur la colonne triée, rouge pour les valeurs négatives ; barre de fond proportionnelle dans la colonne triée du tableau.
