@@ -6,9 +6,9 @@ const {timingSafeEqual} = require('node:crypto');
 function equal(a, b) { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); }
 
 // Renvoie null si la requête est autorisée, sinon [statut, message].
-function guard(req) {
+function guard(req, methods = ['GET']) {
   const {SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, DASHBOARD_PASSWORD} = process.env;
-  if (req.method !== 'GET') return [405, 'Method not allowed'];
+  if (!methods.includes(req.method)) return [405, 'Method not allowed'];
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !DASHBOARD_PASSWORD) return [503, 'Configuration serveur manquante'];
   if (!equal(req.headers.authorization || '', 'Basic ' + Buffer.from('basketball:' + DASHBOARD_PASSWORD).toString('base64'))) return [401, 'Mot de passe incorrect'];
   return null;
@@ -46,4 +46,4 @@ async function loadTeamData() {
   return {matches, rounds, teamStats};
 }
 
-module.exports = {guard, loadTeamData};
+module.exports = {guard, reader, loadTeamData};
