@@ -73,3 +73,8 @@ Onglet **Lexique** : 51 indicateurs regroupés en 8 catégories, chacun avec son
 - Carte des matchs sur les deux premières composantes : les matchs de l'équipe en bleu, les autres en gris, et un cercle par équipe pour son profil moyen. Chaque axe indique sa variance expliquée et ses deux plus gros poids.
 - Tableau des clusters : tendance, effectif, part des matchs de l'équipe. Tableau des poids PC1/PC2.
 - Bandeau « séparation faible » quand la silhouette est sous 0,25. La couverture, les exclusions, la version et la date d'arrêt sont toujours affichées.
+
+## Probabilité avant match
+- **Scouting** : probabilité de victoire de « Mon équipe », à domicile et à l'extérieur, contre l'adversaire choisi, si le match se jouait après la dernière date de données. Les trois modèles (logistique, Net Rating, Elo) sont affichés côte à côte avec leurs résultats en validation. Avertissement si la logistique ne bat pas les références.
+- **Coaching** : validation walk-forward (bons pronostics, Brier, log loss par modèle) et calibration de la logistique.
+- Contrat et règles anti-fuite : `docs/models.md`.

@@ -538,14 +538,40 @@ function scoutScreen(m,us,them){
  const W=wins.length?proTeam({...ours,rs:wins},m):null;
  const kpi=[['efg','Notre eFG%',1,'own'],['tov','Nos pertes /100 poss.',-1,'own'],['orb','Notre rebond offensif %',1,'own'],['efg','eFG% adverse',-1,'opp'],['orb','Rebond offensif adverse %',-1,'opp']];
  const plan=W?'<div class="table-wrap"><table class="cmp"><thead><tr><th>KPI</th><th>Notre saison</th><th>Dans nos victoires ('+wins.length+')</th><th>'+esc(them)+' (saison)</th><th class="proposed">Objectif proposé</th></tr></thead><tbody>'+kpi.map(([k,l,dir,side])=>{const s=A[side][k],w=W[side][k],o=side==='own'?B.opp[k]:B.own[k];return '<tr><td>'+esc(l)+'</td><td>'+esc(fmt(s))+'</td><td>'+esc(fmt(w))+'</td><td>'+esc(fmt(o))+' <small class="muted">'+(side==='own'?'concède':'produit')+'</small></td><td class="proposed">'+(Number.isFinite(w)?(dir>0?'≥ ':'≤ ')+esc(fmt(w)):'—')+'</td></tr>'}).join('')+'</tbody></table></div><p class="muted"><strong>Historique</strong> : colonnes 2 à 4, valeurs mesurées. <strong>Objectif proposé</strong> : notre niveau moyen dans nos victoires de la saison, règle simple à valider par le staff ; ce n’est pas une prédiction.</p>':'<p class="muted">Pas encore de victoire : aucun objectif dérivé.</p>';
- return '<div class="matchup panel">'+side(A,ra)+'<div class="mu-vs">VS</div>'+side(B,rb)+'<button class="secondary print-btn" data-print="1">Imprimer le plan de match</button></div>'+
+ return '<div class="matchup panel">'+side(A,ra)+'<div class="mu-vs">VS</div>'+side(B,rb)+'<button class="secondary print-btn" data-print="1">Imprimer le plan de match</button></div>'+predictionPanel(us,them)+
   '<div class="two">'+panel('Confrontations de la saison',h2hHtml)+panel('Forces et faiblesses · '+them,sw+'<p class="muted">Rang parmi les équipes sur les dimensions de l’ADN (hors indicateurs de style).</p>')+'</div>'+
   panel('Duel des Four Factors',duel(A,B,'Quand '+us+' attaque')+duel(B,A,'Quand '+them+' attaque')+'<p class="muted">Lecture : compare l’attaque d’une équipe à ce que l’adversaire concède, chacun par rapport à la moyenne de la ligue. Indication descriptive, pas une prédiction.</p>')+
   panel('Joueurs à surveiller · '+them,watchHtml+'<p class="muted">Top 6 aux points par match (box scores vérifiés). * identité non rapprochée.</p>')+
   panel('Plan de match · KPI',plan);
 }
 
-// ---- Coaching Intelligence (descriptif ; le prédictif attend le moteur validé) ----
+// ---- Probabilité avant match (/api/models?kind=prediction) ----
+const pctTxt=v=>Number.isFinite(v)?Math.round(v*100)+' %':'—';
+function modelState(c,title){if(c.status==='loading')return panel(title,'<p class="muted">Calcul en cours…</p>');if(c.status==='error')return unavailable(title,'Le calcul n’a pas abouti : '+c.error+'. Aucune probabilité n’est affichée.',['/api/models?kind=prediction']);if(c.data.status!=='ok')return panel(title,'<div class="state-empty"><strong>Données insuffisantes</strong><p>'+esc(c.data.reason||'')+'</p></div>');return null}
+const MODEL_NAMES={elo:'Elo',net:'Net Rating',logistic:'Logistique L2'};
+function predictionPanel(us,them){
+ const title='Probabilité avant match · hypothèse',h=loadModel('prediction',{season:state.season,home:us,away:them}),a=loadModel('prediction',{season:state.season,home:them,away:us});
+ const wait=modelState(h,title)||modelState(a,title);if(wait)return wait;
+ const ph=h.data.prediction,pa=a.data.prediction;if(!ph||!pa)return panel(title,'<p class="muted">'+esc(h.data.prediction_error||a.data.prediction_error||'Prédiction indisponible pour ce duel.')+'</p>');
+ const bar=(label,p)=>{const w=Math.round(p*100);return '<div class="prob"'+tip(label+' · '+us+' '+w+' % / '+them+' '+(100-w)+' %')+'><span class="prob-l">'+esc(label)+'</span><div class="prob-track"><i style="width:'+w+'%"></i></div><strong>'+w+' %</strong></div>'};
+ const v=h.data.validation.models,lg=v.logistic;
+ const rows=['logistic','net','elo'].map(k=>'<tr><td>'+MODEL_NAMES[k]+'</td><td>'+pctTxt(ph.by_model[k])+'</td><td>'+pctTxt(1-pa.by_model[k])+'</td><td>'+(v[k]?v[k].correct+'/'+v[k].n:'—')+'</td><td>'+(v[k]?fmt(v[k].brier,3):'—')+'</td></tr>').join('');
+ return panel(title,'<div class="prob-kpis">'+bar(us+' à domicile',ph.probability_home)+bar(us+' à l’extérieur',1-pa.probability_home)+'</div>'+
+  '<div class="table-wrap"><table class="stats"><thead><tr><th>Modèle</th><th>'+esc(us)+' à domicile</th><th>'+esc(us)+' à l’extérieur</th><th>Validation (bons pronostics)</th><th>Brier</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+  '<p class="muted">Probabilité que '+esc(us)+' gagne, selon le modèle logistique, si le match se jouait après le '+esc(ph.data_cutoff)+' (entraînement sur '+ph.n_train+' matchs, '+esc(h.data.model_version)+'). Matchs déjà joués : '+esc(us)+' '+ph.games_before[us]+', '+esc(them)+' '+ph.games_before[them]+'. Validation walk-forward : '+(lg?lg.correct+'/'+lg.n+' bons pronostics, Brier '+fmt(lg.brier,3):'—')+'. Indicatif : ne remplace pas l’analyse du staff.</p>'+(h.data.limits[0]?.startsWith('La logistique')?'<div class="state-empty"><strong>À lire avec prudence</strong><p>'+esc(h.data.limits[0])+'</p></div>':''));
+}
+function predictionValidationPanel(){
+ const title='Probabilité avant match · validation',c=loadModel('prediction',{season:state.season}),wait=modelState(c,title);if(wait)return wait;
+ const d=c.data,v=d.validation.models;
+ const rows=['logistic','net','elo'].filter(k=>v[k]).map(k=>'<tr><td>'+MODEL_NAMES[k]+'</td><td>'+v[k].correct+'/'+v[k].n+' ('+pctTxt(v[k].accuracy)+')</td><td>'+fmt(v[k].brier,3)+'</td><td>'+fmt(v[k].log_loss,3)+'</td></tr>').join('');
+ const cal=(v.logistic?.calibration||[]).filter(b=>b.n).map(b=>'<tr><td>'+Math.round(b.from*100)+'–'+Math.round(Math.min(b.to,1)*100)+' %</td><td>'+b.n+'</td><td>'+pctTxt(b.mean_predicted)+'</td><td>'+pctTxt(b.observed_rate)+'</td></tr>').join('');
+ const f=d.validation.folds;
+ return panel(title,'<div class="two dna-tables"><div><h3>Comparaison des modèles</h3><div class="table-wrap"><table class="stats"><thead><tr><th>Modèle</th><th>Bons pronostics</th><th>Brier</th><th>Log loss</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'+
+  '<div><h3>Calibration · logistique</h3><div class="table-wrap"><table class="stats"><thead><tr><th>Probabilité prédite</th><th>Matchs</th><th>Moyenne prédite</th><th>Victoires observées</th></tr></thead><tbody>'+cal+'</tbody></table></div></div></div>'+
+  '<p class="muted">'+esc(d.validation.scheme)+' : '+f.length+' journées testées'+(f.length?' (J'+f[0].round_no+' à J'+f.at(-1).round_no+')':'')+', chaque journée prédite avec les seuls matchs joués avant elle. Brier et log loss : plus bas = mieux (0,25 et 0,693 = pile ou face). '+esc(d.model_version)+' · données jusqu’au '+esc(d.data_cutoff||'—')+'.</p><ul class="sw">'+d.limits.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul>');
+}
+
+// ---- Coaching Intelligence ----
 function pearson(xs,ys){const p=xs.map((x,i)=>[x,ys[i]]).filter(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)),n=p.length;if(n<3)return {r:null,n};const mx=p.reduce((s,[x])=>s+x,0)/n,my=p.reduce((s,[,y])=>s+y,0)/n;let sxy=0,sx=0,sy=0;for(const [x,y] of p){sxy+=(x-mx)*(y-my);sx+=(x-mx)**2;sy+=(y-my)**2}return {r:sx>0&&sy>0?sxy/Math.sqrt(sx*sy):null,n}}
 function coachDrivers(m,team){
  const games=m.trs.map(t=>{const o=m.trs.find(x=>x.match_id===t.match_id&&x.team_code!==t.team_code),g=m.matchMap.get(t.match_id);if(!o||!g)return null;const a=proTeam({key:t.team_code,team:t.team_code,name:t.team_code,rs:[t]},m);const margin=(g.home_team===t.team_code?1:-1)*(g.home_score-g.away_score);return {team:t.team_code,margin,a}}).filter(Boolean);
@@ -580,7 +606,7 @@ function unavailable(title,text,fields){return panel(title,'<div class="state-em
 function coachScreen(m,team){
  return panel('Leviers de performance · corrélations',coachDrivers(m,team))+
   panel('Dépendance offensive · '+team,coachDependency(m,team))+panel('Titulaires et banc · '+team,coachBench(m,team))+
-  unavailable('Probabilité avant match','Aucun modèle validé n’est branché : aucune probabilité n’est affichée. Le panneau s’activera avec un modèle validé chronologiquement (sans fuite de données futures).',['match_id','team_code','win_probability','model_version','data_cutoff','train_window','validation (Brier, log loss, calibration)','n_train','computed_at'])+
+  predictionValidationPanel()+
   unavailable('Comparaison des configurations (cinq sur le terrain)','Nécessite les entrées et sorties de joueurs (play-by-play), absentes des feuilles FIBA importées.',['match_id','lineup (5 player_id)','seconds','points_for','points_against','possessions']);
 }
 

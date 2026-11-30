@@ -4,6 +4,8 @@ let seed = 42;
 // Bits de poids fort : les bits faibles d'un LCG modulo 2^31 ont une période trop courte.
 const rnd = (a, b) => { seed = (seed * 1103515245 + 12345) % 2147483648; return a + Math.floor(seed / 2147483648 * (b - a + 1)); };
 
+const ROUNDS = 24; // 48 matchs : assez pour la validation walk-forward
+
 export function mockData() {
   seed = 42;
   const codes = ['JSK', 'EST', 'USM', 'CA'];
@@ -11,7 +13,7 @@ export function mockData() {
   const matches = [], teamStats = [], playerStats = [], links = [];
   const fixtures = [['JSK', 'EST'], ['USM', 'CA'], ['JSK', 'USM'], ['EST', 'CA'], ['JSK', 'CA'], ['EST', 'USM']];
   let id = 0;
-  for (let round = 1; round <= 8; round++) {
+  for (let round = 1; round <= ROUNDS; round++) {
     for (const [a, b] of fixtures.slice(((round - 1) % 3) * 2, ((round - 1) % 3) * 2 + 2)) {
       const [home, away] = round % 2 ? [a, b] : [b, a];
       id++;
@@ -34,11 +36,11 @@ export function mockData() {
       if (hs === as) { totals[home].points++; teamStats.at(-2).points++; hs++; }
       const q = s => [Math.floor(s / 4), Math.floor(s / 4), Math.floor(s / 4), s - 3 * Math.floor(s / 4)];
       const hq = q(hs), aq = q(as);
-      matches.push({id, season_code: '2026-2027', round_no: round, home_team: home, away_team: away, played_on: '2026-10-' + String(round + 1).padStart(2, '0'), home_score: hs, away_score: as, status: 'final', verified: round !== 8, periods: hq.map((h, i) => [h, aq[i]])});
+      matches.push({id, season_code: '2026-2027', round_no: round, home_team: home, away_team: away, played_on: new Date(Date.UTC(2026, 9, 1 + 3 * round)).toISOString().slice(0, 10), home_score: hs, away_score: as, status: 'final', verified: round !== ROUNDS, periods: hq.map((h, i) => [h, aq[i]])});
     }
   }
   for (const c of codes) for (let j = 1; j <= 8; j++) links.push({player_id: c + '-' + j, canonical_key: c + '-c' + j, canonical_name: c + ' Joueur ' + j, team_code: c});
-  const rounds = Array.from({length: 8}, (_, i) => ({season_code: '2026-2027', round_no: i + 1, phase: i < 6 ? 'regular' : 'playoffs'}));
+  const rounds = Array.from({length: ROUNDS}, (_, i) => ({season_code: '2026-2027', round_no: i + 1, phase: i < ROUNDS - 6 ? 'regular' : 'playoffs'}));
   return {matches, teams, rounds, teamStats, playerStats, links};
 }
 

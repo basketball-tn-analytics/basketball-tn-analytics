@@ -39,3 +39,38 @@ Code : `api/_lib/teamdna.js` (module pur, testé dans `tests/unit.mjs`).
 - `limits` : avertissements à afficher.
 
 **Limites.** Résultats descriptifs : ils n'attribuent aucune causalité et ne déclenchent aucune décision automatique. Les étiquettes de cluster décrivent les écarts du centroïde à la moyenne, pas un « style ». Si la silhouette est faible, l'interface l'affiche en premier.
+
+## `GET /api/models?kind=prediction&season=2026-2027[&home=JSK&away=EST]`
+Code : `api/_lib/predict.js`, testé dans `tests/unit.mjs`, dont un test de fuite temporelle.
+
+**Règle anti-fuite.** Les caractéristiques d'un match ne viennent que des matchs joués **strictement avant** la date de coupure : un match du même jour n'est jamais utilisé. Aucun KPI du match prédit n'entre dans le modèle. La standardisation est apprise sur chaque fenêtre d'entraînement.
+
+**Caractéristiques d'avant-match** (domicile moins extérieur) :
+- écart Elo (/100) ;
+- écart de Net Rating ;
+- écarts nets (attaque moins concédé) d'eFG%, TOV%, OREB% et FTA/FGA.
+
+Les moyennes sont rétrécies vers 0 (× n/(n+3)) pour les équipes qui ont peu de matchs.
+
+**Modèles.**
+- Elo : départ 1500, K 20, avantage domicile 60. Ces paramètres sont fixés a priori, pas ajustés sur les résultats testés.
+- Référence Net Rating : logistique sur le seul écart de Net Rating.
+- Logistique L2 (λ = 1) sur les 6 écarts. La constante, non pénalisée, représente l'avantage du terrain.
+
+**Validation walk-forward par journée.**
+- Chaque journée est prédite par des modèles entraînés sur les matchs joués avant sa première date, avec au moins 20 matchs d'entraînement.
+- Un match compte pour une observation.
+- Métriques : bons pronostics, Brier, log loss, calibration en 5 tranches.
+- Si la logistique ne bat pas la meilleure référence (Brier), un avertissement est placé en tête de `limits` et affiché dans l'interface.
+
+**Réponse.**
+- Description : `status`, `model_version`, `data_cutoff`, `computed_at`, `method`, `features`, `coverage`.
+- Validation : `validation.folds` (journée, coupure, n_train, n_test) et `validation.models.{elo,net,logistic}` (n, accuracy, correct, brier, log_loss, calibration).
+- `limits` : avertissements à afficher.
+- Avec `home` et `away`, `prediction` contient :
+  - le scénario : `hypothetical: true`, `train_window`, `n_train` ;
+  - les probabilités : `probability_home` (logistique), `by_model` ;
+  - le détail : `inputs`, `games_before`, `coefficients`.
+- Moins de 22 matchs finaux datés : `status: "insufficient"`.
+
+**Limites.** Le résultat est une probabilité indicative pour un duel hypothétique, joué après la dernière date de données. Le modèle n'utilise aucune variable individuelle, donc il n'attribue aucun résultat à un joueur, et il ne déclenche aucune décision automatique.
