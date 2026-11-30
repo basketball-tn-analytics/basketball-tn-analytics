@@ -44,3 +44,7 @@ td.best{outline:1.5px solid #55a9f6;outline-offset:-4px;border-radius:6px;color:
 .res{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:4px;font-size:10px;font-weight:800}.res.w{background:#14532d;color:#86efac}.res.l{background:#4c1d1d;color:#fca5a5}
 table.gamelog td:nth-child(-n+4),table.gamelog th:nth-child(-n+4){text-align:left}
 table.cmp td:not(:first-child),table.cmp th:not(:first-child){text-align:center}
+/* Team Hub */
+.state-empty{border:1px dashed #3d5e86;border-radius:10px;padding:16px 18px;background:#0d1726}.state-empty strong{color:#ffd09a}.state-empty p{margin:8px 0 0}.state-empty code{font-size:12px;color:#b6d9ff}
+.percentiles sup{font-size:9px}
+.percentiles.dna .pct-row{grid-template-columns:minmax(150px,220px) 1fr 54px minmax(150px,210px)}.percentiles.dna small{white-space:nowrap}@media(max-width:620px){.percentiles.dna .pct-row{grid-template-columns:1fr 50px;row-gap:4px}.percentiles.dna .pct-track{grid-column:1/-1;grid-row:2}.percentiles.dna small{grid-column:1/-1}}
