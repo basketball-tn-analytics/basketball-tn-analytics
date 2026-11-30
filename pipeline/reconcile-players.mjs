@@ -82,6 +82,8 @@ if (cmd === 'apply') {
   const accepted = reviewed.filter(r => yes(r.decision)).map(r => [known.get(String(r.id_a)) ?? r.id_a, known.get(String(r.id_b)) ?? r.id_b]);
   const {links, conflicts} = buildLinks(ids, accepted, {includeSingletons: flag('singletons')});
   const template = opt('source-url') ?? 'https://drive.google.com/file/d/{source_id}/view';
+  // Traçabilité : l'URL doit contenir l'identifiant de la feuille de match.
+  if (!template.includes('{source_id}')) throw Error('--source-url doit contenir {source_id}');
   const linkedIds = new Set(data.links.map(l => String(l.player_id)));
   const fresh = links.filter(l => !linkedIds.has(String(l.player_id))).map(l => ({...l, source_url: template ? template.replaceAll('{source_id}', encodeURIComponent(l.source_id)) : null}));
   if (opt('conflicts')) writeFileSync(opt('conflicts'), '﻿' + toCsv(conflicts.map(c => ({joueurs: c.players.join(' | '), raisons: c.problems.join(' | ')})), ['joueurs', 'raisons']));

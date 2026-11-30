@@ -304,6 +304,27 @@ test('saison : propositions limitées, contrôles sur tout l’historique', () =
   assert.equal(pairs.length, 1, 'seules les identités du périmètre sont proposées');
 });
 
+test('initiales et patronyme seul : jamais une preuve', () => {
+  const sim = (x, y) => idn.nameSimilarity(x, y).score;
+  assert.ok(sim('A. DUPONT', 'B. DUPONT') < 0.82, 'initiales incompatibles');
+  const compatible = sim('A. Dupont', 'Alexandre Dupont');
+  assert.ok(compatible >= 0.82 && compatible <= 0.88, 'initiale compatible : à relire, jamais haute');
+  assert.ok(sim('DUPONT', 'DUPONT') <= 0.6, 'patronyme identique seul');
+  assert.ok(sim('A. DUPONT', 'DUPONT') <= 0.6);
+  assert.ok(sim('Alexandre Dupont', 'Bernard Dupont') < 0.82, 'prénom différent, même patronyme');
+  assert.equal(idn.nameSimilarity('ALEXANDREDUPONT', 'Alexandre Dupont').reason, 'nom complet collé');
+  assert.ok(sim('ALEXANDREDUPONT', 'Alexandre Dupont') < 0.97, 'collé : moyenne, pas haute');
+  // Avec maillot commun, une initiale compatible n'atteint pas « haute ».
+  const rows = [
+    {match_id: 1, team_code: 'AAA', player_id: 'i1', jersey: '5', source_name: 'A. Dupont', source_id: 's1'},
+    {match_id: 2, team_code: 'AAA', player_id: 'i2', jersey: '5', source_name: 'Alexandre Dupont', source_id: 's2'},
+    {match_id: 3, team_code: 'AAA', player_id: 'i3', jersey: '8', source_name: 'B. Dupont', source_id: 's3'},
+  ];
+  const pairs = idn.candidatePairs(idn.identities({playerStats: rows}));
+  assert.notEqual(pairOf(pairs, 'i1', 'i2')?.confidence, 'haute');
+  assert.ok(!pairOf(pairs, 'i1', 'i3'));
+});
+
 test('CSV aller-retour avec ; et guillemets', () => {
   const rows = [{a: 'x;y', b: 'il a dit "oui"'}, {a: '1', b: ''}];
   assert.deepEqual(idn.parseCsv(idn.toCsv(rows, ['a', 'b'])), rows);

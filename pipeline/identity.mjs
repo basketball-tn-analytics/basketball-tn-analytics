@@ -118,8 +118,22 @@ const ratio = (a, b) => 1 - levenshtein(a, b) / Math.max(a.length, b.length, 1);
 export function nameSimilarity(rawA, rawB) {
   const a = nameTokens(rawA), b = nameTokens(rawB);
   if (!a.length || !b.length) return {score: 0, reason: 'nom vide'};
-  if (sameCompact(rawA, rawB) && words(rawA).length && a.length === b.length) return {score: 1, reason: 'graphie compacte identique'};
-  if (sameCompact(rawA, rawB)) return {score: 0.97, reason: 'graphie compacte identique, découpage différent'};
+  const wa = words(rawA), wb = words(rawB);
+  const isInitial = t => t.endsWith('.');
+  // Chaque initiale doit correspondre à un mot ou une initiale de l'autre nom.
+  const initialsFit = (x, y) => x.filter(isInitial).every(i => y.some(t => t[0] === i[0]));
+  const initialsOk = initialsFit(a, b) && initialsFit(b, a);
+  const hasInitials = a.some(isInitial) || b.some(isInitial);
+  if (initialsOk && sameCompact(rawA, rawB)) {
+    if (wa.length >= 2 && wb.length >= 2) {
+      if (hasInitials) return {score: 0.88, reason: 'initiale compatible'};
+      return wa.length === wb.length ? {score: 1, reason: 'graphie compacte identique'} : {score: 0.97, reason: 'graphie compacte identique, découpage différent'};
+    }
+    // Un mot unique : nom complet collé (long) ou patronyme seul (jamais suffisant).
+    const single = wa.length === 1 ? wa[0] : wb[0];
+    if (Math.max(wa.length, wb.length) >= 2 && single.length >= 8) return {score: 0.9, reason: 'nom complet collé'};
+    return {score: 0.6, reason: 'patronyme seul'};
+  }
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
   if (short.filter(t => !t.endsWith('.')).length < 2 && short.length < 2) {
     // Un seul mot face à plusieurs : nom complet collé avec une faute, ou patronyme seul.
@@ -146,7 +160,9 @@ export function nameSimilarity(rawA, rawB) {
     total += best;
   }
   const missing = long.length - short.length;
-  const score = (total / short.length) * (missing ? Math.pow(0.92, missing) : 1);
+  let score = (total / short.length) * (missing ? Math.pow(0.92, missing) : 1);
+  // Une initiale n'est jamais une preuve : score plafonné sous le niveau « haute ».
+  if (initials) score = Math.min(score, 0.88);
   const reason = [
     missing ? missing + ' mot(s) en plus' : '',
     initials ? 'initiale' : '',

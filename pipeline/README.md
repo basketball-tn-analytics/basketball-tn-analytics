@@ -30,13 +30,15 @@ node pipeline/reconcile-players.mjs apply --from propositions.csv --write
 ```
 
 - Normalisation (`pipeline/identity.mjs`) : accents, casse, ordre NOM Prénom / Prénom NOM, particules collées (Ben Ali = Benali), préfixes de prénom collés (Medamine = Mohamed Amine ; MED n'est découpé que devant un second prénom connu, « Meddeb » reste un patronyme), graphie compacte sans espace dans tous les ordres, calculée aussi sur les mots bruts avant synonymes, initiales, variantes de translittération. Toutes les orthographes d'une identité sont comparées.
-- Un patronyme seul ne suffit jamais (score plafonné à 0,6). Exception prudente : un mot unique d'au moins 8 lettres très proche (≥ 0,9) d'un nom complet collé est proposé comme « graphie compacte proche », à relire.
+- Initiales : une initiale incompatible (A. / B.) annule la correspondance ; une initiale compatible (A. / Alexandre) est plafonnée à 0,88, jamais « haute ».
+- Un patronyme seul ne suffit jamais (score plafonné à 0,6), même identique. Un mot unique collé d'au moins 8 lettres identique à un nom complet (« ALEXANDREDUPONT ») vaut 0,9 (« nom complet collé », à relire).
+- Un score de 1 signifie « même graphie normalisée », pas une probabilité d'identité. Exception prudente : un mot unique d'au moins 8 lettres très proche (≥ 0,9) d'un nom complet collé est proposé comme « graphie compacte proche », à relire.
 - `--season` limite les propositions à la saison ; les contrôles utilisent tout l'historique des groupes.
 - Le seuil 0,82 est un filet de relecture, pas un seuil de fusion : rien n'est accepté automatiquement.
 - Ordre du CSV : sans blocage, même équipe, graphie compacte identique, même maillot, score.
 - Contrôles transitifs : une paire est étendue à tous les membres des clés existantes. Elle est bloquée si le groupe contient deux joueurs d'un même match, deux clés existantes distinctes ou deux clubs.
 - Pas de rapprochement entre clubs tant que l'identité globale n'est pas définie (`player_id` est la clé primaire de `player_identity_links`). `--cross-team` les liste pour information, `apply` les refuse.
-- Schéma écrit : `player_id, canonical_key, canonical_name, team_code, jersey, source_url` (`checked_at` par défaut). `jersey` = maillot le plus fréquent du `player_id`. `source_url` = `https://drive.google.com/file/d/{source_id}/view` par défaut (modifiable avec `--source-url`). La source retenue est la plus récente (date `played_on`) où le joueur porte le maillot retenu, parmi les sources `validated` du même match. La transaction revérifie ce lien `player_stats` ↔ `sources` avant `commit`. Un maillot ou une source manquants bloquent le groupe : aucune valeur n'est inventée.
+- Schéma écrit : `player_id, canonical_key, canonical_name, team_code, jersey, source_url` (`checked_at` par défaut). `jersey` = maillot le plus fréquent du `player_id`. `source_url` = `https://drive.google.com/file/d/{source_id}/view` par défaut (modifiable avec `--source-url`, qui doit contenir `{source_id}`). La source retenue est la plus récente (date `played_on`) où le joueur porte le maillot retenu, parmi les sources `validated` du même match. La transaction revérifie ce lien `player_stats` ↔ `sources` avant `commit`. Un maillot ou une source manquants bloquent le groupe : aucune valeur n'est inventée.
 - Les liens existants ne sont jamais modifiés. Dans la transaction, l'insertion échoue si un `player_id` a été lié entre-temps, et un contrôle final annule tout si une clé regroupe deux joueurs d'un même match.
 
 ## Data quality
