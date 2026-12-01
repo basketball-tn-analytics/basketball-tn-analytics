@@ -21,12 +21,13 @@ The CLI processes the 2026-2027 season only, skips validated files, rejects dupl
 L'import crée un `player_id` par orthographe et par équipe (`player_aliases`). Une même personne peut donc avoir plusieurs identités (« TRABELSI Hedi », « Hedi Trabelsy »). Le rapprochement se fait en trois étapes, avec une relecture humaine obligatoire :
 
 ```bash
-# 1. Propositions (CSV privé, ignoré par git). Source : DATABASE_URL, ou --input export.json au format de /api/stats.
+# 1. Propositions (CSV privé, ignoré par git), ou export CSV de la page /validation.html.
+#    Source : DATABASE_URL, ou --input export.json (matches, sources, playerStats, links).
 node pipeline/reconcile-players.mjs report --out propositions.csv [--season 2026-2027] [--threshold 0.82] [--cross-team]
-# 2. Relire le CSV et mettre « oui » dans la colonne decision des paires correctes.
+# 2. Relire le CSV : « oui » ou « non » dans la colonne decision (les refus sont contrôlés).
 # 3. Contrôle à blanc, puis écriture dans player_identity_links.
 node pipeline/reconcile-players.mjs apply --from propositions.csv --conflicts conflits.csv --sql liens.sql.local
-node pipeline/reconcile-players.mjs apply --from propositions.csv --write
+node pipeline/reconcile-players.mjs apply --from propositions.csv --write --journal journal-prive.json
 ```
 
 - Normalisation (`pipeline/identity.mjs`) : accents, casse, ordre NOM Prénom / Prénom NOM, particules collées (Ben Ali = Benali), préfixes de prénom collés (Medamine = Mohamed Amine ; MED n'est découpé que devant un second prénom connu, « Meddeb » reste un patronyme), graphie compacte sans espace dans tous les ordres, calculée aussi sur les mots bruts avant synonymes, initiales, variantes de translittération. Toutes les orthographes d'une identité sont comparées.
@@ -39,7 +40,12 @@ node pipeline/reconcile-players.mjs apply --from propositions.csv --write
 - Contrôles transitifs : une paire est étendue à tous les membres des clés existantes. Elle est bloquée si le groupe contient deux joueurs d'un même match, deux clés existantes distinctes ou deux clubs.
 - Pas de rapprochement entre clubs tant que l'identité globale n'est pas définie (`player_id` est la clé primaire de `player_identity_links`). `--cross-team` les liste pour information, `apply` les refuse.
 - Schéma écrit : `player_id, canonical_key, canonical_name, team_code, jersey, source_url` (`checked_at` par défaut). `jersey` = maillot le plus fréquent du `player_id`. `source_url` = `https://drive.google.com/file/d/{source_id}/view` par défaut (modifiable avec `--source-url`, qui doit contenir `{source_id}`). La source retenue est la plus récente (date `played_on`) où le joueur porte le maillot retenu, parmi les sources `validated` du même match. La transaction revérifie ce lien `player_stats` ↔ `sources` avant `commit`. Un maillot ou une source manquants bloquent le groupe : aucune valeur n'est inventée.
-- Les liens existants ne sont jamais modifiés. Dans la transaction, l'insertion échoue si un `player_id` a été lié entre-temps, et un contrôle final annule tout si une clé regroupe deux joueurs d'un même match.
+- `apply` applique exactement la même évaluation que la simulation de la page (`evaluateReview`) : mêmes candidats, refus contredits par une chaîne, corrections, provenance, même match. Chaque ligne du CSV doit porter la `revision` des données actuelles (calcul partagé `api/_lib/revision.js`) ; sinon rien n'est appliqué.
+- Corrections de liens existants : colonne `action` du CSV, `retirer` (id_a) ou `fusionner` (id_a, id_b ; même équipe, aucun match commun). Elles passent avant les paires. Sans action, les liens existants ne sont jamais modifiés.
+- Transaction : verrou de `player_identity_links`, puis contrôle de l'état complet de chaque groupe touché (source, cible, groupes qui reçoivent un lien) contre l'instantané relu ; toute différence annule tout (`groupe_modifie_entre_temps`). Puis corrections, insertions (la clé primaire refuse un lien apparu entre-temps), provenance et même match sur les groupes touchés.
+- `--write` exige `--journal` : nouveau fichier privé (jamais écrasé, droits 0600) écrit avant l'écriture, avec l'état avant, le SQL appliqué et un SQL de restauration. `checked_at` est obligatoire sur chaque lien touché (un export `--input` sans `checked_at` est refusé). En lecture base, les données sont relues juste avant l'écriture : une révision différente annule tout.
+- Restauration : reconstruite à partir de l'état avant, pas en inversant les opérations (correct aussi pour fusion puis retrait, ou deux fusions enchaînées). Elle vérifie d'abord que la base est dans l'état laissé par l'application (colonnes `player_id`, `team_code`, `canonical_key`, `canonical_name`, `jersey`, `source_url` ; `checked_at` n'est pas contrôlé) ; sinon elle s'arrête (`etat_different_de_l_application`) au lieu d'écraser un changement ultérieur.
+- Limite : la révision n'est pas un verrou global. Le verrou porte sur `player_identity_links` ; les changements de `matches`, `player_stats` ou `sources` entre la relecture et la transaction ne sont couverts que par les contrôles de provenance et de même match sur les groupes touchés.
 
 ## Data quality
 - Keep source-level audit trail and raw data private.
