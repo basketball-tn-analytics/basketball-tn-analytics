@@ -3,8 +3,9 @@
 // Grain : une observation = une équipe dans un match. Les profils d'équipes sont des moyennes
 // de ces observations projetées sur les mêmes axes ; les clusters restent au grain équipe-match.
 'use strict';
+const {nameClusters, TEAM_ARCHETYPES} = require('./archetypes.js');
 
-const MODEL_VERSION = 'team-dna-1.1.0';
+const MODEL_VERSION = 'team-dna-1.2.0';
 const FEATURES = [
   ['pace40', 'Rythme /40'],
   ['tpa_rate', '3PA/FGA'],
@@ -204,6 +205,7 @@ function teamDNA({matches, teamStats, season, phase = 'all', rounds = []}) {
     return {k, km, silhouette: silhouette(Z, km.labels)};
   });
   const chosen = candidates.reduce((b, c) => (c.silhouette > b.silhouette + 1e-12 ? c : b));
+  const names = nameClusters(chosen.km.centroids, FEATURES.map(([k]) => k), TEAM_ARCHETYPES);
   const loadings = Object.fromEntries(FEATURES.map(([key], j) => [key, P.components.map(c => c[j])]));
 
   const teams = [...new Set(rows.map(r => r.team_code))].sort().map(code => {
@@ -215,7 +217,7 @@ function teamDNA({matches, teamStats, season, phase = 'all', rounds = []}) {
     return {team_code: code, n_games: idx.length, pc1: proj[0], pc2: proj[1], z: Object.fromEntries(FEATURES.map(([k], j) => [k, zMean[j]])), cluster_share: share};
   });
 
-  const limits = ['Résultats descriptifs : ni causalité, ni recommandation automatique.', 'Clusters au grain équipe-match : un même club peut changer de cluster d’un match à l’autre.'];
+  const limits = ['Résultats descriptifs : ni causalité, ni recommandation automatique.', 'Noms des clusters attribués par règle à partir du profil moyen (archétype le plus proche, sans doublon) : ils résument le cluster, pas chacun de ses membres.', 'Clusters au grain équipe-match : un même club peut changer de cluster d’un match à l’autre.'];
   if (quality(chosen.silhouette) === 'faible') limits.unshift(`Séparation faible (silhouette ${chosen.silhouette.toFixed(2).replace('.', ',')}) : les clusters ne décrivent pas des styles stables.`);
   if (rows.length < 100) limits.push(`Petit échantillon (${rows.length} observations) : résultats sensibles à l’ajout de matchs.`);
 
@@ -227,7 +229,7 @@ function teamDNA({matches, teamStats, season, phase = 'all', rounds = []}) {
     kmeans: {
       k: chosen.k, silhouette: chosen.silhouette, quality: quality(chosen.silhouette),
       candidates: candidates.map(c => ({k: c.k, silhouette: c.silhouette, inertia: c.km.inertia})),
-      clusters: chosen.km.centroids.map((c, id) => ({id, label: describe(c), size: chosen.km.labels.filter(l => l === id).length, centroid_z: Object.fromEntries(FEATURES.map(([k], j) => [k, c[j]]))})),
+      clusters: chosen.km.centroids.map((c, id) => ({id, name: names[id].name, name_score: names[id].score, label: describe(c), size: chosen.km.labels.filter(l => l === id).length, centroid_z: Object.fromEntries(FEATURES.map(([k], j) => [k, c[j]]))})),
     },
     observations: rows.map((r, i) => ({match_id: r.match_id, team_code: r.team_code, opponent: r.opponent, round_no: r.round_no, pc1: scores[i][0], pc2: scores[i][1], cluster_id: chosen.km.labels[i]})),
     teams, limits,

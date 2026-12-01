@@ -4,9 +4,10 @@
 // d'un seuil de minutes. Même méthode que l'ADN d'équipe (api/_lib/teamdna.js).
 // Identité : même clé que le dashboard (équipe + identité rapprochée, sinon player_id brut).
 'use strict';
+const {nameClusters, PLAYER_ARCHETYPES} = require('./archetypes.js');
 const {standardize, pca, kmeans, silhouette} = require('./teamdna.js');
 
-const MODEL_VERSION = 'player-dna-1.0.0';
+const MODEL_VERSION = 'player-dna-1.1.0';
 const FEATURES = [
   ['usg_pct', 'USG%'],
   ['ts_pct', 'TS%'],
@@ -120,10 +121,11 @@ function playerDNA({matches, teamStats, playerStats, links = [], rounds = [], se
   const best = candidates.reduce((b, c) => (c.silhouette > b.silhouette + 1e-12 ? c : b));
   // k imposé par l'utilisateur (lecture plus fine) ; sinon meilleur score de silhouette.
   const chosen = candidates.find(c => c.k === k) ?? best;
+  const names = nameClusters(chosen.km.centroids, FEATURES.map(([k]) => k), PLAYER_ARCHETYPES);
   const loadings = Object.fromEntries(FEATURES.map(([key], j) => [key, P.components.map(c => c[j])]));
   const dist = (a, b) => Math.sqrt(a.reduce((s, x, i) => s + (x - b[i]) ** 2, 0));
 
-  const limits = ['Résultats descriptifs : un cluster résume un profil statistique, pas un poste ni une valeur.', `Seuil : ${minMinutes} minutes sur box scores validés ; les petits volumes restent bruités (TS%, 3PA/FGA).`, 'Rebonds, interceptions et contres par 40 minutes : dépendent aussi du rythme et du rôle dans l’équipe.'];
+  const limits = ['Résultats descriptifs : un cluster résume un profil statistique, pas un poste ni une valeur.', 'Noms des clusters attribués par règle à partir du profil moyen (archétype le plus proche, sans doublon) : ils résument le cluster, pas chacun de ses membres.', `Seuil : ${minMinutes} minutes sur box scores validés ; les petits volumes restent bruités (TS%, 3PA/FGA).`, 'Rebonds, interceptions et contres par 40 minutes : dépendent aussi du rythme et du rôle dans l’équipe.'];
   if (quality(chosen.silhouette) === 'faible') limits.unshift(`Séparation faible (silhouette ${chosen.silhouette.toFixed(2).replace('.', ',')}) : les profils se chevauchent, les clusters sont des tendances.`);
   if (chosen !== best) limits.unshift(`k = ${chosen.k} imposé : la silhouette préfère k = ${best.k} (${best.silhouette.toFixed(2).replace('.', ',')}). Lecture plus fine, séparation plus faible.`);
   if (rows.length < 60) limits.push(`Petit échantillon (${rows.length} joueurs) : résultats sensibles à l’ajout de matchs.`);
@@ -136,7 +138,7 @@ function playerDNA({matches, teamStats, playerStats, links = [], rounds = [], se
     kmeans: {
       k: chosen.k, k_mode: chosen === best ? 'silhouette' : 'imposé', best_k: best.k, silhouette: chosen.silhouette, quality: quality(chosen.silhouette),
       candidates: candidates.map(c => ({k: c.k, silhouette: c.silhouette, inertia: c.km.inertia})),
-      clusters: chosen.km.centroids.map((c, id) => ({id, label: describe(c), size: chosen.km.labels.filter(l => l === id).length, centroid_z: Object.fromEntries(FEATURES.map(([k], j) => [k, c[j]]))})),
+      clusters: chosen.km.centroids.map((c, id) => ({id, name: names[id].name, name_score: names[id].score, label: describe(c), size: chosen.km.labels.filter(l => l === id).length, centroid_z: Object.fromEntries(FEATURES.map(([k], j) => [k, c[j]]))})),
     },
     players: rows.map((r, i) => ({
       key: r.key, name: r.name, team_code: r.team_code, linked: r.linked, games: r.games, minutes: r.minutes, pts40: r.pts40,

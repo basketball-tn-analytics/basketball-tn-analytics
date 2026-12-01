@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const dna = require('../api/_lib/teamdna.js');
 const pm = require('../api/_lib/predict.js');
 const pdna = require('../api/_lib/playerdna.js');
+const arch = require('../api/_lib/archetypes.js');
 const close = (a, b, eps = 1e-9, msg) => assert.ok(Math.abs(a - b) <= eps, msg ?? `${a} ≉ ${b}`);
 
 let n = 0;
@@ -153,6 +154,19 @@ test('Profils joueurs : contrat complet, voisins cohérents, reproductible, « i
   assert.equal(forced.kmeans.k_mode, r.kmeans.k === 4 ? 'silhouette' : 'imposé');
   assert.equal(forced.kmeans.best_k, r.kmeans.k);
   assert.equal(pdna.playerDNA({...d, season: '2026-2027', minMinutes: 100000}).status, 'insufficient');
+});
+
+test('Archétypes : nom selon le centroïde, sans doublon, nom neutre sous le seuil', () => {
+  const keys = pdna.FEATURES.map(([k]) => k), z = o => keys.map(k => o[k] ?? 0);
+  const names = arch.nameClusters([z({tpa_rate: 1.5, orb40: -0.8}), z({blk40: 1.8, drb40: 1.2, tpa_rate: -1.5}), z({ast_pct: 1.6, usg_pct: 0.9}), z({}), z({ts_pct: 0.1})], keys, arch.PLAYER_ARCHETYPES).map(n => n.name);
+  assert.deepEqual(names, ['Shooteur extérieur', 'Pivot protecteur', 'Meneur créateur', 'Profil équilibré 1', 'Profil équilibré 2']);
+  // Indicateur principal trop faible : pas de nom, même si le score combiné passe le seuil.
+  assert.equal(arch.nameClusters([z({tpa_rate: 0.2, orb40: -1.5, fta_rate: -1.5})], keys, [arch.PLAYER_ARCHETYPES.find(a => a.name === 'Shooteur extérieur')])[0].name, 'Profil équilibré');
+  const r = pdna.playerDNA({...mockData(), season: '2026-2027', k: 4});
+  assert.ok(r.kmeans.clusters.every(c => typeof c.name === 'string' && c.name.length));
+  const named = r.kmeans.clusters.map(c => c.name).filter(n => !n.startsWith('Profil équilibré'));
+  assert.equal(new Set(named).size, named.length, 'pas de doublon');
+  assert.ok(dna.teamDNA({...mockData(), season: '2026-2027'}).kmeans.clusters.every(c => typeof c.name === 'string'));
 });
 
 // ---- Probabilité avant match ----
