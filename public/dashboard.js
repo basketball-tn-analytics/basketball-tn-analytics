@@ -407,7 +407,7 @@ function playerSplits(p,m){
  const phases=new Map(data.rounds.map(r=>[r.season_code+':'+r.round_no,r.phase]));
  const rs=p.rs.slice().sort((a,b)=>m.matchMap.get(a.match_id).round_no-m.matchMap.get(b.match_id).round_no);
  const by=f=>rs.filter(r=>{const c=gameCtx(r,m);return c&&f(c,r)});
- const groups=[['Saison',rs],['Domicile',by(c=>c.home)],['Extérieur',by(c=>!c.home)],['Victoires',by(c=>c.win===true)],['Défaites',by(c=>c.win===false)],['Titulaire',rs.filter(r=>r.starter===true)],['Remplaçant',rs.filter(r=>r.starter===false)],['5 derniers matchs',rs.slice(-5)]];
+ const groups=[['Saison',rs],['Domicile',by(c=>c.home)],['Extérieur',by(c=>!c.home)],['Victoires',by(c=>c.win===true)],['Défaites',by(c=>c.win===false)],['vs Top 4',by(c=>topFour(m).includes(c.opp))],['vs autres équipes',by(c=>!topFour(m).includes(c.opp))],['Titulaire',rs.filter(r=>r.starter===true)],['Remplaçant',rs.filter(r=>r.starter===false)],['5 derniers matchs',rs.slice(-5)]];
  const ph=[...new Set(rs.map(r=>{const g=m.matchMap.get(r.match_id);return phases.get(g.season_code+':'+g.round_no)}).filter(Boolean))];
  if(ph.length>1)for(const x of ph.sort(comparePhases))groups.push(['Phase · '+phaseLabel(x),by(c=>phases.get(c.g.season_code+':'+c.g.round_no)===x)]);
  const base=stats(rs);
@@ -469,7 +469,7 @@ function teamNetChart(gs){
 }
 function teamSplits(t,m,gs){
  const phases=new Map(data.rounds.map(r=>[r.season_code+':'+r.round_no,r.phase]));
- const grp=[['Saison',gs],['Domicile',gs.filter(x=>x.home)],['Extérieur',gs.filter(x=>!x.home)],['Victoires',gs.filter(x=>x.win)],['Défaites',gs.filter(x=>!x.win)],['5 derniers matchs',gs.slice(-5)]];
+ const grp=[['Saison',gs],['Domicile',gs.filter(x=>x.home)],['Extérieur',gs.filter(x=>!x.home)],['Victoires',gs.filter(x=>x.win)],['Défaites',gs.filter(x=>!x.win)],['vs Top 4',gs.filter(x=>topFour(m).includes(x.opp))],['vs autres équipes',gs.filter(x=>!topFour(m).includes(x.opp))],['5 derniers matchs',gs.slice(-5)]];
  const ph=[...new Set(gs.map(x=>phases.get(x.g.season_code+':'+x.g.round_no)).filter(Boolean))];if(ph.length>1)for(const p of ph.sort(comparePhases))grp.push(['Phase · '+phaseLabel(p),gs.filter(x=>phases.get(x.g.season_code+':'+x.g.round_no)===p)]);
  const rows=grp.filter(([,g])=>g.length).map(([l,g],i)=>{const a=advancedTeam(g.map(x=>x.r),m),w=g.filter(x=>x.win).length,pf=g.reduce((s,x)=>s+x.pf,0)/g.length,pa=g.reduce((s,x)=>s+x.pa,0)/g.length;
   return '<tr'+(i===0?' class="hl"':'')+'><td>'+esc(l)+'</td><td>'+g.length+'</td><td>'+w+'-'+(g.length-w)+'</td><td>'+fmt(pf)+'</td><td>'+fmt(pa)+'</td><td class="'+(pf-pa>=0?'pos':'neg')+'">'+(pf-pa>0?'+':'')+fmt(pf-pa)+'</td>'+['ortg','drtg','netrtg','pace','efg_pct','tov_pct','orb_pct','ft_rate_pct'].map(k=>'<td'+(k==='netrtg'&&Number.isFinite(a[k])?' class="'+(a[k]>=0?'pos':'neg')+'"':'')+'>'+esc(fmt(a[k]))+'</td>').join('')+'</tr>'});
@@ -478,6 +478,41 @@ function teamSplits(t,m,gs){
 function teamGameLog(gs){
  const rows=gs.slice().reverse().map(x=>'<tr><td>J'+x.g.round_no+'</td><td>'+esc(x.g.played_on??'—')+'</td><td>'+(x.home?'vs ':'@ ')+esc(x.opp)+'</td><td><span class="res '+(x.win?'w':'l')+'">'+(x.win?'V':'D')+'</span> '+x.pf+'–'+x.pa+'</td>'+['ortg','drtg','netrtg','pace','efg_pct','tov_pct','orb_pct','ft_rate_pct'].map(k=>'<td'+(k==='netrtg'&&Number.isFinite(x.adv[k])?' class="'+(x.adv[k]>=0?'pos':'neg')+'"':'')+'>'+esc(fmt(x.adv[k]))+'</td>').join('')+'<td>'+esc(x.r.points??'—')+'</td><td>'+esc(add(x.r.off_rebounds,x.r.def_rebounds)??'—')+'</td><td>'+esc(x.r.assists??'—')+'</td><td>'+esc(x.r.turnovers??'—')+'</td><td>'+(x.g.verified?'✓':'<span class="muted" title="Box score individuel non vérifié">—</span>')+'</td></tr>').join('');
  return '<div class="table-wrap"><table class="gamelog"><thead><tr>'+['Journée','Date','Adversaire','Résultat','ORtg','DRtg','Net','Pace','eFG%','TOV%','OREB%','FTr','PTS','REB','AST','TOV','Joueurs vérifiés'].map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
+}
+// ---- Comparaisons vs Top 4 du classement ----
+function topFour(m){return m.top4??=standings(m).slice(0,4).map(r=>r.team)}
+const t4Specs=[['ortg','Attaque · ORtg',1],['drtg','Défense · DRtg',-1],['netrtg','Net Rating',1],['pace','Rythme · Pace /40',0],['efg_pct','Tir · eFG%',1],['tov_pct','Pertes · TOV%',-1],['orb_pct','Rebond off. · OREB%',1],['drb_pct','Rebond déf. · DREB%',1],['ft_rate_pct','Lancers · FTA/FGA',1],['three_rate_pct','Volume 3 pts · 3PA/FGA',0],['ast_fgm_pct','Passes · AST/FGM',1]];
+const signed=v=>Number.isFinite(v)?(v>0?'+':'')+fmt(v):'—';
+function teamTop4(t,m,gs){
+ const top=topFour(m);if(top.length<4)return '<p class="muted">Au moins 4 équipes classées sont nécessaires pour définir un Top 4.</p>';
+ const inTop=top.includes(t.team),ref=top.filter(c=>c!==t.team);
+ const all=new Map(m.teams.map(x=>[x.team,advancedTeam(x.rs,m)])),me=all.get(t.team);
+ if(!me)return '<p class="muted">Aucune ligne équipe disponible.</p>';
+ const avg=k=>ciMean(ref.map(c=>all.get(c)?.[k]));
+ const vs=gs.filter(x=>top.includes(x.opp)),rest=gs.filter(x=>!top.includes(x.opp));
+ const rec=xs=>xs.filter(x=>x.win).length+'-'+xs.filter(x=>!x.win).length;
+ const diff=xs=>xs.length?ciMean(xs.map(x=>x.pf-x.pa)):null,net=xs=>xs.length?advancedTeam(xs.map(x=>x.r),m).netrtg:null;
+ const intro='<p class="muted">Top 4 du classement pour la saison et la phase choisies : '+top.map((c,i)=>'<strong'+(c===t.team?' class="t4-me"':'')+'>'+(i+1)+'. '+esc(c)+'</strong>').join(' · ')+(inTop?'. '+esc(t.team)+' en fait partie : référence = les 3 autres équipes du Top 4.':'.')+'</p>';
+ const k=kpis([['Bilan vs Top 4',rec(vs)],['Écart moyen vs Top 4',signed(diff(vs))],['Net Rtg vs Top 4',signed(net(vs))],['Bilan vs autres',rec(rest)],['Écart moyen vs autres',signed(diff(rest))],['Net Rtg vs autres',signed(net(rest))]]);
+ const strip=t4Specs.map(([key,l,dir])=>{
+  const pts=[...all].map(([c,a])=>[c,a[key]]).filter(([,v])=>Number.isFinite(v)),v=me[key],ra=avg(key);
+  if(!Number.isFinite(v)||pts.length<2)return '<div class="t4-row"><span>'+esc(l)+'</span><div class="t4-track"></div><strong>—</strong><small>—</small></div>';
+  const vals=pts.map(([,x])=>x),lo=Math.min(...vals),hi=Math.max(...vals),pad=(hi-lo)*.06||1,x=u=>{const r=100*(u-lo+pad)/(hi-lo+2*pad);return dir===-1?100-r:r};
+  const gap=Number.isFinite(ra)?v-ra:null,cls=dir===0||!Number.isFinite(gap)||Math.abs(gap)<.05?'':(dir*gap>0?'pos':'neg');
+  const dots=pts.filter(([c])=>c!==t.team).map(([c,u])=>'<i class="'+(ref.includes(c)?'top':'')+'" style="left:'+x(u)+'%"'+tip(c+(ref.includes(c)?' (Top 4)':'')+' · '+l+' '+display(u,key))+'></i>').join('');
+  return '<div class="t4-row"><span>'+esc(l)+'</span><div class="t4-track">'+dots+(Number.isFinite(ra)?'<i class="avg" style="left:'+x(ra)+'%"'+tip('Moyenne Top 4 · '+display(ra,key))+'></i>':'')+'<i class="me" style="left:'+x(v)+'%"'+tip(t.team+' · '+display(v,key))+'></i></div><strong>'+esc(display(v,key))+'</strong><small class="'+cls+'">'+esc(signed(gap))+'</small></div>';
+ }).join('');
+ const legend='<p class="muted"><span class="key" style="background:'+VZ.blue+'"></span>'+esc(t.team)+' · <span class="key" style="background:'+VZ.orange+'"></span>équipes du Top 4 · <span class="key" style="background:#111"></span>moyenne Top 4 · <span class="key" style="background:'+VZ.ctx+'"></span>autres équipes. À droite = meilleur (rythme et volume à 3 pts : à droite = plus élevé, sans jugement). Colonne de droite : écart à la moyenne Top 4, <span class="pos">vert</span> si favorable.</p>';
+ const tbl='<div class="table-wrap"><table class="stats"><thead><tr><th>Indicateur</th><th>'+esc(t.team)+'</th><th>Moy. Top 4</th><th>Écart</th>'+ref.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+t4Specs.map(([key,l,dir])=>{const v=me[key],ra=avg(key),g=Number.isFinite(v)&&Number.isFinite(ra)?v-ra:null;return '<tr><td>'+esc(l)+'</td><td><strong>'+esc(display(v,key))+'</strong></td><td>'+esc(display(ra,key))+'</td><td class="'+(dir===0||!Number.isFinite(g)||Math.abs(g)<.05?'':dir*g>0?'pos':'neg')+'">'+esc(signed(g))+'</td>'+ref.map(c=>'<td>'+esc(display(all.get(c)?.[key],key))+'</td>').join('')+'</tr>'}).join('')+'</tbody></table></div>';
+ const games=vs.length?teamGameLog(vs):'<p class="muted">Aucun match contre le Top 4 pour ces filtres.</p>';
+ return intro+k+'<h3 class="t4-h">Profil comparé au Top 4</h3><div class="t4-strip">'+strip+'</div>'+legend+tbl+'<h3 class="t4-h">Matchs contre le Top 4</h3>'+games+'<h3 class="t4-h">Effectif face au Top 4</h3>'+rosterTop4(t,m,top)+'<p class="muted">Indicateurs de saison (ratings pour 100 possessions estimées) ; moyenne Top 4 = moyenne simple des équipes de référence. Le Top 4 suit le classement actuel des filtres, pas le classement au moment de chaque match. Échantillons courts : lire avec les bilans.</p>';
+}
+function rosterTop4(t,m,top){
+ const split=p=>{const a=[],b=[];for(const r of p.rs){const o=gameCtx(r,m)?.opp;if(o)(top.includes(o)?a:b).push(r)}return {p,a,b,sa:a.length?{...stats(a),pm:mean(a,'plus_minus')}:null,sb:b.length?stats(b):null}};
+ const rows=m.players.filter(p=>p.team===t.team).map(split).filter(x=>x.sa).sort((x,y)=>(y.sa.points??0)-(x.sa.points??0));
+ if(!rows.length)return '<p class="muted">Aucun box score individuel vérifié contre le Top 4.</p>';
+ const delta=(x,y,ok)=>{const d=Number.isFinite(x)&&Number.isFinite(y)?x-y:null;return '<td class="'+(ok&&Number.isFinite(d)&&Math.abs(d)>=.05?(d>0?'pos':'neg'):'')+'">'+esc(signed(d))+'</td>'};
+ return '<div class="table-wrap"><table class="stats"><thead><tr>'+['Joueur','MJ T4 / autres','MIN T4','PTS T4','PTS autres','Δ PTS','TS% T4','TS% autres','Δ TS%','+/- T4'].map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(({p,a,b,sa,sb})=>{const ok=a.length>=2&&b.length>=2;return '<tr><td>'+esc(p.name+(p.linked?'':' *'))+'</td><td>'+a.length+' / '+b.length+'</td><td>'+esc(time(sa.seconds_played))+'</td><td><strong>'+esc(fmt(sa.points))+'</strong></td><td>'+esc(fmt(sb?.points))+'</td>'+delta(sa.points,sb?.points,ok)+'<td>'+esc(display(sa.ts_pct,'ts_pct'))+'</td><td>'+esc(display(sb?.ts_pct,'ts_pct'))+'</td>'+delta(sa.ts_pct,sb?.ts_pct,ok)+'<td class="'+((sa.pm??0)>0?'pos':(sa.pm??0)<0?'neg':'')+'">'+esc(signed(sa.pm))+'</td></tr>'}).join('')+'</tbody></table></div><p class="muted">Moyennes par match sur box scores vérifiés. Écarts colorés seulement avec au moins 2 matchs de chaque côté. * identité non rapprochée.</p>';
 }
 // ---- Modèles serveur (/api/models) : chargés à la demande, mis en cache pour la session ----
 let auth='';const modelCache=new Map();
@@ -637,10 +672,10 @@ function standingsScreen(m){
  const maxDiff=Math.max(1,...rows.map(r=>Math.abs(r.diff)));
  const form=f=>'<span class="form">'+f.map(w=>'<i class="'+(w?'w':'l')+'">'+(w?'V':'D')+'</i>').join('')+'</span>';
  const head=['#','Équipe','MJ','V','D','%','Écart','Pts','PF','PA','Diff','Dom.','Ext.','5 derniers','Série','ORtg','DRtg','Net'];
- const body=rows.map((r,i)=>'<tr'+(r.team===state.team?' class="hl"':'')+'><td><span class="rk">'+(i+1)+'</span> '+esc(r.name)+'</td>'+[r.gp,r.w,r.l,fmt(r.pct,3).replace(/^0/,''),r.gb?fmt(r.gb,1):'—',r.pts,fmt(r.pf),fmt(r.pa)].map(x=>'<td>'+esc(x)+'</td>').join('')+'<td class="'+(r.diff>=0?'pos':'neg')+'">'+(r.diff>0?'+':'')+esc(fmt(r.diff))+'</td><td>'+esc(r.home)+'</td><td>'+esc(r.away)+'</td><td>'+form(r.form)+'</td><td>'+esc(r.streak)+'</td><td>'+esc(fmt(r.ortg))+'</td><td>'+esc(fmt(r.drtg))+'</td><td class="'+((r.netrtg??0)>=0?'pos':'neg')+'">'+esc(fmt(r.netrtg))+'</td></tr>').join('');
+ const body=rows.map((r,i)=>'<tr'+(r.team===state.team||(i===3&&rows.length>4)?' class="'+[r.team===state.team?'hl':'',i===3&&rows.length>4?'t4-cut':''].filter(Boolean).join(' ')+'"':'')+'><td><span class="rk">'+(i+1)+'</span> '+esc(r.name)+'</td>'+[r.gp,r.w,r.l,fmt(r.pct,3).replace(/^0/,''),r.gb?fmt(r.gb,1):'—',r.pts,fmt(r.pf),fmt(r.pa)].map(x=>'<td>'+esc(x)+'</td>').join('')+'<td class="'+(r.diff>=0?'pos':'neg')+'">'+(r.diff>0?'+':'')+esc(fmt(r.diff))+'</td><td>'+esc(r.home)+'</td><td>'+esc(r.away)+'</td><td>'+form(r.form)+'</td><td>'+esc(r.streak)+'</td><td>'+esc(fmt(r.ortg))+'</td><td>'+esc(fmt(r.drtg))+'</td><td class="'+((r.netrtg??0)>=0?'pos':'neg')+'">'+esc(fmt(r.netrtg))+'</td></tr>').join('');
  const bars=rows.map(r=>{const w=50*Math.abs(r.diff)/maxDiff;return '<div class="diff-row"><span>'+esc(r.team)+'</span><div class="diff-track"><i class="'+(r.diff>=0?'pos':'neg')+'" style="'+(r.diff>=0?'left:50%':'right:50%')+';width:'+w+'%"></i></div><strong class="'+(r.diff>=0?'pos':'neg')+'">'+(r.diff>0?'+':'')+esc(fmt(r.diff))+'</strong></div>'}).join('');
  const t=rows.find(r=>r.team===state.team)??rows[0];
- return panel('Classement · '+state.season,'<div class="table-wrap"><table class="standings"><thead><tr>'+head.map((h,i)=>'<th>'+(i===0?'Équipe':esc(h))+'</th>').filter((_,i)=>i!==1).join('')+'</tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">Tri par pourcentage de victoires puis différentiel moyen. Pts = 2 par victoire, 1 par défaite (barème FIBA, forfaits non distingués). Départages officiels (confrontations directes) non appliqués : classement indicatif. Scores finaux de tous les matchs importés ; ORtg/DRtg sur les lignes d’équipe disponibles.</p>')+
+ return panel('Classement · '+state.season,'<div class="table-wrap"><table class="standings"><thead><tr>'+head.map((h,i)=>'<th>'+(i===0?'Équipe':esc(h))+'</th>').filter((_,i)=>i!==1).join('')+'</tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">Tri par pourcentage de victoires puis différentiel moyen. Pts = 2 par victoire, 1 par défaite (barème FIBA, forfaits non distingués). Départages officiels (confrontations directes) non appliqués : classement indicatif. Trait épais : limite du Top 4 (référence des comparaisons « vs Top 4 »). Scores finaux de tous les matchs importés ; ORtg/DRtg sur les lignes d’équipe disponibles.</p>')+
  panel('Course au classement',raceChart(m))+'<div class="two">'+panel('Différentiel moyen par match',bars)+panel(t.name+' · bilan',kpis([['Bilan',t.w+'-'+t.l],['Domicile',t.home],['Extérieur',t.away],['Série',t.streak||'—'],['Net Rating',fmt(t.netrtg)],['Écart au 1er',t.gb?fmt(t.gb,1):'—']])+'<p class="muted">Forme : '+form(t.form)+'</p>')+'</div>';
 }
 const statCols={
@@ -756,7 +791,7 @@ function render(){
       '<div class="two">'+panel('Comparaison équipes',compare(a,b))+panel('Index de performance',radar(a,b,stats(m.trs)))+'</div>'+
       panel('Effectif · performances par match',table(headers,m.players.filter(p=>p.team===a.team).sort((x,y)=>(y.points??0)-(x.points??0)).map(statRow)));
     const tg=teamGames(a,m);
-    body=panel('ADN de l’équipe · '+a.team,teamDNA(a,m))+panel('Évolution du Net Rating',teamNetChart(tg))+panel('Splits',teamSplits(a,m,tg))+panel('Game log · '+a.team,teamGameLog(tg))+body+teamClusterPanel(a.team);
+    body=panel('ADN de l’équipe · '+a.team,teamDNA(a,m))+panel('Face au Top 4 · '+a.team,teamTop4(a,m,tg))+panel('Évolution du Net Rating',teamNetChart(tg))+panel('Splits',teamSplits(a,m,tg))+panel('Game log · '+a.team,teamGameLog(tg))+body+teamClusterPanel(a.team);
    }
  }else{
    filters+=field('team','Équipe',choose('team',[opt('all','Toutes'),...teamList]));
