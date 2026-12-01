@@ -46,4 +46,19 @@ async function loadTeamData() {
   return {matches, rounds, teamStats};
 }
 
-module.exports = {guard, reader, loadTeamData};
+const PLAYER_STATS = 'match_id,team_code,player_id,source_name,played,seconds_played,points,fg2_made,fg2_attempted,fg3_made,fg3_attempted,ft_made,ft_attempted,off_rebounds,def_rebounds,assists,steals,turnovers,blocks';
+
+// Données nécessaires aux modèles joueurs : matchs finaux (avec validation), box scores équipe et joueur, identités.
+async function loadPlayerData() {
+  const read = reader();
+  const [matches, rounds, teamStats, playerStats, links] = await Promise.all([
+    read('matches', 'id,season_code,round_no,home_team,away_team,played_on,status,verified', 'id', {status: 'eq.final'}),
+    read('rounds', 'season_code,round_no,phase', 'season_code,round_no'),
+    read('team_stats', TEAM_STATS, 'match_id,team_code'),
+    read('player_stats', PLAYER_STATS, 'match_id,player_id', {played: 'eq.true'}),
+    read('player_identity_links', 'player_id,canonical_key,canonical_name,team_code', 'player_id'),
+  ]);
+  return {matches, rounds, teamStats, playerStats, links};
+}
+
+module.exports = {guard, reader, loadTeamData, loadPlayerData};

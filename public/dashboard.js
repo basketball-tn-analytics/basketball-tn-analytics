@@ -12,7 +12,7 @@ const add=(a,b)=>a==null||b==null?null:a+b;
 const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['steals','Interceptions'],['fg_pct','FG %'],['tp_pct','3P %'],['ft_pct','LF %'],['blocks','Contres'],['turnovers','Balles perdues']];
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
-let data=null,tab='standings',state={season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all'};
+let data=null,tab='standings',state={season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:''};
 const titles={coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Équipes',game:'Matchs',collective:'Impact collectif',glossary:'Lexique'};
 function stats(rs){
  const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
@@ -543,6 +543,39 @@ function teamClusterPanel(team){
  return panel(title,warn+chart+'<div class="two dna-tables"><div><h3>Clusters de matchs</h3>'+clusters+'</div><div><h3>Poids des indicateurs</h3>'+load+'</div></div>'+meta);
 }
 
+// ---- Profils joueurs : ACP et clusters (/api/models?kind=player-dna) ----
+const CL=['#1d428a','#c8102e','#d98a00','#2a9d8f','#7b4ea3','#5c6672'];
+function playerClusterPanel(p){
+ const title='Profils joueurs · ACP et clusters',c=loadModel('player-dna',{season:state.season,phase:state.phase,min_minutes:state.pdnaMin,...(state.pdnaK?{k:state.pdnaK}:{})});
+ const thr='<div class="pd-filters">'+field('pdnaMin','Seuil de minutes (saison)',[opt('60','60 min'),opt('100','100 min'),opt('150','150 min'),opt('200','200 min'),opt('300','300 min')])+field('pdnaK','Nombre de clusters',[opt('','Auto (silhouette)'),opt('3'),opt('4'),opt('5'),opt('6')])+'</div>';
+ if(c.status==='loading')return panel(title,thr+'<p class="muted">Calcul en cours…</p>');
+ if(c.status==='error')return unavailable(title,'Le calcul n’a pas abouti : '+c.error+'. Aucun résultat n’est affiché.',['/api/models?kind=player-dna']);
+ const d=c.data;if(d.status!=='ok')return panel(title,thr+'<div class="state-empty"><strong>Données insuffisantes</strong><p>'+esc(d.reason||'')+'</p><p class="muted">Couverture : '+d.coverage.verified_matches+' matchs validés, '+d.coverage.players+' joueurs, '+d.coverage.observations+' au-dessus du seuil.</p></div>');
+ const ev=d.pca.explained_variance,lab=Object.fromEntries(d.features.map(f=>[f.key,f.label])),pctf=v=>Math.round(v*100)+' %',col=id=>CL[id%CL.length];
+ const axis=i=>Object.entries(d.pca.loadings).sort((a,b)=>Math.abs(b[1][i])-Math.abs(a[1][i])).slice(0,2).map(([k,w])=>(w[i]>0?'+':'−')+' '+lab[k]).join(', ');
+ const warn=d.kmeans.quality==='faible'?'<div class="state-empty"><strong>Séparation faible (silhouette '+fmt(d.kmeans.silhouette,2)+')</strong><p>Les profils se chevauchent : les clusters résument des tendances statistiques, pas des rôles tranchés.</p></div>':'';
+ const me=d.players.find(x=>x.key===p.key),near=new Set((me?.similar??[]).map(s=>s.key));
+ const head=me?'<p class="pd-head"><span class="key" style="background:'+col(me.cluster_id)+'"></span><strong>'+esc(p.name)+'</strong> · cluster '+(me.cluster_id+1)+' : '+esc(d.kmeans.clusters[me.cluster_id].label)+' · '+fmt(me.minutes,0)+' min sur '+me.games+' matchs</p>'
+  :'<div class="notice">'+esc(p.name)+' n’est pas dans l’analyse : '+fmt((p.seconds_played??0)*p.games/60,0)+' minutes sur box scores validés, seuil '+d.min_minutes+' min. La carte montre les autres joueurs.</div>';
+ const ps=d.players,ext=j=>Math.max(1,...ps.map(o=>Math.abs(j?o.pc2:o.pc1)))*1.1;
+ const W=1000,H=440,L=50,R=20,T=16,B=44,pw=W-L-R,ph=H-T-B,ex=ext(0),ey=ext(1),x=v=>L+pw*(v+ex)/(2*ex),y=v=>T+ph*(ey-v)/(2*ey);
+ let s='<line x1="'+L+'" x2="'+(L+pw)+'" y1="'+y(0)+'" y2="'+y(0)+'" stroke="var(--muted)"/><line x1="'+x(0)+'" x2="'+x(0)+'" y1="'+T+'" y2="'+(T+ph)+'" stroke="var(--muted)"/>';
+ s+='<text x="'+(L+pw)+'" y="'+(H-12)+'" text-anchor="end">PC1 ('+pctf(ev[0])+') : '+esc(axis(0))+' →</text><text x="'+(L+4)+'" y="'+(T+12)+'">↑ PC2 ('+pctf(ev[1])+') : '+esc(axis(1))+'</text>';
+ const label=o=>o.name+' · '+o.team_code+' · cluster '+(o.cluster_id+1)+' · '+fmt(o.minutes,0)+' min';
+ const order=o=>(o.key===p.key?3:near.has(o.key)?2:o.team_code===p.team?1:0);
+ for(const o of ps.slice().sort((a,b)=>order(a)-order(b))){const k=order(o);
+  s+='<circle cx="'+x(o.pc1)+'" cy="'+y(o.pc2)+'" r="'+(k===3?8:k===2?6.5:5.5)+'" fill="'+col(o.cluster_id)+'" opacity="'+(k?.95:.55)+'"'+(k===3?' stroke="#111" stroke-width="3"':k===1?' stroke="#111" stroke-width="1"':'')+tip(label(o))+'/>';
+  if(k>=2)s+='<text class="'+(k===3?'lbl-on':'lbl')+'" x="'+(x(o.pc1)+11)+'" y="'+(y(o.pc2)+4)+'">'+esc(k===3?o.name:o.name.split(' ').slice(-1)[0])+'</text>'}
+ const chart='<div class="viz-wrap"><svg class="chart viz" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Carte des joueurs sur les deux premières composantes">'+s+'</svg></div><p class="muted">Couleur = cluster · cercle noir épais = joueur choisi · contour fin = coéquipiers ('+esc(p.team)+') · noms = 5 profils les plus proches.</p>';
+ const prof=me?'<div class="table-wrap"><table class="stats"><thead><tr><th>Indicateur</th><th>'+esc(p.name)+'</th><th>Moy. joueurs retenus</th><th>Écart (z)</th></tr></thead><tbody>'+d.features.map(f=>{const z=me.z[f.key];return '<tr><td>'+esc(f.label)+'</td><td><strong>'+fmt(me.x[f.key])+'</strong></td><td>'+fmt(d.standardization.mean[f.key])+'</td><td class="'+(Math.abs(z)>=1?(z>0?'pos':'neg'):'')+'">'+(z>0?'+':'')+fmt(z,2)+'</td></tr>'}).join('')+'</tbody></table></div><p class="muted">Couleur sur l’écart seulement à partir de 1 écart-type ; vert = plus élevé, sans jugement de valeur (un TOV% élevé n’est pas un atout).</p>':'';
+ const sim=me?'<div class="table-wrap"><table class="stats"><thead><tr><th>Joueur</th><th>Club</th><th>Cluster</th><th>Distance</th></tr></thead><tbody>'+me.similar.map(o=>'<tr><td>'+esc(o.name)+'</td><td>'+esc(o.team_code)+'</td><td><span class="key" style="background:'+col(o.cluster_id)+'"></span>'+(o.cluster_id+1)+'</td><td>'+fmt(o.distance,2)+'</td></tr>').join('')+'</tbody></table></div><p class="muted">Distance euclidienne sur les '+d.features.length+' indicateurs standardisés (0 = profil identique). Ressemblance de profil statistique, pas de niveau.</p>':'';
+ const clusters='<div class="table-wrap"><table class="stats pd-cl"><thead><tr><th>Cluster</th><th>Tendance (écart à la moyenne)</th><th>Joueurs</th><th>Exemples (plus de minutes)</th></tr></thead><tbody>'+d.kmeans.clusters.map(cl=>'<tr><td><span class="key" style="background:'+col(cl.id)+'"></span>'+(cl.id+1)+'</td><td>'+esc(cl.label)+'</td><td>'+cl.size+'</td><td>'+esc(ps.filter(o=>o.cluster_id===cl.id).sort((a,b)=>b.minutes-a.minutes).slice(0,3).map(o=>o.name+' ('+o.team_code+')').join(', '))+'</td></tr>').join('')+'</tbody></table></div>';
+ const load='<div class="table-wrap"><table class="stats"><thead><tr><th>Indicateur</th><th>PC1</th><th>PC2</th></tr></thead><tbody>'+d.features.map(f=>'<tr><td>'+esc(f.label)+'</td>'+[0,1].map(i=>'<td>'+fmt(d.pca.loadings[f.key][i],2)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ const cand=d.kmeans.candidates.map(c=>'k='+c.k+' : '+fmt(c.silhouette,2)).join(' · ');
+ const meta='<p class="muted">Grain : '+esc(d.grain)+' · '+d.coverage.observations+' joueurs retenus sur '+d.coverage.players+' ('+d.coverage.below_threshold+' sous '+d.min_minutes+' min), '+d.coverage.teams+' équipes, '+d.coverage.verified_matches+' matchs validés · variance expliquée PC1+PC2 : '+pctf(ev[0]+ev[1])+' · k = '+d.kmeans.k+(d.kmeans.k_mode==='imposé'?' imposé':' retenu par silhouette')+' (silhouette '+cand+') · données jusqu’au '+esc(d.data_cutoff||'—')+' · '+esc(d.model_version)+'</p><ul class="sw">'+d.limits.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul>';
+ return panel(title,thr+warn+head+chart+(me?'<div class="two dna-tables"><div><h3>Profil standardisé</h3>'+prof+'</div><div><h3>Profils les plus proches</h3>'+sim+'</div></div>':'')+'<div class="two dna-tables"><div><h3>Clusters de joueurs</h3>'+clusters+'</div><div><h3>Poids des indicateurs</h3>'+load+'</div></div>'+meta);
+}
+
 // ---- Scouting adversaire / Match Center ----
 function scoutTeam(code,m){const t=m.teams.find(x=>x.team===code);return t?proTeam(t,m):null}
 function scoutRecord(code,m){const gs=m.matches.filter(g=>(g.home_team===code||g.away_team===code)&&Number.isFinite(g.home_score)&&Number.isFinite(g.away_score)).sort((a,b)=>a.round_no-b.round_no);const res=gs.map(g=>{const h=g.home_team===code;return (h?g.home_score-g.away_score:g.away_score-g.home_score)>0});const w=res.filter(Boolean).length;return {gp:gs.length,w,l:gs.length-w,form:res.slice(-5)}}
@@ -770,7 +803,7 @@ function render(){
      body=panel('Performance par match',kpis([['Matchs',a.games],['Points',fmt(a.points)],['Rebonds',fmt(a.reb)],['Passes',fmt(a.assists)],['Minutes',time(a.seconds_played)]])+table(headers,[statRow(a)]))+
      '<div class="two">'+panel('Index de performance vs moyenne',field('reference','Référence',[opt('team','Équipe'),opt('league','Championnat')])+radar(a,null,base))+panel('Tendance des derniers matchs',field('trend','Indicateur',metrics.map(([k,l])=>opt(k,l)))+field('last','Nombre de matchs',[opt('5'),opt('10'),opt('17')])+trend([{name:a.name,color:'#1d428a',values:rs.map(r=>stats([r])[state.trend])}],rs.map(r=>'J'+m.matchMap.get(r.match_id).round_no),state.trend))+'</div>'+
      (b?'<div class="two">'+panel('Comparaison des joueurs',compare(a,b))+panel('Index comparatif (moyenne ligue)',radar(a,b,stats(m.prs)))+'</div>':'')+
-     panel('Splits',playerSplits(a,m))+panel('Game log · '+a.name,playerGameLog(a,m))+(b?panel('Comparaison '+(c?'à trois':'côte à côte'),playerCompare([a,b,c].filter(Boolean),m)):'');
+     panel('Splits',playerSplits(a,m))+panel('Game log · '+a.name,playerGameLog(a,m))+(b?panel('Comparaison '+(c?'à trois':'côte à côte'),playerCompare([a,b,c].filter(Boolean),m)):'')+playerClusterPanel(a);
    }
  }else if(tab==='collective'){
    filters+=field('team','Équipe',choose('team',teamList));

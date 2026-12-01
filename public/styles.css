@@ -166,3 +166,6 @@ th[data-tip]{cursor:help}
 .t4-track i.me{width:15px;height:15px;background:var(--navy);box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--navy);z-index:2}
 table.standings tr.t4-cut td{border-bottom:3px solid var(--ink)}
 @media(max-width:620px){.t4-row{grid-template-columns:1fr 56px 56px;row-gap:2px}.t4-track{grid-column:1/-1;grid-row:2}}
+.pd-head{margin:10px 0 4px;font-size:14px}
+.pd-filters{display:flex;flex-wrap:wrap;gap:12px;max-width:560px;margin-bottom:12px}
+table.pd-cl td:nth-child(2),table.pd-cl td:nth-child(4),table.pd-cl th:nth-child(2),table.pd-cl th:nth-child(4){text-align:left;white-space:normal;min-width:150px}
