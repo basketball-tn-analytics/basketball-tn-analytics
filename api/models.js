@@ -1,15 +1,18 @@
 // Résultats des modèles, calculés côté serveur à partir des données Supabase.
 // GET /api/models?kind=team-dna&season=2026-2027&phase=all
 // GET /api/models?kind=player-dna&season=2026-2027&phase=all&min_minutes=100[&k=4]
+// GET /api/models?kind=win-factors&season=2026-2027&phase=all
 // GET /api/models?kind=prediction&season=2026-2027&home=JSK&away=EST  (même mot de passe que /api/stats)
 'use strict';
 const {guard, loadTeamData, loadPlayerData} = require('./_lib/supabase.js');
 const {teamDNA} = require('./_lib/teamdna.js');
 const {prediction} = require('./_lib/predict.js');
+const {winFactors} = require('./_lib/winfactors.js');
 const {playerDNA, DEFAULT_MIN_MINUTES, MIN_MINUTES_ALLOWED, K_RANGE} = require('./_lib/playerdna.js');
 
 const KINDS = {
   'team-dna': (d, q) => teamDNA({...d, season: q.season, phase: q.phase || 'all'}),
+  'win-factors': (d, q) => winFactors({...d, season: q.season, phase: q.phase || 'all'}),
   'prediction': (d, q) => prediction({...d, season: q.season, home: q.home, away: q.away}),
   'player-dna': (d, q) => playerDNA({...d, season: q.season, phase: q.phase || 'all', minMinutes: q.min_minutes ? Number(q.min_minutes) : DEFAULT_MIN_MINUTES, k: q.k ? Number(q.k) : null}),
 };

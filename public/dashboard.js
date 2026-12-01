@@ -641,6 +641,51 @@ function predictionValidationPanel(){
   '<p class="muted">'+esc(d.validation.scheme)+' : '+f.length+' journées testées'+(f.length?' (J'+f[0].round_no+' à J'+f.at(-1).round_no+')':'')+', chaque journée prédite avec les seuls matchs joués avant elle. Brier et log loss : plus bas = mieux (0,25 et 0,693 = pile ou face). '+esc(d.model_version)+' · données jusqu’au '+esc(d.data_cutoff||'—')+'.</p><ul class="sw">'+d.limits.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul>');
 }
 
+// ---- Facteurs de victoire (/api/models?kind=win-factors) ----
+const pp=v=>Number.isFinite(v)?(v>=0?'+':'−')+fmt(Math.abs(v*100),1)+' pts':'—';
+const ivp=i=>i?fmt(i.low*100,1)+' à '+fmt(i.high*100,1):'—';
+const WF_SIDE={attaque:'Attaque',défense:'Défense'},WF_FEAT={efg:'Adresse (eFG%)',tov:'Pertes de balle (TOV%)',orb:'Rebond offensif (OREB%)',ftr:'Lancers francs (FTA/FGA)'};
+function wfForest(models,keys){
+ const rows=[];for(const k of keys){const m=models[k];for(const c of m.coefficients)rows.push({m:k,c})}
+ const ext=Math.max(1,...rows.map(r=>Math.max(Math.abs(r.c.std_interval?.low??r.c.std),Math.abs(r.c.std_interval?.high??r.c.std))))*1.08;
+ const W=1000,rh=28,L=230,R=70,H=rows.length*rh+34,pw=W-L-R,x=v=>L+pw*(v+ext)/(2*ext);
+ let s='<line x1="'+x(0)+'" x2="'+x(0)+'" y1="0" y2="'+(H-24)+'" stroke="var(--muted)"/>';
+ const step=ext>6?2:1;for(let v=-Math.floor(ext/step)*step;v<=ext;v+=step)s+='<text x="'+x(v)+'" y="'+(H-6)+'" text-anchor="middle">'+(v>0?'+':v<0?'−':'')+Math.abs(v)+'</text>';
+ rows.forEach((r,i)=>{const y0=4+i*rh,c=r.c,col=c.robust?(c.std>=0?VZ.pos:VZ.neg):VZ.ctx,iv=c.std_interval;const first=i===0||rows[i-1].m!==r.m;
+  if(first&&i)s+='<line x1="0" x2="'+W+'" y1="'+(y0-2)+'" y2="'+(y0-2)+'" stroke="var(--chart-grid)"/>';
+  s+='<g'+tip(models[r.m].label+' · '+c.label+' : '+fmt(c.std,2)+' (90 % : '+(iv?fmt(iv.low,2)+' à '+fmt(iv.high,2):'—')+') · VIF '+fmt(c.vif,1)+(c.robust?'':' · intervalle qui contient 0'))+'><rect x="0" y="'+y0+'" width="'+W+'" height="'+rh+'" fill="transparent"/>'+
+   '<text x="'+(L-12)+'" y="'+(y0+18)+'" text-anchor="end" class="lbl">'+(first?'<tspan class="lbl-on">'+(r.m==='four'?'FF':'FF+KPI')+'</tspan> · ':'')+esc(c.label.replace('Écart ',''))+'</text>'+
+   (iv?'<line x1="'+x(iv.low)+'" x2="'+x(iv.high)+'" y1="'+(y0+14)+'" y2="'+(y0+14)+'" stroke="'+col+'" stroke-width="3" stroke-linecap="round"/>':'')+
+   '<circle cx="'+x(c.std)+'" cy="'+(y0+14)+'" r="6" fill="'+col+'"/><text x="'+(W-R+8)+'" y="'+(y0+18)+'" class="val">'+(c.std>=0?'+':'−')+fmt(Math.abs(c.std),1)+'</text></g>'});
+ return '<div class="viz-wrap"><svg class="chart viz" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Effet de chaque écart sur la probabilité de gagner, avec intervalle à 90 %">'+s+'</svg></div>';
+}
+function winFactorsPanel(team){
+ const title='Facteurs de victoire · modèle',c=loadModel('win-factors',{season:state.season,phase:state.phase});
+ if(c.status==='loading')return panel(title,'<p class="muted">Calcul en cours (validation croisée et ré-échantillonnage)…</p>');
+ if(c.status==='error')return unavailable(title,'Le calcul n’a pas abouti : '+c.error+'. Aucun résultat n’est affiché.',['/api/models?kind=win-factors']);
+ const d=c.data;if(d.status!=='ok')return panel(title,'<div class="state-empty"><strong>Données insuffisantes</strong><p>'+esc(d.reason||'')+'</p></div>');
+ const M=d.models,t=d.teams.find(x=>x.team_code===team),pm=d.primary_model;
+ let head='';
+ if(t){const b=t.levers.find(l=>l.key===t.best_lever),g=t.gaps[0];
+  head='<div class="wf-lead"><p class="eyebrow">'+esc(team)+' · '+t.wins+' victoires sur '+t.n_games+' matchs</p>'+
+   '<p class="wf-big">Ton plus gros levier : <strong>'+esc(b.action)+' par match</strong> = <strong>'+pp(b.gain)+'</strong> de chances de gagner</p>'+
+   '<p class="muted">Intervalle à 90 % : '+ivp(b.gain_interval)+' pts · soit ≈ '+fmt(b.extra_wins,1)+' victoire(s) de plus sur ses '+t.n_games+' matchs · dans un match à 50/50 : '+pp(b.close_game_gain)+'.</p>'+
+   (g?'<p>Plus gros retard sur le top 25 % de la ligue : <strong>'+esc(WF_FEAT[g.feature])+' en '+g.side+'</strong> ('+fmt(g.current,1)+' % contre '+fmt(g.target,1)+' %), soit ≈ '+fmt(g.units_per_game,1)+' '+({efg:'panier(s) à 2 pts',tov:'perte(s) de balle',orb:'rebond(s)',ftr:'lancer(s) franc(s)'})[g.feature]+' par match ; le combler vaudrait '+pp(g.gain)+' ('+ivp(g.gain_interval)+').</p>':'<p>Déjà au niveau du top 25 % de la ligue sur les quatre facteurs, en attaque comme en défense.</p>')+'</div>';
+  const lv=[...t.levers].sort((a,b)=>b.gain-a.gain).map(l=>'<tr'+(l.key===t.best_lever?' class="hl"':'')+'><td>'+esc(l.action)+'</td><td>'+WF_SIDE[l.side]+'</td><td>'+esc(WF_FEAT[l.feature])+'</td><td><strong>'+pp(l.gain)+'</strong></td><td>'+ivp(l.gain_interval)+'</td><td>'+(l.extra_wins>=0?'+':'−')+fmt(Math.abs(l.extra_wins),1)+'</td><td>'+pp(l.close_game_gain)+'</td></tr>').join('');
+  head+='<h3>Leviers de '+esc(team)+' (Four Factors, par match)</h3><div class="table-wrap"><table class="stats"><thead><tr><th>Action par match</th><th>Côté</th><th>Facteur</th><th>Chances de gagner</th><th>Intervalle 90 %</th><th>Victoires en plus</th><th>Match à 50/50</th></tr></thead><tbody>'+lv+'</tbody></table></div>';
+ }else head='<p class="muted">'+esc(team)+' n’a aucun match exploitable dans ce périmètre.</p>';
+ const fr3=v=>fmt(v,3),mrow=k=>{const m=M[k],v=m.cv;return '<tr'+(k===pm?' class="hl"':'')+'><td>'+esc(m.label)+(k===pm?' · principal':'')+'</td><td>'+(m.coefficients?.length??0)+'</td><td>'+fr3(v.log_loss)+' ± '+fr3(v.log_loss_sd)+'</td><td>'+fr3(v.brier)+'</td><td>'+pctTxt(v.accuracy)+'</td></tr>'};
+ const g=d.advanced_gain;
+ const valid='<div class="table-wrap"><table class="stats"><thead><tr><th>Modèle</th><th>Variables</th><th>Log loss (± écart-type plis)</th><th>Brier</th><th>Bien classés</th></tr></thead><tbody>'+['base','four','advanced'].map(mrow).join('')+'</tbody></table></div><p class="muted">Gain des KPIs avancés sur les mêmes plis : '+fr3(g.mean)+' ± '+fr3(g.se)+' de log loss (meilleurs sur '+g.better_folds+'/'+g.folds+' plis). λ retenu : '+M.four.lambda+' (Four Factors), '+M.advanced.lambda+' (avec KPIs). '+esc(d.primary_criterion)+'.</p>';
+ const tsv=d.vif.find(v=>v.key==='ts'),vifOf=Object.fromEntries(d.vif.map(v=>[v.key,v.vif])),inModel=new Set([...M.four.coefficients,...M.advanced.coefficients].map(x=>x.key)),excl=Object.fromEntries(d.excluded_kpis.map(e=>[e.key,e]));
+ const duel=d.duels.map(x=>'<tr><td>'+esc(x.label)+(x.direction<0?' <span class="muted">(plus bas)</span>':x.direction===0?' <span class="muted">(plus haut)</span>':'')+'</td><td><strong>'+pctTxt(x.win_rate)+'</strong></td><td>'+(x.interval?Math.round(x.interval.low*100)+'–'+Math.round(x.interval.high*100)+' %':'—')+'</td><td>'+x.n+'</td><td>'+(vifOf[x.key]!=null?fmt(vifOf[x.key],1):'—')+'</td><td>'+(inModel.has(x.key)?(M.four.coefficients.some(c=>c.key===x.key)?'Four Factors':'KPI avancé'):excl[x.key]?'Écarté':'Descriptif')+'</td></tr>').join('');
+ const kpi='<div class="table-wrap"><table class="stats"><thead><tr><th>Indicateur : l’équipe qui fait mieux…</th><th>…gagne</th><th>90 %</th><th>Matchs</th><th>VIF</th><th>Rôle</th></tr></thead><tbody>'+duel+'</tbody></table></div>'+
+  '<p class="muted">VIF : redondance d’un écart avec les autres variables du modèle avancé (1 = aucune, au-delà de 5 = forte). Pour TS%, VIF qu’il aurait s’il était ajouté'+(tsv?' (l’eFG% passerait alors à '+fmt(tsv.efg_vif_with_ts,1)+')':'')+'.</p><ul class="sw">'+d.excluded_kpis.map(e=>'<li><strong>'+esc(e.label)+' écarté :</strong> '+esc(e.reason)+'</li>').join('')+'</ul>';
+ const forest='<h3>Ce qui fait gagner en Pro A · effet d’un écart-type d’écart dans le match</h3>'+wfForest(M,['four','advanced'])+'<p class="muted">Coefficients de la logistique standardisée (logit). Points colorés : intervalle à 90 % qui ne contient pas 0 ; gris : effet incertain. FF = Four Factors seuls ; FF+KPI = avec les KPIs avancés. TOV% négatif = moins de pertes que l’adversaire, plus de victoires.</p>';
+ const meta='<p class="muted">Grain : '+esc(d.grain)+' · '+d.coverage.games+' matchs ('+d.coverage.home_wins+' victoires à domicile), '+d.coverage.excluded+' exclus · '+esc(d.method.validation)+' · '+esc(d.method.uncertainty)+' · données jusqu’au '+esc(d.data_cutoff||'—')+' · '+esc(d.model_version)+'</p><ul class="sw">'+d.limits.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul>';
+ return panel(title,head+forest+'<div class="two dna-tables"><div><h3>Validation croisée</h3>'+valid+'</div><div><h3>KPIs avancés : duels et redondance</h3>'+kpi+'</div></div>'+meta);
+}
+
 // ---- Coaching Intelligence ----
 function pearson(xs,ys){const p=xs.map((x,i)=>[x,ys[i]]).filter(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)),n=p.length;if(n<3)return {r:null,n};const mx=p.reduce((s,[x])=>s+x,0)/n,my=p.reduce((s,[,y])=>s+y,0)/n;let sxy=0,sx=0,sy=0;for(const [x,y] of p){sxy+=(x-mx)*(y-my);sx+=(x-mx)**2;sy+=(y-my)**2}return {r:sx>0&&sy>0?sxy/Math.sqrt(sx*sy):null,n}}
 function coachDrivers(m,team){
@@ -674,7 +719,7 @@ function coachBench(m,team){
 }
 function unavailable(title,text,fields){return panel(title,'<div class="state-empty"><strong>Indisponible pour l’instant</strong><p>'+esc(text)+'</p><p class="muted">Champs attendus : '+fields.map(f=>'<code>'+esc(f)+'</code>').join(', ')+'.</p></div>')}
 function coachScreen(m,team){
- return panel('Leviers de performance · corrélations',coachDrivers(m,team))+
+ return winFactorsPanel(team)+panel('Leviers de performance · corrélations',coachDrivers(m,team))+
   panel('Dépendance offensive · '+team,coachDependency(m,team))+panel('Titulaires et banc · '+team,coachBench(m,team))+
   predictionValidationPanel()+
   unavailable('Comparaison des configurations (cinq sur le terrain)','Nécessite les entrées et sorties de joueurs (play-by-play), absentes des feuilles FIBA importées.',['match_id','lineup (5 player_id)','seconds','points_for','points_against','possessions']);
