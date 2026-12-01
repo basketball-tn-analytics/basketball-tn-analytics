@@ -41,6 +41,33 @@ Code : `api/_lib/teamdna.js` (module pur, testé dans `tests/unit.mjs`).
 
 **Limites.** Résultats descriptifs : ils n'attribuent aucune causalité et ne déclenchent aucune décision automatique. Les étiquettes de cluster décrivent les écarts du centroïde à la moyenne, pas un « style ». Si la silhouette est faible, l'interface l'affiche en premier.
 
+## `GET /api/models?kind=win-factors&season=2026-2027&phase=all`
+Code : `api/_lib/winfactors.js` (module pur, testé dans `tests/unit.mjs`). Panneau : Coaching, « Facteurs de victoire · modèle ».
+
+**Question posée.** Qu'est-ce qui accompagne la victoire dans un match de Pro A ? Modèle **explicatif**, sur les statistiques du match lui-même : ce n'est pas une prédiction d'avant-match (voir `prediction`) ni une preuve de causalité.
+
+**Grain.** Une observation = un match final, vu de l'équipe à domicile ; y = victoire à domicile. Variables = écarts du match (domicile − extérieur), en points de %. Un match ne compte qu'une fois (pas de doublon équipe/adversaire).
+
+**Variables.**
+- Four Factors : eFG%, TOV% = TOV ÷ (FGA + 0,44 × FTA + TOV), OREB% = OREB ÷ (OREB + DREB adverse), FTA/FGA. L'écart d'OREB% contient aussi le rebond défensif (DRB% = 100 − OREB% adverse).
+- KPIs avancés : 3PA/FGA, AST/FGM, STL /100 possessions du match, BLK% (contres ÷ 2PA adverses), fautes /100 possessions.
+- Écartés du modèle, avec la raison affichée : ORtg / DRtg / Net Rating (le score ramené aux possessions : le meilleur ORtg du match gagne toujours), TS% (redondant avec eFG% + FTA/FGA, VIF ≈ 29 sur les données réelles), DRB% (déjà dans l'écart OREB%), rythme (identique pour les deux équipes).
+
+**Méthode.**
+- Trois modèles : avantage du terrain seul (référence), Four Factors, Four Factors + KPIs avancés.
+- Logistique L2 (IRLS) sur variables standardisées ; constante non pénalisée = avantage du terrain. λ choisi par validation croisée interne 5 plis dans {0,1 ; 0,3 ; 1 ; 3 ; 10 ; 30} (plancher 0,1 contre la quasi-séparation).
+- Validation croisée stratifiée répétée 10 × 5 plis, **imbriquée** (λ choisi dans chaque pli d'entraînement), mêmes plis pour tous les modèles. Métriques : log loss, Brier, bien classés.
+- Modèle principal, critère fixé à l'avance : Four Factors ; les KPIs avancés ne sont retenus que si leur gain de log loss dépasse 0,005 et 1,645 erreur type corrigée (Nadeau–Bengio, plis répétés).
+- Incertitude : bootstrap des matchs (300 tirages, λ fixé), intervalles 5 %–95 % des coefficients et des leviers.
+- Colinéarité : VIF de chaque écart du modèle avancé ; VIF de TS% s'il était ajouté.
+- Duels descriptifs : quand une équipe fait mieux que son adversaire sur un indicateur, part des matchs gagnés (intervalle de Wilson à 90 %).
+
+**Leviers par équipe** (modèle Four Factors) : 8 actions concrètes par match (±2 paniers à 2 points, ±3 pertes, ±3 rebonds, ±4 lancers francs, en attaque et en défense), converties en écart de facteur avec les volumes moyens de l'équipe. Effet = variation moyenne de la probabilité de gagner sur les matchs réels de l'équipe (domicile/extérieur compris), avec intervalle bootstrap, victoires en plus sur la saison et effet dans un match à 50/50. « Plus gros retard » : écart au top 25 % de la ligue sur chaque facteur, en attaque et en défense.
+
+**Données réelles (2026-12-01, 88 matchs).** Validation croisée : terrain seul log loss 0,681 ; Four Factors 0,129 (95 % bien classés) ; avec KPIs 0,115 (96 %). Gain des KPIs 0,014 ± 0,029 : non significatif, Four Factors principal. eFG% et TOV% dominent, OREB% compte, FTA/FGA n'a pas d'effet propre. Côté KPIs, AST/FGM, BLK% (+) et 3PA/FGA (−, à eFG% égal) ont des intervalles qui excluent 0 ; STL non (déjà dans TOV%).
+
+**Limites.** Association dans le match, pas causalité. Avec ~90 matchs, les intervalles sont larges ; les leviers sont des ordres de grandeur « toutes choses égales par ailleurs ». Les fautes incluent les fautes volontaires de fin de match.
+
 ## `GET /api/models?kind=prediction&season=2026-2027[&home=JSK&away=EST]`
 Code : `api/_lib/predict.js`, testé dans `tests/unit.mjs`, dont un test de fuite temporelle.
 

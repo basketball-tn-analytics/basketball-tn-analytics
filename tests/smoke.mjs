@@ -110,6 +110,13 @@ try {
       if (t.includes('n’a pas abouti')) fail(`${viewport.width}px · ${tabName} : erreur de l'endpoint de prédiction`);
       if (/NaN|undefined|Infinity/.test(t)) fail(`${viewport.width}px · ${tabName} : valeur invalide dans la prédiction`);
     }
+    // Facteurs de victoire (Coaching) : modèle servi par /api/models, leviers de l'équipe choisie.
+    await page.click('[data-tab="coach"]');
+    await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Facteurs de victoire') && !t.includes('Calcul en cours'); }, null, {timeout: 15000}).catch(() => fail(`${viewport.width}px · facteurs de victoire : calcul jamais terminé`));
+    const wfText = await page.textContent('#content');
+    if (wfText.includes('n’a pas abouti')) fail(`${viewport.width}px · facteurs de victoire : erreur de l'endpoint`);
+    if (!/Ton plus gros levier|Données insuffisantes/.test(wfText)) fail(`${viewport.width}px · facteurs de victoire : résultat absent`);
+    if (/NaN|undefined|Infinity/.test(wfText)) fail(`${viewport.width}px · facteurs de victoire : valeur invalide`);
     // L'état est conservé dans l'URL.
     await page.click('[data-tab="stats"]');
     if (!(await page.evaluate(() => location.hash)).includes('tab=stats')) fail('état non conservé dans l’URL');

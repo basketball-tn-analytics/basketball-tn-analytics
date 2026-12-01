@@ -10,6 +10,7 @@ const dna = require('../api/_lib/teamdna.js');
 const pm = require('../api/_lib/predict.js');
 const pdna = require('../api/_lib/playerdna.js');
 const arch = require('../api/_lib/archetypes.js');
+const wf = require('../api/_lib/winfactors.js');
 const close = (a, b, eps = 1e-9, msg) => assert.ok(Math.abs(a - b) <= eps, msg ?? `${a} ≉ ${b}`);
 
 let n = 0;
@@ -467,6 +468,87 @@ test('revue : refus contredit par une chaîne, décision inconnue, correction du
 test('CSV aller-retour avec ; et guillemets', () => {
   const rows = [{a: 'x;y', b: 'il a dit "oui"'}, {a: '1', b: ''}];
   assert.deepEqual(idn.parseCsv(idn.toCsv(rows, ['a', 'b'])), rows);
+});
+
+// ---- Facteurs de victoire ----
+test('facteurs de victoire : indicateurs d’un match calculés comme Oliver', () => {
+  const me = {points: 80, fg2_made: 20, fg2_attempted: 40, fg3_made: 10, fg3_attempted: 20, ft_made: 10, ft_attempted: 10, off_rebounds: 10, def_rebounds: 25, assists: 15, steals: 6, turnovers: 12, blocks: 3, fouls: 18};
+  const op = {...me, off_rebounds: 15, def_rebounds: 30, fg2_attempted: 50};
+  const k = wf.teamKpis(me, op);
+  close(k.efg, 100 * (30 + 5) / 60);
+  close(k.tov, 100 * 12 / (60 + 4.4 + 12));
+  close(k.orb, 100 * 10 / (10 + 30));
+  close(k.ftr, 100 * 10 / 60);
+  close(k.blk, 100 * 3 / 50);
+  close(k.ts, 100 * 80 / (2 * (60 + 4.4)));
+});
+
+test('facteurs de victoire : VIF ≈ 1 sans lien, très grand pour une variable recopiée', () => {
+  const rand = dna.rng(3), X = Array.from({length: 200}, () => [rand(), rand(), rand()]);
+  for (const v of wf.vif(X)) assert.ok(v < 1.2, `VIF ${v}`);
+  const v2 = wf.vif(X.map(r => [r[0], r[1], r[0] + 1e-4 * r[2]]));
+  assert.ok(v2[0] > 1000 && v2[2] > 1000);
+});
+
+test('facteurs de victoire : intervalle de Wilson borné et centré', () => {
+  const i = wf.wilson(45, 50);
+  assert.ok(i.low > 0.75 && i.high < 1 && i.low < 0.9 && i.high > 0.9);
+  assert.equal(wf.wilson(0, 0), null);
+});
+
+// Saison synthétique : la victoire dépend de l'adresse et des pertes de balle, pas des lancers francs.
+function synthSeason(nGames = 80, seed = 11) {
+  const rand = dna.rng(seed), teams = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF'];
+  const matches = [], teamStats = [], rounds = [{season_code: 'S', round_no: 1, phase: 'regular'}];
+  const box = (f2m, tov, fta) => ({seconds_played: 12000, points: 0, fg2_made: f2m, fg2_attempted: 50, fg3_made: 6, fg3_attempted: 20, ft_made: Math.round(fta * 0.7), ft_attempted: fta, off_rebounds: 10 + Math.floor(rand() * 4), def_rebounds: 25, assists: 12, steals: 5, turnovers: tov, blocks: 2, fouls: 18});
+  for (let i = 0; i < nGames; i++) {
+    const h = teams[i % 6], a = teams[(i + 1 + Math.floor(i / 6)) % 6 === i % 6 ? (i + 2) % 6 : (i + 1 + Math.floor(i / 6)) % 6];
+    const hb = box(20 + Math.floor(rand() * 10), 10 + Math.floor(rand() * 8), 10 + Math.floor(rand() * 12));
+    const ab = box(20 + Math.floor(rand() * 10), 10 + Math.floor(rand() * 8), 10 + Math.floor(rand() * 12));
+    hb.points = 2 * hb.fg2_made + 18 + hb.ft_made; ab.points = 2 * ab.fg2_made + 18 + ab.ft_made;
+    const z = 0.6 * (hb.fg2_made - ab.fg2_made) - 0.5 * (hb.turnovers - ab.turnovers) + (rand() - 0.5) * 2;
+    const y = z > 0 ? 1 : 0;
+    matches.push({id: i + 1, season_code: 'S', round_no: 1, home_team: h, away_team: a, played_on: '2026-10-' + String(1 + (i % 28)).padStart(2, '0'), home_score: y ? 80 : 70, away_score: y ? 70 : 80, status: 'final'});
+    teamStats.push({match_id: i + 1, team_code: h, ...hb}, {match_id: i + 1, team_code: a, ...ab});
+  }
+  return {matches, teamStats, rounds};
+}
+
+test('facteurs de victoire : bons signes, leviers cohérents, KPIs tautologiques exclus', () => {
+  const r = wf.winFactors({...synthSeason(), season: 'S'});
+  assert.equal(r.status, 'ok');
+  const c = Object.fromEntries(r.models.four.coefficients.map(x => [x.key, x]));
+  assert.ok(c.efg.std > 0 && c.efg.robust, 'eFG% doit aider');
+  assert.ok(c.tov.std < 0 && c.tov.robust, 'les pertes doivent pénaliser');
+  assert.ok(c.efg.std_interval.low <= c.efg.std && c.efg.std <= c.efg.std_interval.high);
+  // Aucun indicateur construit sur les points (ORtg, Net Rating) n'entre dans un modèle.
+  for (const m of Object.values(r.models)) for (const x of m.coefficients ?? []) assert.ok(!['ortg', 'ts', 'drb'].includes(x.key));
+  assert.ok(r.excluded_kpis.some(e => e.key === 'ortg'));
+  // Moins de pertes ET plus de pertes provoquées doivent toutes deux augmenter les chances.
+  for (const t of r.teams) {
+    const l = Object.fromEntries(t.levers.map(x => [x.key, x]));
+    assert.ok(l.tov_off.gain > 0 && l.tov_def.gain > 0 && l.efg_off.gain > 0 && l.efg_def.gain > 0, t.team_code);
+    assert.ok(l.tov_off.close_game_gain > 0 && l.tov_off.close_game_gain < 0.5);
+    close(l.tov_off.extra_wins, l.tov_off.gain * t.n_games, 1e-9);
+  }
+  // Le modèle de base (terrain seul) fait nettement moins bien que les Four Factors.
+  assert.ok(r.models.four.cv.log_loss < r.models.base.cv.log_loss - 0.1);
+  assert.ok(['four', 'advanced'].includes(r.primary_model));
+});
+
+test('facteurs de victoire : déterministe et plis partagés stratifiés', () => {
+  const d = synthSeason(60, 5);
+  const a = wf.winFactors({...d, season: 'S'}), b = wf.winFactors({...d, season: 'S'});
+  delete a.computed_at; delete b.computed_at;
+  assert.deepEqual(a, b);
+  const y = d.matches.map(g => (g.home_score > g.away_score ? 1 : 0)), outer = wf.outerFolds(y, 7);
+  assert.equal(outer.length, 50);
+  for (let r = 0; r < 10; r++) assert.equal(outer.slice(r * 5, r * 5 + 5).flat().sort((x, z) => x - z).join(), y.map((_, i) => i).join());
+});
+
+test('facteurs de victoire : trop peu de matchs signalé', () => {
+  const r = wf.winFactors({...synthSeason(20), season: 'S'});
+  assert.equal(r.status, 'insufficient');
 });
 
 console.log(`${n} tests unitaires OK`);

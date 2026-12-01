@@ -236,4 +236,4 @@ function teamDNA({matches, teamStats, season, phase = 'all', rounds = []}) {
   };
 }
 
-module.exports = {teamDNA, buildObservations, standardize, jacobiEigen, pca, kmeans, silhouette, describe, FEATURES, MODEL_VERSION};
+module.exports = {teamDNA, buildObservations, standardize, jacobiEigen, pca, kmeans, silhouette, describe, rng, FEATURES, MODEL_VERSION};
