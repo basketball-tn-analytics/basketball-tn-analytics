@@ -118,7 +118,7 @@ if (cmd === 'apply') {
     // La révision n'est pas un verrou global : relecture juste avant l'écriture, toute différence annule.
     if (!opt('input') && revisionOf(load().raw) !== data.revision) { console.error('Données modifiées depuis la lecture : rien n\'est appliqué.'); process.exit(1); }
     // Journal jamais écrasé (wx) : un ancien journal reste la seule trace de son SQL de restauration.
-    writeFileSync(journal, JSON.stringify({at: new Date().toISOString(), revision: data.revision, before, changes: rev.changes, links: fresh, sql, restoreSql}, null, 2), {flag: 'wx'});
+    writeFileSync(journal, JSON.stringify({at: new Date().toISOString(), revision: data.revision, before, changes: rev.changes, links: fresh, sql, restoreSql}, null, 2), {flag: 'wx', mode: 0o600});
     psql(sql); console.log('Écriture effectuée. Journal : ' + journal + ' (le SQL de restauration vérifie l\'état courant avant d\'agir)');
   }
 }
