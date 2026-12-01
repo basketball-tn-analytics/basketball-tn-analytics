@@ -8,6 +8,7 @@ import * as idn from '../pipeline/identity.mjs';
 const require = createRequire(import.meta.url);
 const dna = require('../api/_lib/teamdna.js');
 const pm = require('../api/_lib/predict.js');
+const pdna = require('../api/_lib/playerdna.js');
 const close = (a, b, eps = 1e-9, msg) => assert.ok(Math.abs(a - b) <= eps, msg ?? `${a} ≉ ${b}`);
 
 let n = 0;
@@ -109,6 +110,49 @@ test('ADN : contrat complet sur données synthétiques, état « insuffisant » 
   const small = dna.teamDNA({...d, matches: d.matches.slice(0, 5), season: '2026-2027'});
   assert.equal(small.status, 'insufficient');
   assert.equal(dna.teamDNA({...d, season: '2026-2027'}).kmeans.silhouette, r.kmeans.silhouette, 'reproductible');
+});
+
+// ---- Profils joueurs ----
+test('Profils joueurs : agrégation joueur-saison, formules USG%/TS%/AST% et seuil de minutes', () => {
+  const team = {match_id: 1, team_code: 'A', seconds_played: 12000, points: 80, fg2_made: 20, fg2_attempted: 40, fg3_made: 8, fg3_attempted: 24, ft_made: 16, ft_attempted: 20, off_rebounds: 10, def_rebounds: 25, assists: 14, steals: 6, turnovers: 12, blocks: 3};
+  const line = {match_id: 1, team_code: 'A', player_id: 'p1', source_name: 'X', played: true, seconds_played: 2400, points: 20, fg2_made: 5, fg2_attempted: 10, fg3_made: 2, fg3_attempted: 6, ft_made: 4, ft_attempted: 5, off_rebounds: 2, def_rebounds: 6, assists: 4, steals: 1, turnovers: 3, blocks: 1};
+  const bench = {...line, player_id: 'p2', seconds_played: 300};
+  const {rows, excluded} = pdna.buildPlayerObservations({matches: [{id: 1}], teamStats: [team], playerStats: [line, bench], links: [{player_id: 'p1', canonical_key: 'x', canonical_name: 'Joueur X'}], minMinutes: 30});
+  assert.equal(rows.length, 1);
+  assert.deepEqual(excluded.map(e => e.reason), ['sous le seuil de minutes']);
+  const r = rows[0];
+  assert.equal(r.key, 'A:x'); assert.equal(r.name, 'Joueur X'); assert.equal(r.linked, true);
+  const pUses = 16 + 0.44 * 5 + 3, tUses = 64 + 0.44 * 20 + 12; // joueur 40 min = durée équipe / 5
+  close(r.x.usg_pct, 100 * pUses / tUses);
+  close(r.x.ts_pct, 100 * 20 / (2 * (16 + 0.44 * 5)));
+  close(r.x.ast_pct, 100 * 4 / (28 - 7));
+  close(r.x.tpa_rate, 100 * 6 / 16);
+  close(r.x.drb40, 6);
+});
+
+test('Profils joueurs : contrat complet, voisins cohérents, reproductible, « insuffisant » au-dessus du seuil', () => {
+  const d = mockData();
+  const r = pdna.playerDNA({...d, season: '2026-2027'});
+  assert.equal(r.status, 'ok');
+  for (const k of ['model_version', 'grain', 'min_minutes', 'method', 'pca', 'kmeans', 'players', 'limits', 'coverage']) assert.ok(k in r, k);
+  assert.equal(r.players.length, r.coverage.observations);
+  assert.equal(r.kmeans.clusters.reduce((s, c) => s + c.size, 0), r.players.length);
+  close(r.pca.explained_variance.reduce((a, b) => a + b, 0), 1, 1e-9);
+  for (const p of r.players) {
+    assert.equal(p.similar.length, 5);
+    assert.ok(!p.similar.some(s => s.key === p.key));
+    assert.ok(p.similar.every((s, i, a) => i === 0 || a[i - 1].distance <= s.distance));
+  }
+  assert.equal(pdna.playerDNA({...d, season: '2026-2027'}).kmeans.silhouette, r.kmeans.silhouette, 'reproductible');
+  // Matchs non validés exclus : la journée finale (verified=false) ne compte pas.
+  const unverified = new Set(d.matches.filter(g => !g.verified).map(g => g.id));
+  const p0 = r.players[0];
+  assert.equal(p0.games, d.playerStats.filter(x => !unverified.has(x.match_id) && x.team_code + ':' + x.player_id === p0.key).length);
+  const forced = pdna.playerDNA({...d, season: '2026-2027', k: 4});
+  assert.equal(forced.kmeans.k, 4);
+  assert.equal(forced.kmeans.k_mode, r.kmeans.k === 4 ? 'silhouette' : 'imposé');
+  assert.equal(forced.kmeans.best_k, r.kmeans.k);
+  assert.equal(pdna.playerDNA({...d, season: '2026-2027', minMinutes: 100000}).status, 'insufficient');
 });
 
 // ---- Probabilité avant match ----
