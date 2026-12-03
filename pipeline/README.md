@@ -36,6 +36,7 @@ node pipeline/reconcile-players.mjs apply --from propositions.csv --write --jour
 - Un patronyme seul ne suffit jamais (score plafonné à 0,6), même identique. Un mot unique collé d'au moins 8 lettres identique à un nom complet (« ALEXANDREDUPONT ») vaut 0,9 (« nom complet collé », à relire).
 - Un score de 1 signifie « même graphie normalisée », pas une probabilité d'identité. Exception prudente : un mot unique d'au moins 8 lettres très proche (≥ 0,9) d'un nom complet collé est proposé comme « graphie compacte proche », à relire.
 - `--season` limite les propositions à la saison ; les contrôles utilisent tout l'historique des groupes.
+- Même équipe, même maillot, aucun match commun mais noms différents (surnom, prénom abrégé, OCR) : proposés en dernier, confiance « maillot », jamais acceptés sans relecture (page Validation, filtre « Même maillot, noms différents »).
 - Le seuil 0,82 est un filet de relecture, pas un seuil de fusion : rien n'est accepté automatiquement.
 - Ordre du CSV : sans blocage, même équipe, graphie compacte identique, même maillot, score.
 - Contrôles transitifs : une paire est étendue à tous les membres des clés existantes. Elle est bloquée si le groupe contient deux joueurs d'un même match, deux clés existantes distinctes ou deux clubs.

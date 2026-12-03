@@ -327,7 +327,9 @@ export function applyCorrections(ids, ops = []) {
 // les autres membres de leur groupe existant ; pas de rapprochement entre clubs
 // (signalé seulement avec crossTeam) ; le maillot n'est qu'un indice.
 // scope (facultatif) : player_id à proposer (ex. une saison). Les contrôles utilisent toujours toutes les identités.
-export function candidatePairs(ids, {threshold = 0.82, crossTeam = false, crossTeamThreshold = 0.95, scope = null} = {}) {
+// sameJersey : propose aussi, même équipe, les paires sous le seuil qui partagent un maillot et n'ont
+// aucun match commun (« même maillot, noms différents ») : surnoms, prénoms abrégés, OCR. Toujours à relire.
+export function candidatePairs(ids, {threshold = 0.82, crossTeam = false, crossTeamThreshold = 0.95, scope = null, sameJersey = false} = {}) {
   const groups = existingGroups(ids);
   const out = [];
   for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
@@ -340,20 +342,22 @@ export function candidatePairs(ids, {threshold = 0.82, crossTeam = false, crossT
     const sim = bestSimilarity(a, b);
     const jersey = overlap(a.jerseys, b.jerseys);
     const score = Math.min(1, sim.score + (jersey ? 0.03 : 0));
-    if (score < (sameTeam ? threshold : crossTeamThreshold)) continue;
+    const jerseyOnly = sameJersey && sameTeam && jersey && score < threshold;
+    if (!jerseyOnly && score < (sameTeam ? threshold : crossTeamThreshold)) continue;
     const compact = [...a.names.keys()].some(x => [...b.names.keys()].some(y => sameCompact(x, y)));
     const problems = groupProblems([...expand(a, groups), ...expand(b, groups)]);
     out.push({
       score: Math.round(score * 1000) / 1000,
-      confidence: problems.length ? 'bloquée' : score >= 0.97 && sameTeam ? 'haute' : score >= 0.9 ? 'moyenne' : 'faible',
+      confidence: problems.length ? 'bloquée' : jerseyOnly ? 'maillot' : score >= 0.97 && sameTeam ? 'haute' : score >= 0.9 ? 'moyenne' : 'faible',
       scope: sameTeam ? 'même équipe' : 'inter-clubs (non applicable)',
-      reason: sim.reason + (jersey ? ', même maillot' : ''),
+      reason: jerseyOnly ? 'même maillot, noms différents' : sim.reason + (jersey ? ', même maillot' : ''),
+      jerseyOnly,
       compact, jersey, problems,
       a, b,
     });
   }
   // Ordre de relecture : sans conflit, même équipe, graphie compacte, maillot, score.
-  const rank = p => [p.problems.length ? 1 : 0, p.scope === 'même équipe' ? 0 : 1, p.compact ? 0 : 1, p.jersey ? 0 : 1, -p.score];
+  const rank = p => [p.jerseyOnly ? 1 : 0, p.problems.length ? 1 : 0, p.scope === 'même équipe' ? 0 : 1, p.compact ? 0 : 1, p.jersey ? 0 : 1, -p.score];
   return out.sort((x, y) => { const rx = rank(x), ry = rank(y); for (let k = 0; k < rx.length; k++) if (rx[k] !== ry[k]) return rx[k] - ry[k]; return x.a.name.localeCompare(y.a.name); });
 }
 

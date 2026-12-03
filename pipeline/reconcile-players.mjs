@@ -70,7 +70,7 @@ const COLS = ['decision', 'action', 'revision', 'score', 'confiance', 'portee', 
 if (cmd === 'report') {
   const out = opt('out');
   if (!out) throw Error('--out fichier.csv requis');
-  const pairs = candidatePairs(ids, {threshold: Number(opt('threshold') ?? 0.82), crossTeam: flag('cross-team'), scope: data.scope});
+  const pairs = candidatePairs(ids, {threshold: Number(opt('threshold') ?? 0.82), crossTeam: flag('cross-team'), scope: data.scope, sameJersey: true});
   const fmt = p => ({team: [...p.teams].join('+'), jerseys: [...p.jerseys].join(' '), n: p.matches.size});
   const lines = pairs.map(({score, confidence, scope, reason, a, b, ...rest}) => {
     const fa = fmt(a), fb = fmt(b);
@@ -99,7 +99,7 @@ if (cmd === 'apply') {
     } else if (yes(r.decision) || no(r.decision)) decisions.push({id: [r.id_a, r.id_b].sort().join('|'), decision: yes(r.decision) ? 'yes' : 'no'});
   }
   // Mêmes candidats et même évaluation que la simulation de la page : refus, chaînes, corrections, provenance.
-  const pairs = candidatePairs(ids, {crossTeam: true});
+  const pairs = candidatePairs(ids, {crossTeam: true, sameJersey: true});
   const rev = evaluateReview({ids, pairs, data, decisions, corrections});
   if (rev.error) { console.error(rev.error + '. Rien n\'est appliqué.'); process.exit(1); }
   const template = opt('source-url') ?? 'https://drive.google.com/file/d/{source_id}/view';
