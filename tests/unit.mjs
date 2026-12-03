@@ -363,6 +363,21 @@ test('saison : propositions limitées, contrôles sur tout l’historique', () =
   assert.equal(pairs.length, 1, 'seules les identités du périmètre sont proposées');
 });
 
+test('nom collé autour d’un prénom connu, faute dans le patronyme : proposé, plafonné', () => {
+  for (const [a, b] of [['OMARKEDA', 'Omar Kada'], ['KEDAOMAR', 'KADAOmar'], ['OMARKEDA', 'OMARKADA']]) {
+    const r = idn.nameSimilarity(a, b);
+    assert.ok(r.score >= 0.82 && r.score <= 0.9, a + ' / ' + b + ' ' + r.score);
+    assert.ok(r.reason.startsWith('nom collé, prénom reconnu'));
+  }
+  // MOHAMADOU n'est pas MOHAMAD + OU… : « MOHAMADOUFALLE » = « MOUHAMADOU FALLE ».
+  assert.deepEqual(idn.nameTokens('MOHAMADOUFALLE'), ['MOUHAMADOU', 'FALLE']);
+  assert.deepEqual(idn.nameTokens('MOHAMADALI'), ['MOHAMED', 'ALI']);
+  assert.ok(idn.nameSimilarity('MOHAMADOFALLE', 'Falle Mouhamadou').score >= 0.9);
+  // Prénom seul en commun : jamais suffisant.
+  assert.ok(idn.nameSimilarity('OMARKEDA', 'Omar Zaied').score <= 0.6);
+  assert.ok(idn.nameSimilarity('OMARKEDA', 'Omar Ben Ali').score <= 0.6);
+});
+
 test('initiales et patronyme seul : jamais une preuve', () => {
   const sim = (x, y) => idn.nameSimilarity(x, y).score;
   assert.ok(sim('A. DUPONT', 'B. DUPONT') < 0.82, 'initiales incompatibles');

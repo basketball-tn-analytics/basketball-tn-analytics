@@ -31,6 +31,7 @@ node pipeline/reconcile-players.mjs apply --from propositions.csv --write --jour
 ```
 
 - Normalisation (`pipeline/identity.mjs`) : accents, casse, ordre NOM Prénom / Prénom NOM, particules collées (Ben Ali = Benali), préfixes de prénom collés (Medamine = Mohamed Amine ; MED n'est découpé que devant un second prénom connu, « Meddeb » reste un patronyme), graphie compacte sans espace dans tous les ordres, calculée aussi sur les mots bruts avant synonymes, initiales, variantes de translittération. Toutes les orthographes d'une identité sont comparées.
+- Noms collés autour d'un prénom connu (« OMARKEDA » face à « Omar Kada », exemple fictif) : découpés en repli quand le patronyme a une faute, score plafonné à 0,9 (à relire). « MOHAMADOU » / « MOUHAMADOU » / « MAMADOU » sont des prénoms entiers, jamais découpés en « MOHAMED » + « OU… ».
 - Initiales : une initiale incompatible (A. / B.) annule la correspondance ; une initiale compatible (A. / Alexandre) est plafonnée à 0,88, jamais « haute ».
 - Un patronyme seul ne suffit jamais (score plafonné à 0,6), même identique. Un mot unique collé d'au moins 8 lettres identique à un nom complet (« ALEXANDREDUPONT ») vaut 0,9 (« nom complet collé », à relire).
 - Un score de 1 signifie « même graphie normalisée », pas une probabilité d'identité. Exception prudente : un mot unique d'au moins 8 lettres très proche (≥ 0,9) d'un nom complet collé est proposé comme « graphie compacte proche », à relire.

@@ -19,6 +19,7 @@ const SYNONYMS = new Map(Object.entries({
   RADHOUANE: 'RADHOUANE', RADHWANE: 'RADHOUANE', RADWAN: 'RADHOUANE', REDOUANE: 'RADHOUANE',
   FIRAS: 'FIRAS', FERAS: 'FIRAS',
   IHEB: 'IHEB', IHAB: 'IHEB',
+  MOUHAMADOU: 'MOUHAMADOU', MOHAMADOU: 'MOUHAMADOU', MOHAMADO: 'MOUHAMADOU', MOUHAMADO: 'MOUHAMADOU', MAMADOU: 'MOUHAMADOU', MOHAMMADOU: 'MOUHAMADOU',
   BN: 'BEN', BIN: 'BEN', IBN: 'BEN',
 }));
 // Particules collées au mot suivant : « BEN ALI » = « BENALI », « EL AMRI » = « ELAMRI ».
@@ -32,10 +33,27 @@ export function stripAccents(s) {
 // MED n'est découpé que devant un second prénom connu : « MEDDEB » reste un patronyme.
 const GLUED = ['MOHAMMED', 'MOHAMMAD', 'MUHAMMAD', 'MOHAMAD', 'MOHAMED'];
 const SECOND_NAMES = new Set(['AMINE', 'AMIN', 'ALI', 'AZIZ', 'YASSINE', 'HEDI', 'KHALIL', 'SALAH', 'ANIS', 'RAMI', 'FEDI', 'TAHER', 'NOUR', 'ADEM', 'AYOUB', 'WAEL', 'ILYES', 'FARES', 'HABIB', 'SAMI', 'RAYEN', 'YOUSSEF', 'OUSSAMA', 'MALEK']);
+// Prénoms qui commencent comme MOHAMAD mais n'en sont pas : « MOHAMADOUFALLE » = « MOUHAMADOU FALLE », pas « MOHAMED OUFALLE ».
+const LONG_FIRST = ['MOHAMMADOU', 'MOUHAMADOU', 'MOHAMADOU', 'MOUHAMADO', 'MOHAMADO', 'MAMADOU'];
 function unglue(t) {
+  for (const p of LONG_FIRST) {
+    if (t === p) return [t];
+    if (t.startsWith(p) && t.length - p.length >= 3) return [p, t.slice(p.length)];
+  }
   for (const p of GLUED) if (t.startsWith(p) && t.length - p.length >= 3) return ['MOHAMED', t.slice(p.length)];
   if (t.startsWith('MED') && SECOND_NAMES.has(t.slice(3))) return ['MOHAMED', t.slice(3)];
   return [t];
+}
+// Mot unique collé (≥ 8 lettres) qui commence ou finit par un prénom connu : « OMARKEDA » = « OMAR KEDA ».
+// Utilisé seulement en repli dans nameSimilarity (score plafonné), jamais pour les clés.
+const FIRST_NAMES = new Set([...SECOND_NAMES, ...[...SYNONYMS.values()].filter(v => v !== 'BEN')]);
+function splitGlued(t) {
+  if (!t || t.length < 8) return null;
+  for (const f of FIRST_NAMES) {
+    if (t.startsWith(f) && t.length - f.length >= 4) return [f, t.slice(f.length)];
+    if (t.endsWith(f) && t.length - f.length >= 4) return [t.slice(0, -f.length), f];
+  }
+  return null;
 }
 // Mots bruts, sans synonymes ni découpage : protège l'identité exacte des graphies.
 const rawWords = raw => stripAccents(raw).toUpperCase().replace(/\(C\)/g, ' ').replace(/[^A-Z\s'.-]/g, ' ').split(/[\s'.-]+/).filter(t => t.length > 1);
@@ -141,6 +159,15 @@ export function nameSimilarity(rawA, rawB) {
     let best = 0;
     for (const f of compactFormsOf(longWords)) best = Math.max(best, ratio(short[0], f));
     if (short[0].length >= 8 && best >= 0.9) return {score: Math.round(best * 0.95 * 1000) / 1000, reason: 'graphie compacte proche'};
+    // Nom collé autour d'un prénom connu, avec une faute dans le patronyme : on découpe et on compare.
+    const cut = splitGlued(short[0]);
+    if (cut) {
+      const other = longWords.length === 1 ? (splitGlued(longWords[0]) ?? longWords) : longWords;
+      if (other.length >= 2) {
+        const r = nameSimilarity(cut.join(' '), other.join(' '));
+        if (r.score >= 0.82) return {score: Math.min(0.9, r.score), reason: 'nom collé, prénom reconnu (' + r.reason + ')'};
+      }
+    }
     return {score: Math.min(0.6, best), reason: 'patronyme seul'};
   }
   const used = new Set();
