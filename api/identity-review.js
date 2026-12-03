@@ -17,7 +17,7 @@ function pairId(a,b) { return [a,b].sort().join('|'); }
 async function context(data, engine) {
   const lib=engine || await import('../pipeline/identity.mjs');
   const ids=lib.identities(data);
-  const pairs=lib.candidatePairs(ids,{crossTeam:true});
+  const pairs=lib.candidatePairs(ids,{crossTeam:true,sameJersey:true});
   return {lib,ids,pairs,revision:revisionOf(data)};
 }
 function report(ctx,data) {

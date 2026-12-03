@@ -363,6 +363,35 @@ test('saison : propositions limitées, contrôles sur tout l’historique', () =
   assert.equal(pairs.length, 1, 'seules les identités du périmètre sont proposées');
 });
 
+test('nom collé autour d’un prénom connu, faute dans le patronyme : proposé, plafonné', () => {
+  for (const [a, b] of [['OMARKEDA', 'Omar Kada'], ['KEDAOMAR', 'KADAOmar'], ['OMARKEDA', 'OMARKADA']]) {
+    const r = idn.nameSimilarity(a, b);
+    assert.ok(r.score >= 0.82 && r.score <= 0.9, a + ' / ' + b + ' ' + r.score);
+    assert.ok(r.reason.startsWith('nom collé, prénom reconnu'));
+  }
+  // MOHAMADOU n'est pas MOHAMAD + OU… : « MOHAMADOUFALLE » = « MOUHAMADOU FALLE ».
+  assert.deepEqual(idn.nameTokens('MOHAMADOUFALLE'), ['MOUHAMADOU', 'FALLE']);
+  assert.deepEqual(idn.nameTokens('MOHAMADALI'), ['MOHAMED', 'ALI']);
+  assert.ok(idn.nameSimilarity('MOHAMADOFALLE', 'Falle Mouhamadou').score >= 0.9);
+  // Prénom seul en commun : jamais suffisant.
+  assert.ok(idn.nameSimilarity('OMARKEDA', 'Omar Zaied').score <= 0.6);
+  assert.ok(idn.nameSimilarity('OMARKEDA', 'Omar Ben Ali').score <= 0.6);
+});
+
+test('même équipe + même maillot, noms différents : proposé seulement avec sameJersey, à relire', () => {
+  const row = (match_id, player_id, jersey, source_name) => ({match_id, team_code: 'AAA', player_id, jersey, source_name, source_id: 's' + match_id});
+  const rows = [row(1, 'w1', '7', 'Wahib Zorgati'), row(2, 'w2', '7', 'Karim Zorgati'), row(3, 'w3', '9', 'Karim Zorgati Bis'), row(1, 'w4', '7', 'Sami Trad')];
+  const ids = idn.identities({playerStats: rows});
+  assert.ok(!idn.candidatePairs(ids).some(p => p.jerseyOnly));
+  const pairs = idn.candidatePairs(ids, {sameJersey: true});
+  const p = pairs.find(x => [x.a.player_id, x.b.player_id].sort().join() === 'w1,w2');
+  assert.ok(p && p.jerseyOnly && p.confidence === 'maillot' && p.reason === 'même maillot, noms différents');
+  // Jamais deux joueurs du même match (w1 et w4 sont sur la feuille du match 1).
+  assert.ok(!pairs.some(x => [x.a.player_id, x.b.player_id].sort().join() === 'w1,w4'));
+  // Ces paires passent en dernier dans l'ordre de relecture.
+  assert.equal(pairs[pairs.length - 1].jerseyOnly, true);
+});
+
 test('initiales et patronyme seul : jamais une preuve', () => {
   const sim = (x, y) => idn.nameSimilarity(x, y).score;
   assert.ok(sim('A. DUPONT', 'B. DUPONT') < 0.82, 'initiales incompatibles');

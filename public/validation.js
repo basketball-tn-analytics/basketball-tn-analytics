@@ -33,7 +33,7 @@ function person(p,letter){
 function decide(p,value){if(busy||value==='yes'&&blocked(p))return;if(value==='clear')decisions.delete(p.id);else decisions.set(p.id,value);invalidate();message('Décision enregistrée dans cette session. Simule avant export.');render()}
 function pairCard(p){
  const n=el('article',null,'panel review-pair'),top=el('div',null,'review-pair-top');
- top.append(el('span',label(p),'review-tag'),el('span',p.scope,'review-tag'),el('span',p.confidence,'review-tag'),el('span',(p.score*100).toFixed(1)+' % similarité','review-score'));
+ top.append(el('span',label(p),'review-tag'),el('span',p.scope,'review-tag'),el('span',p.confidence==='maillot'?'même maillot, noms différents':p.confidence,'review-tag'),el('span',(p.score*100).toFixed(1)+' % similarité','review-score'));
  const sides=el('div',null,'review-sides');sides.append(person(p.a,'A'),person(p.b,'B'));
  n.append(top,sides,el('p',p.reason,'muted'));if(blocked(p))n.append(el('p',p.problems.join(' · ')||'Inter-clubs non applicable','review-block'));
  const bottom=el('div',null,'review-pair-bottom'),actions=el('div');bottom.append(el('span',priority(p)?'Priorité : graphie + maillot':'À contrôler','muted'),actions);
