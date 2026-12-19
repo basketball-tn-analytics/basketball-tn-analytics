@@ -158,6 +158,10 @@ try {
     const [dl] = await Promise.all([page.waitForEvent('download', {timeout: 8000}).catch(() => null), page.click('[data-share="top"]')]);
     if (!dl || !/\.png$/.test(dl.suggestedFilename())) fail(`public ${viewport.width}px : carte « Top 5 » non générée`);
     else { const size = (await fs.promises.stat(await dl.path())).size; if (size < 20000) fail(`public ${viewport.width}px : carte « Top 5 » vide (${size} o)`); }
+    await page.click('[data-tab="player"]');
+    const [pdl] = await Promise.all([page.waitForEvent('download', {timeout: 8000}).catch(() => null), page.click('[data-share="player"]')]);
+    if (!pdl) fail(`public ${viewport.width}px : carte joueur non générée`);
+    await page.click('[data-tab="home"]');
     await page.click('[data-game]');
     if (!(await page.evaluate(() => location.hash)).includes('tab=game')) fail(`public ${viewport.width}px : lien « Fiche du match » inopérant`);
     const status = await page.evaluate(() => fetch('/api/models?kind=win-factors&season=2026-2027').then(r => r.status));

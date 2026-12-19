@@ -863,7 +863,7 @@ function render(){
      const ref=state.reference==='team'?m.prs.filter(r=>r.team_code===a.team):m.prs;
      const base=stats(ref);
      let rs=a.rs.slice().sort((x,y)=>m.matchMap.get(x.match_id).round_no-m.matchMap.get(y.match_id).round_no).slice(-Number(state.last));
-     body=panel('Performance par match',kpis([['Matchs',a.games],['Points',fmt(a.points)],['Rebonds',fmt(a.reb)],['Passes',fmt(a.assists)],['Minutes',time(a.seconds_played)]])+table(headers,[statRow(a)]))+
+     body='<div class="share-row">'+shareBtn('player')+'</div>'+panel('Performance par match',kpis([['Matchs',a.games],['Points',fmt(a.points)],['Rebonds',fmt(a.reb)],['Passes',fmt(a.assists)],['Minutes',time(a.seconds_played)]])+table(headers,[statRow(a)]))+
      '<div class="two">'+panel('Index de performance vs moyenne',field('reference','Référence',[opt('team','Équipe'),opt('league','Championnat')])+radar(a,null,base))+panel('Tendance des derniers matchs',field('trend','Indicateur',metrics.map(([k,l])=>opt(k,l)))+field('last','Nombre de matchs',[opt('5'),opt('10'),opt('17')])+trend([{name:a.name,color:'#1d428a',values:rs.map(r=>stats([r])[state.trend])}],rs.map(r=>'J'+m.matchMap.get(r.match_id).round_no),state.trend))+'</div>'+
      (b?'<div class="two">'+panel('Comparaison des joueurs',compare(a,b))+panel('Index comparatif (moyenne ligue)',radar(a,b,stats(m.prs)))+'</div>':'')+
      panel('Splits',playerSplits(a,m))+panel('Game log · '+a.name,playerGameLog(a,m))+(b?panel('Comparaison '+(c?'à trois':'côte à côte'),playerCompare([a,b,c].filter(Boolean),m)):'')+playerClusterPanel(a);
@@ -939,7 +939,16 @@ function homeScreen(m){
   '<div class="two"><section class="panel"><div class="panel-head"><h2>Top 5 de la journée</h2>'+(sm.top.length?shareBtn('top'):'')+'</div>'+top+'<p class="muted">Classés par évaluation FIBA (points + rebonds + passes + interceptions + contres − tirs manqués − pertes).</p></section>'+
   '<section class="panel"><div class="panel-head"><h2>Classement</h2>'+shareBtn('standings')+'</div>'+mini+'<p><a href="#tab=standings" data-goto="standings">Classement complet</a></p></section></div>';
 }
+// Carte joueur : moyennes de la saison et rang en Pro A (joueurs avec au moins 3 matchs).
+function playerCard(){
+ const m=model(),a=m.players.find(p=>p.key===state.player);if(!a)return null;
+ const pool=m.players.filter(p=>p.games>=3);
+ const rank=k=>{if(a.games<3||!Number.isFinite(a[k]))return '';const r=1+pool.filter(p=>Number.isFinite(p[k])&&p[k]>a[k]).length;return r===1?'1er de Pro A':r+'e de Pro A'};
+ const row=(l,k,u='',strong=false)=>({left:l,sub:rank(k)||undefined,right:display(a[k],k)+u,strong});
+ return {title:a.name,subtitle:teamName(a.team)+' · Pro A '+state.season+' · '+a.games+' match'+(a.games>1?'s':''),rows:[row('Points par match','points','',true),row('Rebonds par match','reb'),row('Passes par match','assists'),row('Interceptions par match','steals'),{left:'Adresse aux tirs',right:display(a.fg_pct,'fg_pct')},{left:'À 3 points',right:display(a.tp_pct,'tp_pct')},{left:'True shooting',right:display(a.ts_pct,'ts_pct')}],note:'Moyennes par match · box scores FIBA validés'};
+}
 function homeCard(kind){
+ if(kind==='player')return playerCard();
  const {sm,table:t,season}=homeCache,sub='Journée '+sm.round+' · Pro A '+season;
  if(kind==='results')return {title:'Résultats',subtitle:sub,rows:sm.games.map(g=>({left:teamName(g.home_team)+' – '+teamName(g.away_team),right:(g.home_score??'—')+' – '+(g.away_score??'—'),strong:true}))};
  if(kind==='top')return {title:'Top 5 de la journée',subtitle:sub,rows:sm.top.map((p,i)=>({left:(i+1)+'. '+p.name,sub:p.team+' · '+fmt(p.points,0)+' pts · '+fmt(p.reb,0)+' reb · '+fmt(p.assists,0)+' pd',right:fmt(p.eval,0)+' éval',strong:i===0})),note:'Évaluation FIBA · stats officielles des feuilles de match'};
@@ -947,9 +956,9 @@ function homeCard(kind){
 }
 document.addEventListener('click',async e=>{
  const g=e.target.closest('[data-game]');if(g&&data){tab='game';state.game=g.dataset.game;render();scrollTo(0,0);return}
- const b=e.target.closest('[data-share]');if(!b||!homeCache)return;
+ const b=e.target.closest('[data-share]');if(!b||(!homeCache&&b.dataset.share!=='player'))return;
  const label=b.textContent;b.disabled=true;b.textContent='Image en cours…';
- try{const r=await shareCard(homeCard(b.dataset.share),'basketball-tn-'+b.dataset.share+'-j'+homeCache.sm.round+'.png');b.textContent=r==='downloaded'?'Image téléchargée':label}catch{b.textContent='Échec, réessayer'}finally{b.disabled=false;setTimeout(()=>{if(b.isConnected)b.textContent=label},2500)}
+ try{const card=homeCard(b.dataset.share);if(!card)throw Error('vide');const name=b.dataset.share==='player'?'basketball-tn-'+state.player.replace(/[^a-z0-9]+/gi,'-').toLowerCase():'basketball-tn-'+b.dataset.share+'-j'+homeCache.sm.round;const r=await shareCard(card,name+'.png');b.textContent=r==='downloaded'?'Image téléchargée':label}catch{b.textContent='Échec, réessayer'}finally{b.disabled=false;setTimeout(()=>{if(b.isConnected)b.textContent=label},2500)}
 });
 // ---- Accès public / espace pro ----
 function proLockScreen(){
