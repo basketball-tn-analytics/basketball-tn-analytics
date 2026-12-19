@@ -1,6 +1,8 @@
 // Espace public en trois langues : français (référence), arabe et anglais. t() renvoie le texte français
 // tel quel quand aucune traduction n'existe, donc un écran non traduit reste lisible.
 // Pour tout nouveau texte public : ajouter l'entrée dans AR et dans EN.
+import {UI} from './i18n-ui.js';
+
 export const AR = {
   'Homme du match': 'رجل المباراة',
   // En-têtes visuels
@@ -85,6 +87,95 @@ export function initLang() {
 }
 export function setLang(l) { lang = LANGS.includes(l) ? l : 'fr'; try { localStorage.setItem(KEY, lang); } catch {} }
 export const t = s => (lang === 'ar' ? AR[s] : lang === 'en' ? EN[s] : null) || s;
+
+// ---- Traduction des textes construits à la volée ----
+// Modèles de i18n-ui.js : # = nombre, @ = code d'équipe, valeurs remises dans l'ordre.
+const PREFIX = [['Trier par ', 'ترتيب حسب ', 'Sort by ']];
+const NUM = /(?<![\d\p{L}])[-+−]?\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/gu;
+let codeRe = null;
+export function setTeamCodes(codes) {
+  const c = [...new Set(codes)].filter(x => x && /^[A-Z0-9]{2,5}$/.test(x)).sort((a, b) => b.length - a.length);
+  codeRe = c.length ? new RegExp('(?<![\\p{L}\\d])(?:' + c.join('|') + ')(?![\\p{L}\\d])', 'gu') : null;
+}
+const exact = (s, l) => (l === 'ar' ? AR[s] : EN[s]) ?? UI[s]?.[l === 'ar' ? 0 : 1];
+function templ(s, l) {
+  const hit = exact(s, l); if (hit != null) return hit;
+  for (const [fr, ar, en] of PREFIX) if (s.startsWith(fr)) { const r = s.slice(fr.length); return (l === 'ar' ? ar : en) + (templ(r, l) ?? r); }
+  const vals = [], codes = [];
+  let k = codeRe ? s.replace(codeRe, m => (codes.push(m), '@')) : s;
+  k = k.replace(NUM, m => (vals.push(m), '#'));
+  if (k === s || !/[#@]/.test(k)) return null;
+  const tr = exact(k, l); if (tr == null) return null;
+  let i = 0, j = 0;
+  return tr.replace(/[#@]/g, c => c === '#' ? vals[i++] ?? '' : codes[j++] ?? '');
+}
+const SEP = /(\s*[·|;—]\s*|\s+–\s+|\s*:\s+|\s+\/\s+|\s*[()]\s*)/;
+function piece(s, l) {
+  const [, a, core, z] = s.match(/^(\s*)([\s\S]*?)([\s.:…,]*)$/);
+  if (!core || !/\p{L}/u.test(core)) return null;
+  const zt = z.trimEnd(), r2 = zt ? templ(core + zt, l) : null; if (r2 != null) return a + r2 + z.slice(zt.length);
+  const r = templ(core, l); return r == null ? null : a + r + z;
+}
+// Textes déjà traduits par t() au rendu : ne pas les retraduire (ex. 'Bilan' → 'Record', qui est aussi une clé française).
+const done = {};
+const isDone = (s, l) => (done[l] ??= new Set([...Object.values(l === 'ar' ? AR : EN), ...Object.values(UI).map(v => v[l === 'ar' ? 0 : 1])])).has(s.trim());
+export function translateText(s, l = lang) {
+  if (l === 'fr' || !s || !/\p{L}{2,}/u.test(s) || isDone(s, l)) return s;
+  const whole = piece(s, l); if (whole != null) return whole;
+  const parts = s.split(SEP); if (parts.length < 2) return s;
+  let changed = false;
+  const out = parts.map((p, i) => { if (i % 2) return p; const r = piece(p, l); if (r == null) return p; changed = true; return r; });
+  return changed ? out.join('') : s;
+}
+// Applique la langue à tout le document, y compris ce que les onglets ajoutent ensuite.
+const ATTRS = ['placeholder', 'aria-label', 'title', 'data-tip', 'alt'];
+const origText = new WeakMap(), origAttr = new WeakMap();
+const SKIP = 'script,style,textarea,code,[data-no-tr],[contenteditable]';
+function trNode(n) {
+  const el = n.parentElement; if (!el || el.closest(SKIP)) return;
+  const prev = origText.get(n);
+  const src = prev && n.textContent === prev.out ? prev.src : n.textContent;
+  const out = translateText(src);
+  if (out !== src) { origText.set(n, {src, out}); if (n.textContent !== out) n.textContent = out; }
+  else if (prev) { origText.delete(n); if (n.textContent !== src) n.textContent = src; }
+}
+function trEl(el) {
+  if (el.closest(SKIP)) return;
+  let o = origAttr.get(el); if (!o) origAttr.set(el, o = {});
+  for (const a of ATTRS) {
+    const v = el.getAttribute(a); if (v == null) continue;
+    const src = o[a] && v === o[a].out ? o[a].src : v, out = translateText(src);
+    o[a] = {src, out}; if (v !== out) el.setAttribute(a, out);
+  }
+  if ((el.tagName === 'INPUT' && (el.type === 'button' || el.type === 'submit'))) {
+    const v = el.value, src = o.value && v === o.value.out ? o.value.src : v, out = translateText(src);
+    o.value = {src, out}; if (v !== out) el.value = out;
+  }
+}
+function walk(root) {
+  if (root.nodeType === 3) return trNode(root);
+  if (root.nodeType !== 1) return;
+  trEl(root);
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  while (w.nextNode()) { const n = w.currentNode; n.nodeType === 3 ? trNode(n) : trEl(n); }
+}
+let observer = null, busy = false;
+export function translateDocument(root = document.body) {
+  if (typeof MutationObserver === 'undefined' || !root) return;
+  busy = true; try { walk(root); } finally { busy = false; }
+  if (observer) return;
+  observer = new MutationObserver(list => {
+    if (busy) return; busy = true;
+    try {
+      for (const m of list) {
+        if (m.type === 'characterData') trNode(m.target);
+        else if (m.type === 'attributes') trEl(m.target);
+        else m.addedNodes.forEach(walk);
+      }
+    } finally { busy = false; observer.takeRecords(); }
+  });
+  observer.observe(root, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS});
+}
 // Texte propre à chaque langue : L({fr, ar, en}), le français en repli.
 export const L = o => o[lang] ?? o.fr;
 // Dates : chiffres latins (usage courant en Tunisie) dans toutes les langues.

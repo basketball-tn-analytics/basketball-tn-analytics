@@ -5,9 +5,9 @@ import {fansScreen,fanRounds,initFans,resetFans} from './fans.js';
 import {roundSummary} from './home.js';
 import {project} from './projection.js';
 import {shareCard} from './share.js';
-import {t,L as pick,lang,initLang,setLang,locale} from './i18n.js';
+import {t,L as pick,lang,initLang,setLang,locale,setTeamCodes,translateDocument} from './i18n.js';
 import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel,logoImg} from './profiles.js';
-import {hero,crest,medal,clubColor} from './visual.js';
+import {hero,crest,medal,clubColor,CLUB_COLORS} from './visual.js';
 initLang();
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -967,7 +967,7 @@ function teamHero(code,m,w,n,pf,pa){
   if(st.every(r=>r.pa>=sr.pa))b.push('🛡️ '+t('Meilleure défense'));
  }
  const d=pf-pa;
- return hero({code,kicker:(sr?t('Rang')+' #'+(ri+1)+' · ':'')+state.season,title:teamName(code),sub:code,badges:b.map(esc),stats:[[w+'-'+(n-w),t('Bilan')],[fmt(pf),t('PTS marqués')],[fmt(pa),t('PTS encaissés')],[(d>0?'+':'')+fmt(d),t('Différentiel')]]});
+ return hero({code,kicker:(sr?t('Rang')+' \u2066#'+(ri+1)+'\u2069 · ':'')+'\u2066'+state.season+'\u2069',title:teamName(code),sub:code,badges:b.map(esc),stats:[[w+'-'+(n-w),t('Bilan')],[fmt(pf),t('PTS marqués')],[fmt(pa),t('PTS encaissés')],[(d>0?'+':'')+fmt(d),t('Différentiel')]]});
 }
 function playerHero(a,m){
  const b=[],mates=m.players.filter(p=>p.team===a.team),lg=m.players.filter(p=>p.games>=3).sort((x,y)=>(y.points??0)-(x.points??0));
@@ -1042,6 +1042,7 @@ function applyLang(){
  $('footer-text').textContent=FOOTER[lang]+' ';$('method-link').textContent=t('Méthode');$('report-error').textContent=pick({fr:'Signaler une erreur',ar:'الإبلاغ عن خطأ',en:'Report an error'});
  $('login-back').textContent=t('Retour aux stats publiques');$('login-submit').textContent=t('Accéder à l’espace pro');$('password-label').textContent=t('Mot de passe de l\'espace');
  document.querySelector('.skip').textContent=t('Aller au contenu');
+ translateDocument();
 }
 document.querySelectorAll('[data-lang]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.lang===lang)return;setLang(b.dataset.lang);applyLang();if(data&&!$('dashboard').hidden)render()}));
 applyLang();
@@ -1059,7 +1060,7 @@ function syncAccess(){
  $('access-badge').textContent=t(pub?'Accès public':'Espace pro');$('access-badge').className='access-badge '+(pub?'public':'pro');
 }
 function showDashboard(json,level,header){
- data=json;access=level;auth=header;modelCache.clear();resetFans();resetProfiles();$('login-error').textContent='';$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();
+ data=json;setTeamCodes([...(json.teams||[]).map(x=>x.code),...Object.keys(CLUB_COLORS)]);access=level;auth=header;modelCache.clear();resetFans();resetProfiles();$('login-error').textContent='';$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();
 }
 function showLogin(){
  $('dashboard').hidden=true;$('login').hidden=false;$('login-back').hidden=!publicOpen;$('password').focus?.();

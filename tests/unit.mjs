@@ -8,7 +8,8 @@ import {coverage, reportUrl, methodScreen} from '../public/method.js';
 import {memoryStore} from './fan-store.mjs';
 import {roundSummary, evaluation} from '../public/home.js';
 import {project, phi} from '../public/projection.js';
-import {AR, EN} from '../public/i18n.js';
+import {AR, EN, translateText, setTeamCodes} from '../public/i18n.js';
+import {UI} from '../public/i18n-ui.js';
 
 const require = createRequire(import.meta.url);
 const dna = require('../api/_lib/teamdna.js');
@@ -822,6 +823,20 @@ test('jeton fan haché, code public court sans texte libre', () => {
 test('langues : chaque texte traduit en arabe l’est aussi en anglais, et inversement', () => {
   assert.deepEqual(Object.keys(AR).filter(k => !(k in EN)), []);
   assert.deepEqual(Object.keys(EN).filter(k => !(k in AR)), []);
+});
+test('langues : modèles de l’interface complets et textes construits traduits', () => {
+  const count = (x, c) => x.split(c).length;
+  for (const [fr, v] of Object.entries(UI)) {
+    assert.equal(v.length, 2, fr);
+    for (const x of v) { assert.ok(x, fr); assert.equal(count(x, '#'), count(fr, '#'), fr); assert.equal(count(x, '@'), count(fr, '@'), fr); }
+  }
+  setTeamCodes(['AAA', 'BBB']);
+  assert.equal(translateText('AAA · J10 · V 90–80 vs BBB · bilan 4-6', 'en'), 'AAA · R10 · W 90–80 vs BBB · record 4-6');
+  assert.equal(translateText('Classement', 'ar'), AR['Classement']);
+  assert.equal(translateText('Trier par PTS', 'en'), 'Sort by PTS');
+  assert.equal(translateText('Joueur Fictif', 'en'), 'Joueur Fictif');
+  assert.equal(translateText('Classement', 'fr'), 'Classement');
+  assert.equal(translateText(EN['Bilan'], 'en'), EN['Bilan']);
 });
 
 {
