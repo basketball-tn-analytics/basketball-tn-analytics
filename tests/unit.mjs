@@ -5,6 +5,7 @@ import {phaseLabel, comparePhases, isKnownPhase, normalizePhase} from '../public
 import {mockData} from './mock-data.mjs';
 import * as idn from '../pipeline/identity.mjs';
 import {coverage, reportUrl, methodScreen} from '../public/method.js';
+import {memoryStore} from './fan-store.mjs';
 import {roundSummary, evaluation} from '../public/home.js';
 
 const require = createRequire(import.meta.url);
@@ -631,5 +632,114 @@ test('accueil : dernière journée, top 5 par évaluation, leaders', () => {
   assert.equal(roundSummary(d, 'S', 1).top[0].name, 'Nom a');
   assert.equal(roundSummary(d, 'T'), null);
 });
+
+
+// ---- Espace fans ----
+const fans = require('../api/_lib/fans.js');
+const fanHandle = require('../api/fans.js').handle;
+const atest = async (name, fn) => { await fn(); n++; };
+const FAN_A = 'a'.repeat(32), FAN_B = 'b'.repeat(32), SALT = 'sel-de-test';
+
+test('points de pronostic : vainqueur 3, écart à 5 près +2', () => {
+  assert.equal(fans.scorePrediction({winner: 'home', margin: 10}, 80, 72), 5);
+  assert.equal(fans.scorePrediction({winner: 'home', margin: 20}, 80, 72), 3);
+  assert.equal(fans.scorePrediction({winner: 'home', margin: null}, 80, 72), 3);
+  assert.equal(fans.scorePrediction({winner: 'away', margin: 8}, 80, 72), 0);
+  assert.equal(fans.scorePrediction({winner: 'home'}, null, 72), null);
+});
+
+test('clôture des votes : minuit à Tunis, 7 jours après le dernier match', () => {
+  assert.equal(fans.roundCloses('2026-12-15'), '2026-12-22T23:00:00.000Z');
+});
+
+test('jeton fan haché, code public court sans texte libre', () => {
+  const k = fans.fanKey(SALT, FAN_A);
+  assert.match(k, /^[0-9a-f]{32}$/);
+  assert.notEqual(k, FAN_A);
+  assert.match(fans.fanCode(k), /^Fan [0-9A-F]{5}$/);
+});
+
+{
+  const d = mockData(), last = d.matches.filter(m => m.verified).at(-1);
+  // « Maintenant » = 2 jours après la dernière journée validée (round 23 dans les données simulées).
+  const now = Date.parse(last.played_on + 'T12:00:00Z') + 2 * 86400000;
+  const store = memoryStore(d), cast = (fanId, body, ip = '1.1.1.1', level = 'public') => fans.cast(store, SALT, {fanId, ip, level, body}, now);
+  const players = d.playerStats.filter(r => r.match_id === last.id).map(r => r.player_id);
+
+  await atest('vote MVP : joueur du match accepté, modifiable, hors match refusé', async () => {
+    assert.equal((await cast(FAN_A, {action: 'mvp', match_id: last.id, player_id: players[0]}))[0], 200);
+    assert.equal((await cast(FAN_A, {action: 'mvp', match_id: last.id, player_id: players[1]}))[0], 200);
+    assert.equal(store.tables.fan_mvp_votes.length, 1, 'un seul bulletin par appareil et par match');
+    assert.equal((await cast(FAN_B, {action: 'mvp', match_id: last.id, player_id: 'XYZ-1'}))[0], 400);
+    assert.equal((await cast('pas-un-jeton', {action: 'mvp', match_id: last.id, player_id: players[0]}))[0], 400);
+    const old = d.matches.find(m => m.round_no === 2);
+    assert.equal((await cast(FAN_B, {action: 'mvp', match_id: old.id, player_id: d.playerStats.find(r => r.match_id === old.id).player_id}))[0], 409, 'journée close');
+    const unverified = d.matches.find(m => !m.verified);
+    assert.equal((await cast(FAN_B, {action: 'mvp', match_id: unverified.id, player_id: d.playerStats.find(r => r.match_id === unverified.id).player_id}))[0], 409, 'feuille non validée');
+  });
+
+  await atest('équipe type : 5 joueurs distincts de la journée', async () => {
+    const round = d.matches.filter(m => m.round_no === last.round_no).flatMap(m => d.playerStats.filter(r => r.match_id === m.id).map(r => r.player_id));
+    const five = round.slice(0, 5);
+    assert.equal((await cast(FAN_A, {action: 'team', season: '2026-2027', round_no: last.round_no, player_ids: five}))[0], 200);
+    assert.equal((await cast(FAN_A, {action: 'team', season: '2026-2027', round_no: last.round_no, player_ids: five.slice(0, 4)}))[0], 400);
+    assert.equal((await cast(FAN_A, {action: 'team', season: '2026-2027', round_no: last.round_no, player_ids: [...five.slice(0, 4), five[0]]}))[0], 400);
+    assert.equal((await cast(FAN_A, {action: 'team', season: '2026-2027', round_no: last.round_no, player_ids: [...five.slice(0, 4), 'XYZ-9']}))[0], 400);
+  });
+
+  await atest('calendrier réservé au pro, pronostic clos au coup d’envoi', async () => {
+    const fx = {action: 'fixture', season: '2026-2027', round_no: 30, home_team: 'JSK', away_team: 'EST', tipoff_at: new Date(now + 86400000).toISOString()};
+    assert.equal((await cast(FAN_A, fx))[0], 401);
+    assert.equal((await cast(FAN_A, fx, '1.1.1.1', 'pro'))[0], 200);
+    assert.equal((await cast(FAN_A, {...fx, home_team: 'ZZZ'}, '1.1.1.1', 'pro'))[0], 400);
+    const id = store.tables.fixtures[0].id;
+    assert.equal((await cast(FAN_A, {action: 'predict', fixture_id: id, winner: 'home', margin: 8}))[0], 200);
+    assert.equal((await cast(FAN_B, {action: 'predict', fixture_id: id, winner: 'nul'}))[0], 400);
+    assert.equal((await cast(FAN_B, {action: 'predict', fixture_id: id, winner: 'away', margin: 0}))[0], 400);
+    assert.equal((await cast(FAN_A, {action: 'fixture-delete', id}, '1.1.1.1', 'pro'))[0], 409, 'pronostics existants');
+    const late = await fans.cast(store, SALT, {fanId: FAN_B, ip: '2.2.2.2', level: 'public', body: {action: 'predict', fixture_id: id, winner: 'away'}}, now + 2 * 86400000);
+    assert.equal(late[0], 409);
+  });
+
+  await atest('plafond de bulletins par adresse IP', async () => {
+    const m = d.matches.filter(x => x.round_no === last.round_no && x.verified)[0];
+    const p = d.playerStats.find(r => r.match_id === m.id).player_id;
+    let last429 = null;
+    for (let i = 0; i < fans.IP_CAP + 2; i++) last429 = (await cast(i.toString(16).padStart(32, 'c'), {action: 'mvp', match_id: m.id, player_id: p}, '9.9.9.9'))[0];
+    assert.equal(last429, 429);
+  });
+
+  await atest('résultats publics : décomptes sans jeton, classement après le match', async () => {
+    const id = store.tables.fixtures[0].id;
+    let r = await fans.results(store, {season: '2026-2027'}, now);
+    const f = r.fixtures.find(x => x.id === id);
+    assert.equal(f.open, true); assert.equal(f.tally.home, 1); assert.equal(f.result, null);
+    const rr = r.rounds.find(x => x.round_no === last.round_no);
+    assert.equal(rr.open, true);
+    assert.equal(rr.matches.find(x => x.match_id === last.id).ballots, 1);
+    assert.equal(rr.team.ballots, 1);
+    assert.ok(!JSON.stringify(r).includes(fans.fanKey(SALT, FAN_A)), 'aucune clé fan exposée');
+    // Le match se joue : JSK gagne de 9, le pronostic (JSK, 8) vaut 5 points.
+    d.matches.push({id: 999, season_code: '2026-2027', round_no: 30, home_team: 'JSK', away_team: 'EST', played_on: '2027-01-10', home_score: 80, away_score: 71, status: 'final', verified: false});
+    r = await fans.results(store, {season: '2026-2027'}, now);
+    assert.deepEqual(r.leaderboard[0], {code: fans.fanCode(fans.fanKey(SALT, FAN_A)), points: 5, played: 1, correct: 1});
+    assert.equal(r.fixtures.find(x => x.id === id).open, false);
+    d.matches.pop();
+  });
+
+  await atest('API : votes de l’appareil, saison invalide, corps illisible', async () => {
+    const req = (method, url, headers = {}, body) => ({method, url, headers, body});
+    let [status, body] = await fanHandle(store, SALT, req('GET', '/api/fans?season=2026-2027&mine=1', {'x-fan-id': FAN_A}), 'public', now);
+    assert.equal(status, 200);
+    assert.equal(body.mvp[String(last.id)], players[1]);
+    assert.equal(Object.keys(body.predictions).length, 1);
+    [status] = await fanHandle(store, SALT, req('GET', '/api/fans?season=abc'), 'public', now);
+    assert.equal(status, 400);
+    [status] = await fanHandle(store, SALT, req('POST', '/api/fans', {'x-fan-id': FAN_A}, '{pas du json'), 'public', now);
+    assert.equal(status, 400);
+    const [s2, out, cache] = await fanHandle(store, SALT, req('POST', '/api/fans?season=2026-2027', {'x-fan-id': FAN_B}, {action: 'mvp', match_id: last.id, player_id: players[2]}), 'public', now);
+    assert.equal(s2, 200); assert.equal(cache, 'private'); assert.equal(out.results.status, 'ok');
+  });
+}
 
 console.log(`${n} tests unitaires OK`);

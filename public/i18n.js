@@ -5,7 +5,8 @@ export const AR = {
   'La journée': 'الجولة', 'Classement': 'الترتيب', 'Stats': 'الإحصائيات', 'Leaders': 'المتصدرون', 'Joueurs': 'اللاعبون',
   'Équipes': 'الفرق', 'Matchs': 'المباريات', 'Scouting': 'تحليل المنافس', 'Coaching': 'التدريب', 'Impact collectif': 'التأثير الجماعي',
   'Lexique': 'المعجم', 'Méthode': 'المنهجية', 'Accès public': 'دخول عام', 'Espace pro': 'الفضاء المهني', 'Déconnexion': 'خروج',
-  'Validation joueurs': 'التحقق من اللاعبين', 'Aller au contenu': 'الانتقال إلى المحتوى',
+  'Validation joueurs': 'التحقق من اللاعبين', 'Fans': 'المشجعون', 'Espace fans': 'فضاء المشجعين',
+  'Vote pour le MVP de chaque match et l’équipe type de la journée, pronostique les prochains matchs.': 'صوّت لأفضل لاعب في كل مباراة ولتشكيلة الجولة، وتوقّع نتائج المباريات القادمة.', 'Voter →': 'صوّت ←', 'Aller au contenu': 'الانتقال إلى المحتوى',
   // Filtres
   'Saison': 'الموسم', 'Compétition': 'المسابقة', 'Phase': 'المرحلة', 'Journée': 'الجولة', 'Équipe': 'الفريق',
   'Équipe mise en avant': 'الفريق المميز', 'Dernière journée': 'آخر جولة', 'Toutes': 'الكل', 'Phase aller': 'مرحلة الذهاب', 'Phase retour': 'مرحلة الإياب',

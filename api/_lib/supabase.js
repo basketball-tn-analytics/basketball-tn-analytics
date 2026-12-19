@@ -79,4 +79,26 @@ async function loadPlayerData() {
   return {matches, rounds, teamStats, playerStats, links};
 }
 
-module.exports = {access, guard, cacheHeaders, reader, loadTeamData, loadPlayerData};
+// Stockage de l'espace fans (api/_lib/fans.js) : filtres d'égalité simples, upsert et suppression.
+// Seule écriture du dashboard ; limitée aux tables fan_* et fixtures.
+const WRITABLE = new Set(['fixtures', 'fan_mvp_votes', 'fan_team_votes', 'fan_predictions']);
+function supabaseStore() {
+  const {SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY} = process.env;
+  const base = SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/';
+  const headers = {apikey: SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json'};
+  if (!SUPABASE_SERVICE_ROLE_KEY.startsWith('sb_secret_')) headers.Authorization = 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY;
+  const read = reader();
+  const where = filter => Object.fromEntries(Object.entries(filter).map(([k, v]) => [k, 'eq.' + v]));
+  const write = async (method, table, query, body, prefer) => {
+    if (!WRITABLE.has(table)) throw Error('Table non modifiable : ' + table);
+    const response = await fetch(base + table + '?' + new URLSearchParams(query), {method, headers: {...headers, Prefer: prefer}, body: body && JSON.stringify(body), signal: AbortSignal.timeout(12000)});
+    if (!response.ok) throw Error('Database write failed: ' + table + ' ' + response.status);
+  };
+  return {
+    rows: (table, filter, select) => read(table, select, select.split(',')[0], where(filter)),
+    upsert: (table, row, conflict) => write('POST', table, {on_conflict: conflict}, [row], 'resolution=merge-duplicates,return=minimal'),
+    remove: (table, filter) => write('DELETE', table, where(filter), null, 'return=minimal'),
+  };
+}
+
+module.exports = {access, guard, cacheHeaders, reader, supabaseStore, loadTeamData, loadPlayerData};

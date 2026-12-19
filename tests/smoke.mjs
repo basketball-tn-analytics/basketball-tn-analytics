@@ -7,9 +7,11 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {mockData} from './mock-data.mjs';
+import {memoryStore} from './fan-store.mjs';
 
 const require = createRequire(import.meta.url);
 const {compute, PUBLIC_KINDS} = require('../api/models.js');
+const fanApi = require('../api/fans.js');
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PASSWORD = 'smoke-test';
@@ -17,6 +19,10 @@ const PASSWORD = 'smoke-test';
 const data = mockData();
 // Mode public simulé (équivalent de PUBLIC_ACCESS=1 côté Vercel), activé pour la seconde passe.
 let publicMode = false;
+// Espace fans en mémoire, « maintenant » figé 2 jours après la dernière journée validée ; un match à venir.
+const fanStore = memoryStore(data);
+const fanNow = Date.parse(data.matches.filter(m => m.verified).at(-1).played_on + 'T12:00:00Z') + 2 * 86400000;
+fanStore.tables.fixtures.push({id: 'fx-seed', season_code: '2026-2027', round_no: 25, home_team: 'JSK', away_team: 'EST', tipoff_at: new Date(fanNow + 3 * 86400000).toISOString()});
 const types = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'};
 const server = http.createServer((req, res) => {
   const pro = req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
@@ -25,6 +31,11 @@ const server = http.createServer((req, res) => {
     const q = new URL(req.url, 'http://local').searchParams;
     if (!pro && !(pub && PUBLIC_KINDS.has(q.get('kind')))) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
     return compute(q.get('kind'), {season: q.get('season') || undefined, phase: q.get('phase') || undefined, home: q.get('home') || undefined, away: q.get('away') || undefined, min_minutes: q.get('min_minutes') || undefined, k: q.get('k') || undefined}, async () => data)
+      .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); });
+  }
+  if (req.url.startsWith('/api/fans')) {
+    if (!pro && !pub) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
+    return fanApi.handle(fanStore, 'sel-smoke', req, pro ? 'pro' : 'public', fanNow)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); });
   }
   if (req.url.startsWith('/api/stats')) {
@@ -118,6 +129,38 @@ try {
     if (wfText.includes('n’a pas abouti')) fail(`${viewport.width}px · facteurs de victoire : erreur de l'endpoint`);
     if (!/Ton plus gros levier|Données insuffisantes/.test(wfText)) fail(`${viewport.width}px · facteurs de victoire : résultat absent`);
     if (/NaN|undefined|Infinity/.test(wfText)) fail(`${viewport.width}px · facteurs de victoire : valeur invalide`);
+    // Espace fans : vote MVP, équipe type (5 joueurs), pronostic, puis ajout d'un match au calendrier (pro).
+    await page.click('[data-tab="fans"]');
+    await page.selectOption('#f-fanRound', {index: 0}).catch(() => fail(`${viewport.width}px · fans : filtre Journée absent`));
+    await page.waitForSelector('form[data-fan-form="mvp"]', {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : formulaire MVP absent`));
+    if (await page.$('form[data-fan-form="mvp"]')) {
+      const mvpSel = await page.$eval('form[data-fan-form="mvp"] select', s => s.id);
+      await page.selectOption('#' + mvpSel, {index: 1});
+      await page.click('form[data-fan-form="mvp"] button[type=submit]');
+      await page.waitForFunction(() => document.querySelector('.fan-note.ok')?.textContent.includes('Vote enregistré'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : vote MVP non enregistré`));
+      if (!(await page.textContent('#content')).includes('Ton vote')) fail(`${viewport.width}px · fans : vote MVP non affiché`);
+    }
+    const picks = await page.$$('[data-fan-pick]');
+    for (const b of picks.slice(0, 6)) await b.check({force: true}).catch(() => {});
+    if ((await page.textContent('#fan-counter').catch(() => '')) !== '5 / 5') fail(`${viewport.width}px · fans : plus de 5 joueurs sélectionnables`);
+    await page.click('#fan-team-submit').catch(() => fail(`${viewport.width}px · fans : bouton équipe type absent`));
+    await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Équipe type enregistrée'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : équipe type non enregistrée`));
+    await page.click('form[data-fan-form="predict"] .fan-winner label:first-of-type span').catch(() => fail(`${viewport.width}px · fans : pronostic absent`));
+    await page.fill('form[data-fan-form="predict"] input[name=margin]', '7').catch(() => {});
+    await page.click('form[data-fan-form="predict"] button[type=submit]').catch(() => {});
+    await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Pronostic enregistré'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : pronostic non enregistré`));
+    if (!(await page.textContent('#content')).includes('Calendrier des matchs à venir')) fail(`${viewport.width}px · fans : calendrier pro absent`);
+    const fansText = await page.textContent('#content');
+    if (/NaN|undefined|Infinity|\[object/.test(fansText)) fail(`${viewport.width}px · fans : valeur invalide affichée`);
+    if (viewport.width > 1000) {
+      await page.fill('#fx-round', '26');
+      await page.selectOption('#fx-home', 'USM'); await page.selectOption('#fx-away', 'CA');
+      await page.fill('#fx-time', '2027-01-09T18:00');
+      await page.click('form[data-fan-form="fixture"] button[type=submit]');
+      await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Match ajouté'), null, {timeout: 5000}).catch(() => fail('fans : ajout au calendrier impossible'));
+      const fx = fanStore.tables.fixtures.find(f => f.round_no === 26);
+      if (fx?.tipoff_at !== '2027-01-09T17:00:00.000Z') fail('fans : heure de Tunis mal convertie (' + fx?.tipoff_at + ')');
+    }
     // L'état est conservé dans l'URL.
     await page.click('[data-tab="stats"]');
     if (!(await page.evaluate(() => location.hash)).includes('tab=stats')) fail('état non conservé dans l’URL');
@@ -149,6 +192,11 @@ try {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (overflow > 1) fail(`public ${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
     }
+    await page.click('[data-tab="fans"]');
+    await page.waitForSelector('form[data-fan-form="predict"]', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · fans : pronostics absents`));
+    if ((await page.textContent('#content')).includes('Calendrier des matchs à venir')) fail(`public ${viewport.width}px · fans : calendrier pro visible en public`);
+    const fxStatus = await page.evaluate(() => fetch('/api/fans', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Fan-Id': 'f'.repeat(32)}, body: JSON.stringify({action: 'fixture', season: '2026-2027', round_no: 40, home_team: 'JSK', away_team: 'CA', tipoff_at: '2027-02-01T18:00:00+01:00'})}).then(r => r.status));
+    if (fxStatus !== 401) fail(`public ${viewport.width}px : calendrier modifiable sans mot de passe (${fxStatus})`);
     await page.click('[data-tab="team"]');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Profils de jeu') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`public ${viewport.width}px · ACP : calcul jamais terminé`));
     // Accueil : carte partageable (téléchargée en headless) et lien vers la fiche du match.
