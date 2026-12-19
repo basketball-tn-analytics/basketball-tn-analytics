@@ -331,3 +331,11 @@ tr.fan-me td{background:var(--gold-soft);font-weight:700}
 @media (max-width:600px){.profile-head{flex-direction:column}.profile-img,.profile-img img,.profile-initials{width:88px;height:88px;flex-basis:auto}}
 .lang-switch{display:inline-flex;border:1px solid var(--border-strong);border-radius:8px;overflow:hidden}.lang-switch button{background:#fff;color:var(--ink);border:0;border-radius:0;padding:7px 11px;font-size:13px;font-weight:700;min-height:0;cursor:pointer}.lang-switch button+button{border-left:1px solid var(--border-strong)}.lang-switch button.active{background:var(--navy);color:#fff}.lang-switch button[lang=ar]{font-family:Cairo,Tahoma,sans-serif}
 [dir=rtl] .lang-switch button+button{border-left:0;border-right:1px solid var(--border-strong)}
+abbr.team-code{text-decoration:none;border:0;font-weight:700;letter-spacing:.02em;cursor:help}
+[dir=rtl] abbr.team-code{letter-spacing:0}
+/* Mobile d'abord : la colonne équipe (code à trois lettres) reste visible pendant le défilement horizontal. */
+@media (max-width:760px){
+ table.standings th:first-child,table.standings td:first-child,table.proj-table th:first-child,table.proj-table td:first-child{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 0 var(--border)}
+ table.standings tr.hl td:first-child{background:var(--navy-soft)}
+ [dir=rtl] table.standings th:first-child,[dir=rtl] table.standings td:first-child,[dir=rtl] table.proj-table th:first-child,[dir=rtl] table.proj-table td:first-child{left:auto;right:0}
+}
