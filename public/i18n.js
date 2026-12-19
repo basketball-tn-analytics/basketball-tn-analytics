@@ -2,6 +2,8 @@
 // tel quel quand aucune traduction n'existe, donc un écran non traduit reste lisible.
 // Pour tout nouveau texte public : ajouter l'entrée dans AR et dans EN.
 export const AR = {
+  // En-têtes visuels
+  'victoires de suite': 'انتصارات متتالية', 'Meilleure attaque': 'أفضل هجوم', 'Meilleure défense': 'أفضل دفاع', 'Rang': 'المركز', 'Bilan': 'الحصيلة', 'PTS marqués': 'النقاط المسجّلة', 'PTS encaissés': 'النقاط المقبولة', 'Différentiel': 'الفارق', 'Meilleur marqueur de l’équipe': 'أفضل مسجّل في الفريق', 'Top 10 marqueurs': 'أفضل 10 مسجّلين', 'Double-double': 'دبل-دبل', 'Record': 'الرقم القياسي', 'Terminé': 'انتهت',
   // Navigation et en-tête
   'La journée': 'الجولة', 'Classement': 'الترتيب', 'Stats': 'الإحصائيات', 'Leaders': 'المتصدرون', 'Joueurs': 'اللاعبون',
   'Équipes': 'الفرق', 'Matchs': 'المباريات', 'Scouting': 'تحليل المنافس', 'Coaching': 'التدريب', 'Impact collectif': 'التأثير الجماعي',
@@ -35,6 +37,8 @@ export const AR = {
 };
 
 export const EN = {
+  // En-têtes visuels
+  'victoires de suite': 'wins in a row', 'Meilleure attaque': 'Best offense', 'Meilleure défense': 'Best defense', 'Rang': 'Rank', 'Bilan': 'Record', 'PTS marqués': 'PTS scored', 'PTS encaissés': 'PTS allowed', 'Différentiel': 'Differential', 'Meilleur marqueur de l’équipe': 'Team top scorer', 'Top 10 marqueurs': 'Top 10 scorers', 'Double-double': 'Double-double', 'Record': 'Season high', 'Terminé': 'Final',
   // Navigation et en-tête
   'La journée': 'Matchday', 'Classement': 'Standings', 'Stats': 'Stats', 'Leaders': 'Leaders', 'Joueurs': 'Players',
   'Équipes': 'Teams', 'Matchs': 'Games', 'Scouting': 'Scouting', 'Coaching': 'Coaching', 'Impact collectif': 'Team impact',

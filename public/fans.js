@@ -4,6 +4,7 @@
 // Textes en trois langues via tr(fr, ar, en) ; la mise en page suit le sens de la page (RTL en arabe).
 import {L, locale} from './i18n.js';
 import {logoImg} from './profiles.js';
+import {CLUB_COLORS} from './visual.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const tr = (fr, ar, en) => L({fr, ar, en});
@@ -21,7 +22,6 @@ const PALETTE = ['#1d428a', '#c8102e', '#0f7a3d', '#9a6700', '#5b2c83', '#0b7285
 // Couleurs attribuées dans l'ordre des codes d'équipe : deux clubs n'ont jamais la même (12 couleurs, 12 clubs).
 let colors = new Map();
 // Couleur principale relevée sur le logo de chaque club (lisible sur fond clair) ; palette pour un club inconnu.
-const CLUB_COLORS = {CA: '#d71920', CSS: '#1f1f1f', CSHS: '#b8902a', DSG: '#2e3a87', ESG: '#0f8a43', ESR: '#2f4fa2', ESS: '#c8102e', JSK: '#1f7a3d', JSM: '#0c2a4a', SN: '#e06a1b', USA: '#2f5a2f', USM: '#1d2fd6'};
 const color = code => { if (CLUB_COLORS[code]) return CLUB_COLORS[code]; if (!colors.has(code)) colors.set(code, PALETTE[colors.size % PALETTE.length]); return colors.get(code); };
 // Deux clubs aux couleurs proches (ex. CA–ESS) : l'équipe à l'extérieur passe en teinte claire pour rester distincte.
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));

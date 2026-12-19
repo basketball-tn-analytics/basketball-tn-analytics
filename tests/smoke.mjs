@@ -112,6 +112,13 @@ try {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (overflow > 1) fail(`${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
     }
+    // Habillage visuel : en-tête héros (équipe, joueur), blason du match, médailles des leaders.
+    for (const [tabName, sel] of [['team', '.hero-card .crest'], ['player', '.hero-card .crest'], ['game', '.match-hero .crest'], ['leader', '.rank .medal'], ['standings', 'table.standings .medal']]) {
+      await page.click(`[data-tab="${tabName}"]`);
+      if (!(await page.$(sel))) fail(`${viewport.width}px · ${tabName} : habillage visuel absent (${sel})`);
+      const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (ov > 1) fail(`${viewport.width}px · ${tabName} : débordement horizontal de ${ov}px`);
+    }
     // Logo devant le code dans le classement.
     await page.click('[data-tab="standings"]');
     if (!(await page.$('table.standings img.team-logo[src*="logo-ok"]'))) fail(`${viewport.width}px · classement : logo JSK absent`);
