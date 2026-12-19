@@ -272,11 +272,11 @@ nav button.locked::after{content:"PRO";display:inline-block;margin-left:6px;padd
 /* Duel en chiffres */
 .fan-duel{display:grid;gap:5px;padding:10px;border-radius:8px;background:var(--surface-2)}
 .fan-duel-row{display:grid;grid-template-columns:52px 1fr auto 1fr 52px;gap:6px;align-items:center;font-size:12px}.fan-duel-row>b{text-align:center;color:var(--muted)}.fan-duel-row>b.up{color:var(--ink)}
-.fan-duel-form{grid-template-columns:1fr auto 1fr}.fan-duel-form .fan-form-dots:first-child{justify-content:flex-end}
+.fan-duel-row.fan-duel-form{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.fan-duel-form .fan-form-dots:first-child{justify-content:flex-end}
 .fan-duel-label{font-size:11px;color:var(--muted);text-transform:uppercase;text-align:center;min-width:70px}
 .fan-duel-bar{height:6px;border-radius:99px;background:#fff;overflow:hidden;display:flex}.fan-duel-bar.l{justify-content:flex-end}.fan-duel-bar i{display:block;height:100%;border-radius:99px}
 .fan-duel-prev{margin:2px 0 0;font-size:12px;text-align:center;color:var(--muted)}.fan-duel-prev b{color:var(--ink)}
-.fan-form-dots{display:flex;gap:3px}.fan-form-dots i{display:grid;place-items:center;width:18px;height:18px;border-radius:4px;font-style:normal;font-size:10px;font-weight:800;color:#fff}.fan-form-dots i.w{background:var(--green)}.fan-form-dots i.l{background:var(--red)}
+.fan-form-dots{display:flex;flex-wrap:wrap;gap:3px}.fan-form-dots i{display:grid;place-items:center;width:18px;height:18px;border-radius:4px;font-style:normal;font-size:10px;font-weight:800;color:#fff}.fan-form-dots i.w{background:var(--green)}.fan-form-dots i.l{background:var(--red)}
 /* Pronostic */
 .fan-winner,.fan-margin{border:0;padding:0;margin:0;display:grid;gap:8px}.fan-winner{grid-template-columns:1fr 1fr}.fan-winner legend,.fan-margin legend{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px;padding:0}
 .fan-winner label,.fan-chips label{display:block;position:relative}.fan-winner input,.fan-chips input{position:absolute;opacity:0;pointer-events:none}
