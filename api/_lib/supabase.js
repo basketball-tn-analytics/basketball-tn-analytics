@@ -79,9 +79,9 @@ async function loadPlayerData() {
   return {matches, rounds, teamStats, playerStats, links};
 }
 
-// Stockage de l'espace fans (api/_lib/fans.js) : filtres d'égalité simples, upsert et suppression.
-// Seule écriture du dashboard ; limitée aux tables fan_* et fixtures.
-const WRITABLE = new Set(['fixtures', 'fan_mvp_votes', 'fan_team_votes', 'fan_predictions']);
+// Stockage de l'espace fans (api/_lib/fans.js) et des fiches (api/_lib/profiles.js) : filtres d'égalité simples, upsert et suppression.
+// Seules écritures du dashboard : tables fan_* et fixtures, fiches de l'espace administrateur.
+const WRITABLE = new Set(['fixtures', 'fan_mvp_votes', 'fan_team_votes', 'fan_predictions', 'team_profiles', 'player_profiles', 'profile_facts']);
 function supabaseStore() {
   const {SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY} = process.env;
   const base = SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/';
