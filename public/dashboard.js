@@ -999,7 +999,7 @@ const FOOTER={en:'Basketball TN • Official FIBA box scores. Identities and cov
 function applyLang(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
  document.querySelectorAll('[data-tab]').forEach(b=>{b.textContent=t(titles[b.dataset.tab])});
- document.querySelectorAll('.validation-link').forEach(a=>{a.textContent=t('Validation joueurs')});
+ document.querySelectorAll('.validation-link').forEach(a=>{a.textContent=t(a.dataset.label||'Validation joueurs')});
  document.querySelectorAll('[data-lang]').forEach(b=>{const on=b.dataset.lang===lang;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)});
  $('footer-text').textContent=FOOTER[lang]+' ';$('method-link').textContent=t('Méthode');$('report-error').textContent=pick({fr:'Signaler une erreur',ar:'الإبلاغ عن خطأ',en:'Report an error'});
  $('login-back').textContent=t('Retour aux stats publiques');$('login-submit').textContent=t('Accéder à l’espace pro');$('password-label').textContent=t('Mot de passe de l\'espace');

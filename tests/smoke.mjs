@@ -92,6 +92,8 @@ try {
     await page.click('#login-form button');
     await page.waitForSelector('#dashboard:not([hidden])');
     const tabs = await page.$$eval('[data-tab]', b => b.map(x => x.dataset.tab));
+    const navLinks = await page.$$eval('.validation-link', l => l.map(x => x.textContent));
+    if (new Set(navLinks).size !== navLinks.length) fail(`${viewport.width}px · liens d'en-tête en double : ${navLinks.join(', ')}`);
     for (const tab of tabs) {
       await page.click(`[data-tab="${tab}"]`);
       await page.waitForTimeout(120);
