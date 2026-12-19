@@ -98,6 +98,14 @@ function supabaseStore() {
     rows: (table, filter, select) => read(table, select, select.split(',')[0], where(filter)),
     upsert: (table, row, conflict) => write('POST', table, {on_conflict: conflict}, [row], 'resolution=merge-duplicates,return=minimal'),
     remove: (table, filter) => write('DELETE', table, where(filter), null, 'return=minimal'),
+    // Images des fiches : bucket public profile-images (écriture serveur uniquement).
+    async putImage(path, buf, mime) {
+      const root = SUPABASE_URL.replace(/\/$/, '') + '/storage/v1/object/';
+      const auth = {apikey: SUPABASE_SERVICE_ROLE_KEY, ...(headers.Authorization ? {Authorization: headers.Authorization} : {})};
+      const response = await fetch(root + 'profile-images/' + path, {method: 'POST', headers: {...auth, 'Content-Type': mime, 'x-upsert': 'false', 'Cache-Control': 'max-age=31536000'}, body: buf, signal: AbortSignal.timeout(20000)});
+      if (!response.ok) throw Error('Storage upload failed: ' + response.status);
+      return root + 'public/profile-images/' + path;
+    },
   };
 }
 
