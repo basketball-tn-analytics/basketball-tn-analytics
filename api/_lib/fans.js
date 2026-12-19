@@ -14,7 +14,7 @@ const TZ = '+01:00';           // Tunisie, pas d'heure d'été
 const DAY = 86400000;
 
 const ID = /^[A-Za-z0-9-]{1,64}$/;
-const SEASON = /^[0-9]{4}-[0-9]{4}$/;
+const {SEASON_RE: SEASON} = require('./supabase.js');
 const TEAM = /^[A-Za-z0-9_-]{1,20}$/;
 const FAN = /^[0-9a-f]{32}$/;
 

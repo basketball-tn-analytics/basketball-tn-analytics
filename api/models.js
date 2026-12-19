@@ -5,7 +5,7 @@
 // GET /api/models?kind=prediction&season=2026-2027&home=JSK&away=EST
 // Même accès que /api/stats : en public (PUBLIC_ACCESS=1, sans mot de passe), seuls les modèles de PUBLIC_KINDS répondent.
 'use strict';
-const {access, cacheHeaders, loadTeamData, loadPlayerData} = require('./_lib/supabase.js');
+const {SEASON_RE, access, cacheHeaders, loadTeamData, loadPlayerData} = require('./_lib/supabase.js');
 const {teamDNA} = require('./_lib/teamdna.js');
 const {prediction} = require('./_lib/predict.js');
 const {winFactors} = require('./_lib/winfactors.js');
@@ -25,7 +25,7 @@ const LOADERS = {'player-dna': loadPlayerData};
 async function compute(kind, query, load = LOADERS[kind] ?? loadTeamData) {
   const fn = KINDS[kind];
   if (!fn) return [400, {error: 'Modèle inconnu'}];
-  if (query.season && !/^[0-9]{4}-[0-9]{4}$/.test(query.season)) return [400, {error: 'Saison invalide'}];
+  if (query.season && !SEASON_RE.test(query.season)) return [400, {error: 'Saison invalide'}];
   if (query.phase && query.phase.length > 60) return [400, {error: 'Phase invalide'}];
   for (const k of ['home', 'away']) if (query[k] && !/^[A-Za-z0-9_-]{1,20}$/.test(query[k])) return [400, {error: 'Équipe invalide'}];
   if (query.min_minutes && !MIN_MINUTES_ALLOWED.includes(Number(query.min_minutes))) return [400, {error: 'Seuil de minutes invalide'}];

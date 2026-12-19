@@ -104,7 +104,7 @@ try {
       if (text.trim().length < 40) fail(`${viewport.width}px · ${tab} : contenu vide`);
       // Parcourt les premières options de chaque filtre.
       for (const id of await page.$$eval('#filters select', s => s.map(x => x.id))) {
-        const values = await page.$$eval(`#${id} option`, o => o.map(x => x.value)).catch(() => []);
+        const values = await page.$$eval(`#${id} option`, o => o.filter(x => !x.disabled).map(x => x.value)).catch(() => []);
         for (const v of values.slice(0, 3)) { if (await page.$(`#${id}`)) await page.selectOption(`#${id}`, v); }
       }
       const t2 = await page.textContent('#content');
@@ -261,6 +261,10 @@ try {
     // L'état est conservé dans l'URL.
     await page.click('[data-tab="stats"]');
     if (!(await page.evaluate(() => location.hash)).includes('tab=stats')) fail('état non conservé dans l’URL');
+    // Sélecteur de compétition : Pro A active, compétition sans match proposée « bientôt » mais désactivée.
+    const comp = await page.evaluate(() => [...document.querySelectorAll('#f-competition option')].map(o => [o.value, o.disabled]));
+    if (JSON.stringify(comp) !== JSON.stringify([['TUN-PROA', false], ['TST-CUP', true]])) fail(`${viewport.width}px · sélecteur de compétition inattendu : ${JSON.stringify(comp)}`);
+    if (!(await page.evaluate(() => location.hash)).includes('competition=TUN-PROA')) fail('compétition absente de l’URL');
     for (const e of errors) fail(`${viewport.width}px · erreur JS : ${e}`);
     console.log(`${viewport.width}px : ${tabs.length} onglets parcourus`);
     await page.close();

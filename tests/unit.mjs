@@ -10,6 +10,7 @@ import {roundSummary, evaluation} from '../public/home.js';
 import {project, phi} from '../public/projection.js';
 import {AR, EN, translateText, setTeamCodes} from '../public/i18n.js';
 import {UI} from '../public/i18n-ui.js';
+import {competitionOf, seasonsOf, competitionOptions, teamsOf, normalizeScope} from '../public/competitions.js';
 
 const require = createRequire(import.meta.url);
 const dna = require('../api/_lib/teamdna.js');
@@ -882,5 +883,29 @@ test('langues : modèles de l’interface complets et textes construits traduits
 {
   const {against} = await import('../public/visual.js');
   assert.equal(against('CA'), '#4b5563'); assert.equal(against('ESS'), '#4b5563'); assert.equal(against('JSK'), '#c8102e'); n++;
+}
+{
+  // Plusieurs compétitions : saison -> compétition, saisons jouées, sélecteur, clubs, état valide.
+  const d = {
+    competitions: [{code: 'TUN-PROA', name_fr: 'Ligue A', name_ar: 'أ', name_en: 'League A', sort_order: 1}, {code: 'AAA-CUP', name_fr: 'Coupe', name_ar: 'كأس', name_en: 'Cup', sort_order: 5}, {code: 'BBB-L1', name_fr: 'Ligue B', name_ar: 'ب', name_en: 'League B', sort_order: 9}],
+    seasons: [{code: '2025-2026', competition_code: 'TUN-PROA'}, {code: '2026-2027', competition_code: 'TUN-PROA'}, {code: 'BBB-L1-2026-2027', competition_code: 'BBB-L1'}],
+    teams: [{code: 'AAA'}, {code: 'BBB'}, {code: 'CCC'}, {code: 'DDD'}],
+    matches: [{season_code: '2026-2027', home_team: 'AAA', away_team: 'BBB'}, {season_code: '2025-2026', home_team: 'AAA', away_team: 'CCC'}, {season_code: 'BBB-L1-2026-2027', home_team: 'DDD', away_team: 'CCC'}, {season_code: '2027-2028', home_team: 'AAA', away_team: 'BBB'}],
+  };
+  assert.equal(competitionOf(d, 'BBB-L1-2026-2027'), 'BBB-L1');
+  assert.equal(competitionOf(d, '2027-2028'), 'TUN-PROA', 'saison inconnue = Pro A');
+  assert.deepEqual(seasonsOf(d, 'TUN-PROA'), ['2027-2028', '2026-2027', '2025-2026']);
+  assert.deepEqual(competitionOptions(d, 'en').map(c => [c.code, c.label, c.live]), [['TUN-PROA', 'League A', true], ['BBB-L1', 'League B', true], ['AAA-CUP', 'Cup', false]]);
+  assert.deepEqual(teamsOf(d, 'BBB-L1').map(t => t.code), ['CCC', 'DDD']);
+  const st = normalizeScope(d, {competition: 'AAA-CUP', season: 'BBB-L1-2026-2027', phase: 'x'});
+  assert.equal(st.competition, 'BBB-L1', 'compétition sans match remplacée par celle de la saison');
+  assert.equal(st.season, 'BBB-L1-2026-2027'); assert.equal(st.phase, 'x');
+  const st2 = normalizeScope(d, {competition: 'BBB-L1', season: '2026-2027', phase: 'x'});
+  assert.equal(st2.season, 'BBB-L1-2026-2027'); assert.equal(st2.phase, 'all');
+  assert.deepEqual(competitionOptions({matches: []}).map(c => c.code), ['TUN-PROA'], 'ancienne API : Pro A seule');
+  const {SEASON_RE} = require('../api/_lib/supabase.js');
+  for (const ok of ['2026-2027', 'LBN-D1-2026-2027', 'BAL-2027', 'AFR-RTB-2026-2027']) assert.ok(SEASON_RE.test(ok), ok);
+  for (const ko of ['2026', 'lbn-2026-2027', "2026-2027'", 'A-B-C-D-2026-2027']) assert.ok(!SEASON_RE.test(ko), ko);
+  n++;
 }
 console.log(`${n} tests unitaires OK`);
