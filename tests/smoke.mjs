@@ -180,6 +180,20 @@ try {
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Facteurs de victoire') && !t.includes('Calcul en cours'); }, null, {timeout: 15000}).catch(() => fail(`public ${viewport.width}px : Coaching indisponible après connexion`));
     await page.click('#logout');
     await page.waitForFunction(() => document.querySelector('#access-badge').textContent === 'Accès public', null, {timeout: 5000}).catch(() => fail(`public ${viewport.width}px : pas de retour à l'espace public après déconnexion`));
+    // Arabe : sens droite à gauche, navigation traduite, pas de débordement sur les écrans publics.
+    await page.click('#lang-toggle');
+    if ((await page.getAttribute('html', 'dir')) !== 'rtl') fail(`public ${viewport.width}px : arabe sans sens droite à gauche`);
+    if ((await page.textContent('[data-tab="home"]')) !== 'الجولة') fail(`public ${viewport.width}px : navigation non traduite`);
+    for (const tab of ['home', 'standings', 'method', 'coach']) {
+      await page.click(`[data-tab="${tab}"]`);
+      await page.waitForTimeout(120);
+      const text = await page.textContent('#content');
+      if (/NaN|undefined|Infinity|\[object/.test(text)) fail(`arabe ${viewport.width}px · ${tab} : valeur invalide affichée`);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (overflow > 1) fail(`arabe ${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
+    }
+    await page.click('#lang-toggle');
+    if ((await page.getAttribute('html', 'dir')) !== 'ltr' || (await page.textContent('[data-tab="home"]')) !== 'La journée') fail(`public ${viewport.width}px : retour au français impossible`);
     for (const e of errors) fail(`public ${viewport.width}px · erreur JS : ${e}`);
     console.log(`public ${viewport.width}px : parcours OK`);
     await page.close();
