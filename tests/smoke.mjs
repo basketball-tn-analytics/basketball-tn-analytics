@@ -134,19 +134,18 @@ try {
     await page.selectOption('#f-fanRound', {index: 0}).catch(() => fail(`${viewport.width}px · fans : filtre Journée absent`));
     await page.waitForSelector('form[data-fan-form="mvp"]', {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : formulaire MVP absent`));
     if (await page.$('form[data-fan-form="mvp"]')) {
-      const mvpSel = await page.$eval('form[data-fan-form="mvp"] select', s => s.id);
-      await page.selectOption('#' + mvpSel, {index: 1});
+      await page.click('form[data-fan-form="mvp"] .fan-cand');
       await page.click('form[data-fan-form="mvp"] button[type=submit]');
       await page.waitForFunction(() => document.querySelector('.fan-note.ok')?.textContent.includes('Vote enregistré'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : vote MVP non enregistré`));
       if (!(await page.textContent('#content')).includes('Ton vote')) fail(`${viewport.width}px · fans : vote MVP non affiché`);
+      if (!(await page.textContent('#content')).includes('Premier vote')) fail(`${viewport.width}px · fans : badges absents`);
     }
-    const picks = await page.$$('[data-fan-pick]');
-    for (const b of picks.slice(0, 6)) await b.check({force: true}).catch(() => {});
+    for (let i = 0; i < 6; i++) { const b = (await page.$$('[data-fan-pick]'))[i]; if (b && !(await b.isDisabled())) await b.check({force: true}).catch(() => {}); }
     if ((await page.textContent('#fan-counter').catch(() => '')) !== '5 / 5') fail(`${viewport.width}px · fans : plus de 5 joueurs sélectionnables`);
     await page.click('#fan-team-submit').catch(() => fail(`${viewport.width}px · fans : bouton équipe type absent`));
     await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Équipe type enregistrée'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : équipe type non enregistrée`));
     await page.click('form[data-fan-form="predict"] .fan-winner label:first-of-type span').catch(() => fail(`${viewport.width}px · fans : pronostic absent`));
-    await page.fill('form[data-fan-form="predict"] input[name=margin]', '7').catch(() => {});
+    await page.click('form[data-fan-form="predict"] .fan-chips label:nth-child(2) span').catch(() => fail(`${viewport.width}px · fans : écarts absents`));
     await page.click('form[data-fan-form="predict"] button[type=submit]').catch(() => {});
     await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Pronostic enregistré'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : pronostic non enregistré`));
     if (!(await page.textContent('#content')).includes('Calendrier des matchs à venir')) fail(`${viewport.width}px · fans : calendrier pro absent`);
@@ -232,7 +231,7 @@ try {
     await page.click('[data-lang="ar"]');
     if ((await page.getAttribute('html', 'dir')) !== 'rtl') fail(`public ${viewport.width}px : arabe sans sens droite à gauche`);
     if ((await page.textContent('[data-tab="home"]')) !== 'الجولة') fail(`public ${viewport.width}px : navigation non traduite`);
-    for (const tab of ['home', 'standings', 'method', 'coach']) {
+    for (const tab of ['home', 'standings', 'method', 'coach', 'fans']) {
       await page.click(`[data-tab="${tab}"]`);
       await page.waitForTimeout(120);
       const text = await page.textContent('#content');
@@ -240,10 +239,13 @@ try {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (overflow > 1) fail(`arabe ${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
     }
+    await page.click('[data-tab="fans"]');
+    await page.waitForSelector('.fan-hero', {timeout: 5000}).catch(() => {});
+    if (!(await page.textContent('#content')).includes('فضاء المشجعين')) fail(`arabe ${viewport.width}px · fans : onglet non traduit`);
     // Anglais : sens gauche à droite, navigation traduite, pas de débordement.
     await page.click('[data-lang="en"]');
     if ((await page.getAttribute('html', 'dir')) !== 'ltr' || (await page.textContent('[data-tab="home"]')) !== 'Matchday') fail(`public ${viewport.width}px : anglais non appliqué`);
-    for (const tab of ['home', 'standings', 'method', 'coach']) {
+    for (const tab of ['home', 'standings', 'method', 'coach', 'fans']) {
       await page.click(`[data-tab="${tab}"]`);
       await page.waitForTimeout(120);
       const text = await page.textContent('#content');
@@ -251,6 +253,7 @@ try {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (overflow > 1) fail(`anglais ${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
     }
+    if (!(await page.textContent('#content')).includes('FAN ZONE')) fail(`anglais ${viewport.width}px · fans : onglet non traduit`);
     await page.click('[data-lang="fr"]');
     if ((await page.getAttribute('html', 'dir')) !== 'ltr' || (await page.textContent('[data-tab="home"]')) !== 'La journée') fail(`public ${viewport.width}px : retour au français impossible`);
     for (const e of errors) fail(`public ${viewport.width}px · erreur JS : ${e}`);

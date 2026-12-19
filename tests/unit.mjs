@@ -765,4 +765,20 @@ test('langues : chaque texte traduit en arabe l’est aussi en anglais, et inver
   assert.deepEqual(Object.keys(EN).filter(k => !(k in AR)), []);
 });
 
+{
+  const {fanProfile} = await import('../public/fans.js');
+  test('profil fan : XP, niveau et badges à partir des votes et pronostics notés', () => {
+    const res = {rules: {points: {winner: 3, margin: 2, marginTolerance: 5}}, fixtures: [
+      {id: 'f1', result: {home_score: 80, away_score: 71}}, {id: 'f2', result: {home_score: 60, away_score: 70}}, {id: 'f3', result: null}]};
+    const my = {code: 'Fan ABCDE', mvp: {m1: 'p1', m2: 'p2'}, team: {'3': ['a', 'b', 'c', 'd', 'e']}, predictions: {f1: {winner: 'home', margin: 8}, f2: {winner: 'home', margin: null}, f3: {winner: 'away', margin: null}}};
+    const pr = fanProfile(my, res, [{id: 'm1', round_no: 3}, {id: 'm2', round_no: 4}]);
+    assert.equal(pr.points, 5); assert.equal(pr.correct, 1); assert.equal(pr.exact, 1); assert.equal(pr.scored, 2);
+    assert.equal(pr.xp, 10 * 2 + 20 + 5 * 3 + 10 * 5);
+    assert.equal(pr.level, 2); assert.equal(pr.rounds, 2);
+    const b = Object.fromEntries(pr.badges.map(x => [x.id, x]));
+    assert.ok(b.first.done && b.coach.done && b.sharp.done);
+    assert.ok(!b.scout.done && b.scout.have === 3 && b.scout.need === 5);
+    assert.equal(fanProfile({mvp: {}, team: {}, predictions: {}}, res, []).level, 1);
+  });
+}
 console.log(`${n} tests unitaires OK`);
