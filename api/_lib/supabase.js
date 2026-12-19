@@ -5,23 +5,32 @@ const {timingSafeEqual} = require('node:crypto');
 
 function equal(a, b) { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); }
 
-// Niveau d'accès d'une requête : 'pro' (mot de passe du dashboard) ou 'public'
-// (sans en-tête Authorization, seulement si PUBLIC_ACCESS=1). Renvoie {level} ou {error:[statut, message]}.
-function access(req, methods = ['GET']) {
+// Niveau d'accès d'une requête :
+// - 'pro' : mot de passe du dashboard (administrateur du site : fiches, calendrier, validation, comptes) ;
+// - 'club' : compte d'une organisation abonnée (Bearer, jeton Supabase Auth), avec sa formule ;
+// - 'public' : sans en-tête Authorization, seulement si PUBLIC_ACCESS=1.
+// Renvoie {level, account?} ou {error:[statut, message]}.
+async function access(req, methods = ['GET']) {
   const {SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, DASHBOARD_PASSWORD, PUBLIC_ACCESS} = process.env;
   if (!methods.includes(req.method)) return {error: [405, 'Method not allowed']};
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return {error: [503, 'Configuration serveur manquante']};
   const header = req.headers.authorization || '';
   if (!header) return PUBLIC_ACCESS === '1' ? {level: 'public'} : {error: [401, 'Mot de passe incorrect']};
+  if (header.startsWith('Bearer ')) {
+    const accounts = require('./accounts.js');
+    let m = null;
+    try { m = await accounts.verify({store: supabaseStore(), auth: accounts.supabaseAuth()}, header.slice(7)); } catch (e) { console.error(e.message); return {error: [502, 'Vérification du compte indisponible']}; }
+    return m ? {level: 'club', account: m} : {error: [401, 'Session expirée ou abonnement inactif']};
+  }
   if (!DASHBOARD_PASSWORD) return {error: [503, 'Configuration serveur manquante']};
   if (!equal(header, 'Basic ' + Buffer.from('basketball:' + DASHBOARD_PASSWORD).toString('base64'))) return {error: [401, 'Mot de passe incorrect']};
   return {level: 'pro'};
 }
 
-// Accès pro uniquement. Renvoie null si la requête est autorisée, sinon [statut, message].
-function guard(req, methods = ['GET']) {
+// Accès administrateur (mot de passe du dashboard) uniquement ; un compte club est refusé. Renvoie null si la requête est autorisée, sinon [statut, message].
+async function guard(req, methods = ['GET']) {
   if (!process.env.DASHBOARD_PASSWORD && methods.includes(req.method)) return [503, 'Configuration serveur manquante'];
-  const a = access(req, methods);
+  const a = await access(req, methods);
   if (a.error) return a.error;
   return a.level === 'pro' ? null : [401, 'Mot de passe incorrect'];
 }
@@ -81,7 +90,7 @@ async function loadPlayerData() {
 
 // Stockage de l'espace fans (api/_lib/fans.js) et des fiches (api/_lib/profiles.js) : filtres d'égalité simples, upsert et suppression.
 // Seules écritures du dashboard : tables fan_* et fixtures, fiches de l'espace administrateur.
-const WRITABLE = new Set(['fixtures', 'fan_mvp_votes', 'fan_team_votes', 'fan_predictions', 'team_profiles', 'player_profiles', 'profile_facts']);
+const WRITABLE = new Set(['organizations', 'memberships', 'fixtures', 'fan_mvp_votes', 'fan_team_votes', 'fan_predictions', 'team_profiles', 'player_profiles', 'profile_facts']);
 function supabaseStore() {
   const {SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY} = process.env;
   const base = SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/';

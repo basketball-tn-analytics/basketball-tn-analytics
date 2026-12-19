@@ -396,3 +396,11 @@ abbr.team-code{text-decoration:none;border:0;font-weight:700;letter-spacing:.02e
 .sb-recap{margin:2px 0 0;font-size:13px;line-height:1.4;color:#374151}.sb-note{margin:0;font-size:12px}.sb-open{align-self:flex-start;margin-top:4px}.back-board{margin:0 0 10px}
 @media(max-width:520px){.sb-grid{grid-template-columns:1fr}.sb-leaders li{grid-template-columns:32px minmax(0,1fr)}.sb-leaders li em{grid-column:2}}
 .switch{white-space:nowrap}.switch input{width:18px;height:18px;padding:0;margin:0;accent-color:#1d428a}
+
+/* Comptes de l'espace pro */
+.login-hint{margin:0;font-size:13px}
+.access-badge.club{cursor:pointer;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.access-badge.club:hover,.access-badge.club:focus-visible{outline:2px solid var(--red,#c8102e);outline-offset:2px}
+.account-table th{text-align:start;width:40%;color:var(--muted,#5b6472);font-weight:600}
+.account-form{display:grid;gap:10px;max-width:420px}
+.account-form label{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.6px}

@@ -49,7 +49,7 @@ function simulate(ctx,data,body) {
 }
 module.exports=async function handler(req,res){
   res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
-  const denied=guard(req,['GET','POST']);if(denied)return res.status(denied[0]).json({error:denied[1]});
+  const denied=await guard(req,['GET','POST']);if(denied)return res.status(denied[0]).json({error:denied[1]});
   try {
     let body;
     if(req.method==='POST'){

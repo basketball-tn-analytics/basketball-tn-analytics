@@ -19,6 +19,8 @@ const KINDS = {
 };
 // Modèles visibles dans l'espace public ; les autres (prédiction, facteurs de victoire) restent pro.
 const PUBLIC_KINDS = new Set(['team-dna', 'player-dna']);
+// Modèles de la formule Performance (et pilote, média) : refusés à un compte « Essentiel » ou « Recruteur ».
+const PERF_KINDS = new Set(['prediction', 'win-factors']);
 // Chargeur par modèle (les modèles joueurs lisent aussi player_stats et les identités).
 const LOADERS = {'player-dna': loadPlayerData};
 
@@ -35,11 +37,12 @@ async function compute(kind, query, load = LOADERS[kind] ?? loadTeamData) {
 
 module.exports = async function handler(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  const a = access(req);
+  const a = await access(req);
   cacheHeaders(res, a.level);
   if (a.error) return res.status(a.error[0]).json({error: a.error[1]});
   const q = new URL(req.url, 'http://local').searchParams;
   if (a.level === 'public' && KINDS[q.get('kind')] && !PUBLIC_KINDS.has(q.get('kind'))) return res.status(401).json({error: 'Réservé à l’espace pro'});
+  if (a.level === 'club' && !a.account.perf && PERF_KINDS.has(q.get('kind'))) return res.status(403).json({error: 'Inclus dans la formule Performance'});
   try {
     const [status, body] = await compute(q.get('kind'), {season: q.get('season') || undefined, phase: q.get('phase') || undefined, home: q.get('home') || undefined, away: q.get('away') || undefined, min_minutes: q.get('min_minutes') || undefined, k: q.get('k') || undefined});
     return res.status(status).json(body);
@@ -47,3 +50,4 @@ module.exports = async function handler(req, res) {
 };
 module.exports.compute = compute;
 module.exports.PUBLIC_KINDS = PUBLIC_KINDS;
+module.exports.PERF_KINDS = PERF_KINDS;

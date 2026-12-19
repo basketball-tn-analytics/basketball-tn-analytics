@@ -10,9 +10,11 @@ import {mockData} from './mock-data.mjs';
 import {memoryStore} from './fan-store.mjs';
 
 const require = createRequire(import.meta.url);
-const {compute, PUBLIC_KINDS} = require('../api/models.js');
+const {compute, PUBLIC_KINDS, PERF_KINDS} = require('../api/models.js');
 const fanApi = require('../api/fans.js');
 const profileApi = require('../api/profiles.js');
+const authApi = require('../api/auth.js');
+const accounts = require('../api/_lib/accounts.js');
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PASSWORD = 'smoke-test';
@@ -24,30 +26,54 @@ let publicMode = false;
 const fanStore = memoryStore(data);
 const fanNow = Date.parse(data.matches.filter(m => m.verified).at(-1).played_on + 'T12:00:00Z') + 2 * 86400000;
 fanStore.tables.fixtures.push({id: 'fx-seed', season_code: '2026-2027', round_no: 25, home_team: 'JSK', away_team: 'EST', tipoff_at: new Date(fanNow + 3 * 86400000).toISOString()});
+// Comptes fictifs de l'espace pro : une organisation « Essentiel » et un membre (Supabase Auth simulé).
+const clubStore = memoryStore({matches: [], playerStats: [], teams: []});
+const clubUser = {id: '00000000-0000-4000-8000-000000000001', email: 'coach@exemple.org'};
+let clubPassword = 'mot-de-passe-test';
+const clubTokens = new Map();
+const clubDeps = {store: clubStore, auth: {
+  async signIn(email, password) { if (email !== clubUser.email || password !== clubPassword) return null; const tk = 'jeton-' + Math.random().toString(36).slice(2) + 'x'.repeat(20); clubTokens.set(tk, clubUser); return {access_token: tk, refresh_token: 'renouvellement-test', expires_at: Math.floor(Date.now() / 1000) + 3600, user: clubUser}; },
+  async refresh(r) { if (r !== 'renouvellement-test') return null; const tk = 'jeton-' + Math.random().toString(36).slice(2) + 'y'.repeat(20); clubTokens.set(tk, clubUser); return {access_token: tk, refresh_token: r, expires_at: Math.floor(Date.now() / 1000) + 3600, user: clubUser}; },
+  async getUser(tk) { return clubTokens.get(tk) ?? null; },
+  async updateOwnPassword(tk, p) { clubPassword = p; },
+  async signOut(tk) { clubTokens.delete(tk); },
+  async listUsers() { return [clubUser]; }, async createUser() { return null; }, async setPassword() {},
+}};
+clubStore.tables.organizations.push({id: '00000000-0000-4000-8000-0000000000aa', name: 'Club fictif', kind: 'club', team_code: 'JSK', plan: 'essentiel', seats: 3, starts_on: '2020-01-01', ends_on: null, active: true});
+clubStore.tables.memberships.push({org_id: '00000000-0000-4000-8000-0000000000aa', user_id: clubUser.id, role: 'entraineur'});
 const types = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'};
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const pro = req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
   const pub = publicMode && !req.headers.authorization;
+  const bearer = String(req.headers.authorization || '').startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
+  const club = bearer ? await accounts.verify(clubDeps, bearer) : null;
+  if (req.url.startsWith('/api/auth')) {
+    let raw = ''; req.on('data', c => { raw += c; });
+    return req.on('end', () => authApi.handle(clubDeps, {method: req.method, headers: req.headers, socket: req.socket, body: raw ? JSON.parse(raw) : undefined})
+      .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); }));
+  }
   if (req.url.startsWith('/api/models')) {
     const q = new URL(req.url, 'http://local').searchParams;
-    if (!pro && !(pub && PUBLIC_KINDS.has(q.get('kind')))) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
+    if (club && !club.perf && PERF_KINDS.has(q.get('kind'))) { res.writeHead(403, {'content-type': 'application/json'}); return res.end('{"error":"Inclus dans la formule Performance"}'); }
+    if (!pro && !club && !(pub && PUBLIC_KINDS.has(q.get('kind')))) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
     return compute(q.get('kind'), {season: q.get('season') || undefined, phase: q.get('phase') || undefined, home: q.get('home') || undefined, away: q.get('away') || undefined, min_minutes: q.get('min_minutes') || undefined, k: q.get('k') || undefined}, async () => data)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); });
   }
   if (req.url.startsWith('/api/fans')) {
-    if (!pro && !pub) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
-    return fanApi.handle(fanStore, 'sel-smoke', req, pro ? 'pro' : 'public', fanNow)
+    if (!pro && !pub && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
+    return fanApi.handle(fanStore, 'sel-smoke', req, pro ? 'pro' : club ? 'club' : 'public', fanNow)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); });
   }
   if (req.url.startsWith('/api/profiles')) {
-    if (!pro && !pub) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
+    if (!pro && !pub && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
     let raw = ''; req.on('data', c => { raw += c; });
-    return req.on('end', () => profileApi.handle(fanStore, {method: req.method, url: req.url, headers: req.headers, body: raw ? JSON.parse(raw) : undefined}, pro ? 'pro' : 'public')
+    return req.on('end', () => profileApi.handle(fanStore, {method: req.method, url: req.url, headers: req.headers, body: raw ? JSON.parse(raw) : undefined}, pro ? 'pro' : club ? 'club' : 'public')
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); }));
   }
   if (req.url.startsWith('/api/stats')) {
-    res.writeHead(pro || pub ? 200 : 401, {'content-type': 'application/json'});
-    return res.end(pro || pub ? JSON.stringify({access: pro ? 'pro' : 'public', ...data}) : '{"error":"Mot de passe incorrect"}');
+    if (bearer && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Session expirée ou abonnement inactif"}'); }
+    res.writeHead(pro || pub || club ? 200 : 401, {'content-type': 'application/json'});
+    return res.end(pro || pub || club ? JSON.stringify({access: pro ? 'pro' : club ? 'club' : 'public', ...(club ? {account: {...club.org, role: club.role, perf: club.perf, email: club.email}} : {}), ...data}) : '{"error":"Mot de passe incorrect"}');
   }
   const file = path.join(root, req.url === '/' ? 'index.html' : decodeURIComponent(req.url.split(/[?#]/)[0]));
   if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
@@ -363,6 +389,52 @@ try {
     if ((await page.getAttribute('html', 'dir')) !== 'ltr' || (await page.textContent('[data-tab="home"]')) !== 'La journée') fail(`public ${viewport.width}px : retour au français impossible`);
     for (const e of errors) fail(`public ${viewport.width}px · erreur JS : ${e}`);
     console.log(`public ${viewport.width}px : parcours OK`);
+    await page.close();
+  }
+  // Compte d'organisation (formule Essentiel) : connexion e-mail, coaching verrouillé, pas d'administration,
+  // « Mon compte », changement de mot de passe, session retrouvée au rechargement, déconnexion.
+  for (const viewport of [{width: 390, height: 844}]) {
+    const page = await browser.newPage({viewport});
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error' && !/status of 40[13]/.test(m.text())) errors.push(m.text()); });
+    await page.goto(base);
+    await page.waitForSelector('#dashboard:not([hidden])');
+    await page.click('#logout'); await page.waitForSelector('#login:not([hidden])');
+    await page.fill('#email', clubUser.email); await page.fill('#password', 'faux');
+    await page.click('#login-form button[type=submit]');
+    await page.waitForFunction(() => /incorrect/.test(document.querySelector('#login-error').textContent), null, {timeout: 5000}).catch(() => fail('club : mauvais mot de passe non signalé'));
+    await page.fill('#email', clubUser.email); await page.fill('#password', clubPassword);
+    await page.click('#login-form button[type=submit]');
+    await page.waitForSelector('#dashboard:not([hidden])', {timeout: 5000}).catch(() => fail('club : connexion impossible'));
+    if ((await page.textContent('#access-badge')) !== 'Club fictif') fail('club : nom de l’organisation absent du badge');
+    const locked = await page.$$eval('[data-tab].locked', b => b.map(x => x.dataset.tab).sort().join(','));
+    if (locked !== 'coach') fail(`club : onglets verrouillés inattendus (${locked})`);
+    if (await page.isVisible('.validation-link')) fail('club : liens d’administration visibles');
+    await page.click('[data-tab="coach"]');
+    if (!(await page.textContent('#content')).includes('Formule Performance')) fail('club : écran de formule absent sur Coaching');
+    await page.click('[data-tab="scout"]'); await page.waitForTimeout(150);
+    if ((await page.textContent('#content')).includes('réservé aux clubs')) fail('club : scouting verrouillé');
+    await page.click('#access-badge');
+    const acc = await page.textContent('#content');
+    if (!acc.includes('Essentiel') || !acc.includes('Entraîneur') || !acc.includes(clubUser.email)) fail('club : écran Mon compte incomplet');
+    await page.fill('#new-password', 'nouveau-mot-de-passe');
+    await page.click('#password-form button');
+    await page.waitForFunction(() => /enregistré/.test(document.querySelector('#password-note').textContent), null, {timeout: 5000}).catch(() => fail('club : changement de mot de passe'));
+    if (clubPassword !== 'nouveau-mot-de-passe') fail('club : mot de passe non transmis');
+    if (await page.evaluate(() => JSON.stringify(localStorage.getItem('btn-session')).includes('jeton-'))) fail('club : jeton d’accès gardé dans le navigateur');
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('#access-badge')?.textContent === 'Club fictif', null, {timeout: 5000}).catch(() => fail('club : session non retrouvée au rechargement'));
+    await page.click('[data-lang="ar"]'); await page.click('#access-badge');
+    if (!(await page.textContent('#content')).includes('حسابي') && !(await page.textContent('#page-title')).includes('حسابي')) fail('club : Mon compte non traduit');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (overflow > 1) fail(`club : débordement horizontal de ${overflow}px`);
+    await page.click('[data-lang="fr"]');
+    await page.click('#logout');
+    await page.waitForTimeout(200);
+    if (await page.evaluate(() => localStorage.getItem('btn-session'))) fail('club : session conservée après déconnexion');
+    for (const e of errors) fail(`club · erreur JS : ${e}`);
+    console.log('compte club 390px : parcours OK');
     await page.close();
   }
 } finally {

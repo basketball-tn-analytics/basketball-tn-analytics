@@ -7,7 +7,7 @@ const STATS = 'seconds_played,points,fg2_made,fg2_attempted,fg3_made,fg3_attempt
 
 module.exports = async function handler(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  const a = access(req);
+  const a = await access(req);
   cacheHeaders(res, a.level);
   if (a.error) return res.status(a.error[0]).json({error: a.error[1]});
   const read = reader();
@@ -25,6 +25,6 @@ module.exports = async function handler(req, res) {
       read('competitions', 'code,name_fr,name_ar,name_en,short_name,scope,country_code,region,data_status,sort_order', 'sort_order'),
       read('seasons', 'code,label,competition_code', 'code'),
     ]);
-    return res.status(200).json({access: a.level, matches, teams, rounds, teamStats, playerStats, links, externalResults, competitions, seasons});
+    return res.status(200).json({access: a.level, ...(a.account ? {account: {...a.account.org, role: a.account.role, perf: a.account.perf, email: a.account.email}} : {}), matches, teams, rounds, teamStats, playerStats, links, externalResults, competitions, seasons});
   } catch (e) { console.error(e.message); return res.status(502).json({error: 'Lecture Supabase indisponible'}); }
 };
