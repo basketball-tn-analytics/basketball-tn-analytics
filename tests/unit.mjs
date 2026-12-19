@@ -8,6 +8,7 @@ import {coverage, reportUrl, methodScreen} from '../public/method.js';
 import {memoryStore} from './fan-store.mjs';
 import {roundSummary, evaluation} from '../public/home.js';
 import {project, phi} from '../public/projection.js';
+import {AR, EN} from '../public/i18n.js';
 
 const require = createRequire(import.meta.url);
 const dna = require('../api/_lib/teamdna.js');
@@ -805,5 +806,9 @@ test('jeton fan haché, code public court sans texte libre', () => {
   };
   await run(); n++;
 }
+test('langues : chaque texte traduit en arabe l’est aussi en anglais, et inversement', () => {
+  assert.deepEqual(Object.keys(AR).filter(k => !(k in EN)), []);
+  assert.deepEqual(Object.keys(EN).filter(k => !(k in AR)), []);
+});
 
 console.log(`${n} tests unitaires OK`);

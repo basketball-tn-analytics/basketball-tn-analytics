@@ -5,7 +5,7 @@ import {fansScreen,fanRounds,initFans,resetFans} from './fans.js';
 import {roundSummary} from './home.js';
 import {project} from './projection.js';
 import {shareCard} from './share.js';
-import {t,lang,initLang,setLang,locale} from './i18n.js';
+import {t,L as pick,lang,initLang,setLang,locale} from './i18n.js';
 import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel} from './profiles.js';
 initLang();
 const $=id=>document.getElementById(id);
@@ -760,7 +760,7 @@ function projectionPanel(m){
  const res=projCache.res;if(!res)return '';
  const pc=x=>x>=.995?'>99 %':x<.005?(x>0?'<1 %':'0 %'):Math.round(100*x)+' %';
  const body=res.rows.map((r,i)=>'<tr'+(i===3?' class="t4-cut"':'')+'><td><span class="rk">'+(i+1)+'</span> '+esc(data.teams.find(t=>t.code===r.team)?.name??r.team)+'</td><td>'+r.wins+'</td><td>'+r.left+'</td><td>'+fmt(r.expWins)+'</td><td><span class="prob-bar"><i style="width:'+(100*r.top4).toFixed(1)+'%"></i></span>'+pc(r.top4)+'</td><td>'+pc(r.first)+'</td></tr>').join('');
- return '<section class="panel"><h2>'+t('Projection de fin de phase régulière')+'</h2><div class="table-wrap"><table class="proj-table"><thead><tr><th>'+t('Équipe')+'</th><th>'+t('V actuelles')+'</th><th>'+t('Restants')+'</th><th>'+t('V projetées')+'</th><th>'+t('Top 4')+'</th><th>'+t('1er')+'</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">'+(lang==='ar'?'محاكاة '+res.sims+' موسمًا للمباريات المتبقية ('+res.remaining+')، انطلاقًا من فارق النقاط لكل فريق مع احتساب أفضلية الميدان. الفصل بين المتساوين مبسّط (قواعد الجامعة غير مطبّقة).':res.sims.toLocaleString('fr-FR')+' saisons simulées sur les '+res.remaining+' matchs restants, à partir de l’écart de points de chaque équipe (ajusté de l’adversaire) et de l’avantage du terrain ('+fmt(res.home)+' pts). Départage simplifié : victoires puis niveau d’équipe, les règles FTBB ne sont pas appliquées. Hypothèse : phase régulière en aller-retour ; un match joué dont le résultat n’est pas encore connu compte comme restant.')+'</p></section>';
+ return '<section class="panel"><h2>'+t('Projection de fin de phase régulière')+'</h2><div class="table-wrap"><table class="proj-table"><thead><tr><th>'+t('Équipe')+'</th><th>'+t('V actuelles')+'</th><th>'+t('Restants')+'</th><th>'+t('V projetées')+'</th><th>'+t('Top 4')+'</th><th>'+t('1er')+'</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">'+(lang==='en'?res.sims.toLocaleString('en-GB')+' simulated seasons over the '+res.remaining+' remaining games, based on each team’s opponent-adjusted point differential and home advantage ('+fmt(res.home)+' pts). Simplified tie-break (wins, then team rating); FTBB rules are not applied. Assumes a home-and-away regular season; a game already played whose result is unknown counts as remaining.':lang==='ar'?'محاكاة '+res.sims+' موسمًا للمباريات المتبقية ('+res.remaining+')، انطلاقًا من فارق النقاط لكل فريق مع احتساب أفضلية الميدان. الفصل بين المتساوين مبسّط (قواعد الجامعة غير مطبّقة).':res.sims.toLocaleString('fr-FR')+' saisons simulées sur les '+res.remaining+' matchs restants, à partir de l’écart de points de chaque équipe (ajusté de l’adversaire) et de l’avantage du terrain ('+fmt(res.home)+' pts). Départage simplifié : victoires puis niveau d’équipe, les règles FTBB ne sont pas appliquées. Hypothèse : phase régulière en aller-retour ; un match joué dont le résultat n’est pas encore connu compte comme restant.')+'</p></section>';
 }
 function standings(m){
  const rows=new Map(data.teams.map(t=>[t.code,{team:t.code,name:t.name||t.code,games:[]}]));
@@ -839,7 +839,7 @@ function render(){
  $('page-title').textContent=t(titles[tab]);
  syncAccess();
  queueMicrotask(()=>{const a=$('report-error');if(a)a.href=reportUrl(titles[tab],location.href)});
- $('coverage').textContent=lang==='ar'?m.matches.length+' مباراة · '+m.matches.filter(x=>x.verified).length+' ورقة إحصائيات كاملة · توحيد هويات اللاعبين جارٍ':m.matches.length+' rencontres PDF · '+m.matches.filter(x=>x.verified).length+' box scores complets · identités joueurs en cours de contrôle';
+ $('coverage').textContent=lang==='en'?m.matches.length+' games · '+m.matches.filter(x=>x.verified).length+' complete box scores · player identities under review':lang==='ar'?m.matches.length+' مباراة · '+m.matches.filter(x=>x.verified).length+' ورقة إحصائيات كاملة · توحيد هويات اللاعبين جارٍ':m.matches.length+' rencontres PDF · '+m.matches.filter(x=>x.verified).length+' box scores complets · identités joueurs en cours de contrôle';
  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);if(on){b.setAttribute('aria-current','page');try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch{}}else b.removeAttribute('aria-current')});
  if(!data.matches.length){$('filters').innerHTML='';$('content').innerHTML=panel('Aucune donnée','<p class="muted">Aucun match final n’est encore importé dans la base. Les écrans se rempliront après l’import des feuilles de match.</p>');saveHash();return}
  let filters=field('season','Saison',choose('season',[...new Set(data.matches.map(x=>x.season_code))].map(x=>opt(x))))+'<div class="field"><label>'+t('Compétition')+'</label><input value="PRO A – Tunisie" readonly></div>'+field('phase','Phase',choose('phase',[opt('all','Toutes'),...[...new Set(data.rounds.filter(r=>r.season_code===state.season).map(r=>r.phase).filter(x=>x!=null&&x!==''))].sort(comparePhases)].map(x=>Array.isArray(x)?x:opt(x,phaseLabel(x)))));
@@ -968,7 +968,7 @@ function homeScreen(m){
  const leaders=!L.points&&!L.reb&&!L.assists?'':'<div class="home-leaders">'+[['Meilleur marqueur',...lead(L.points,'points','pts')],['Meilleur rebondeur',...lead(L.reb,'reb','reb')],['Meilleur passeur',...lead(L.assists,'assists','pd')]].map(([lb,n,v])=>'<div class="kpi"><small>'+esc(t(lb))+'</small><strong>'+esc(v)+'</strong><span>'+esc(n)+'</span></div>').join('')+'</div>';
  const top=sm.top.length?table(['#','Joueur','Équipe','ÉVAL','PTS','REB','AST'],sm.top.map((p,i)=>[i+1,p.name,p.team,fmt(p.eval,0),fmt(p.points,0),fmt(p.reb,0),fmt(p.assists,0)])):'<p class="muted">'+t('Box scores de cette journée pas encore validés.')+'</p>';
  const mini='<div class="table-wrap"><table class="mini-table"><thead><tr><th>#</th><th>'+t('Équipe')+'</th><th>'+t('V')+'</th><th>'+t('D')+'</th><th>%</th></tr></thead><tbody>'+table_.map((r,i)=>'<tr'+(i===3&&table_.length>4?' class="t4-cut"':'')+'><td>'+(i+1)+'</td><td>'+esc(r.name)+'</td><td>'+r.w+'</td><td>'+r.l+'</td><td>'+esc(fmt(r.pct,3).replace(/^0/,''))+'</td></tr>').join('')+'</tbody></table></div>';
- return '<div class="home-head"><div><p class="eyebrow">'+(lang==='ar'?'الجولة ':'JOURNÉE ')+esc(sm.round)+' · <bdi>'+esc(state.season)+'</bdi></p><p class="muted">'+esc(when)+' · '+sm.games.length+(lang==='ar'?' مباريات':' match'+(sm.games.length>1?'s':''))+'</p></div></div>'+
+ return '<div class="home-head"><div><p class="eyebrow">'+pick({fr:'JOURNÉE ',ar:'الجولة ',en:'MATCHDAY '})+esc(sm.round)+' · <bdi>'+esc(state.season)+'</bdi></p><p class="muted">'+esc(when)+' · '+sm.games.length+pick({fr:' match'+(sm.games.length>1?'s':''),ar:' مباريات',en:' game'+(sm.games.length>1?'s':'')})+'</p></div></div>'+
   '<section class="panel"><div class="panel-head"><h2>'+t('Résultats')+'</h2>'+shareBtn('results')+'</div><div class="res-grid">'+games+'</div></section>'+'<a class="fan-cta" href="#tab=fans" data-goto="fans"><strong>'+t('Espace fans')+'</strong><span>'+t('Vote pour le MVP de chaque match et l’équipe type de la journée, pronostique les prochains matchs.')+'</span><b>'+t('Voter →')+'</b></a>'+leaders+
   '<div class="two"><section class="panel"><div class="panel-head"><h2>'+t('Top 5 de la journée')+'</h2>'+(sm.top.length?shareBtn('top'):'')+'</div>'+top+'<p class="muted">'+t('Classés par évaluation FIBA (points + rebonds + passes + interceptions + contres − tirs manqués − pertes).')+'</p></section>'+
   '<section class="panel"><div class="panel-head"><h2>'+t('Classement')+'</h2>'+shareBtn('standings')+'</div>'+mini+'<p><a href="#tab=standings" data-goto="standings">'+t('Classement complet')+'</a></p></section></div>';
@@ -994,21 +994,22 @@ document.addEventListener('click',async e=>{
  const label=b.textContent;b.disabled=true;b.textContent=t('Image en cours…');
  try{const card=homeCard(b.dataset.share);if(!card)throw Error('vide');const name=b.dataset.share==='player'?'basketball-tn-'+state.player.replace(/[^a-z0-9]+/gi,'-').toLowerCase():'basketball-tn-'+b.dataset.share+'-j'+homeCache.sm.round;const r=await shareCard(card,name+'.png');b.textContent=r==='downloaded'?t('Image téléchargée'):label}catch{b.textContent=t('Échec, réessayer')}finally{b.disabled=false;setTimeout(()=>{if(b.isConnected)b.textContent=label},2500)}
 });
-// ---- Langue (français / arabe) ----
-const FOOTER={fr:'Basketball TN • Données FIBA importées dans Supabase. Identités et couverture évolutives. Les chiffres manquants ne sont pas remplacés par zéro.',ar:'Basketball TN • إحصائيات أوراق المباريات الرسمية (FIBA). الهويات والتغطية في تطوّر مستمر. الأرقام الغائبة لا تُعوَّض بصفر.'};
+// ---- Langue (français / arabe / anglais) ----
+const FOOTER={en:'Basketball TN • Official FIBA box scores. Identities and coverage are still evolving. Missing numbers are never replaced by zero.',fr:'Basketball TN • Données FIBA importées dans Supabase. Identités et couverture évolutives. Les chiffres manquants ne sont pas remplacés par zéro.',ar:'Basketball TN • إحصائيات أوراق المباريات الرسمية (FIBA). الهويات والتغطية في تطوّر مستمر. الأرقام الغائبة لا تُعوَّض بصفر.'};
 function applyLang(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
  document.querySelectorAll('[data-tab]').forEach(b=>{b.textContent=t(titles[b.dataset.tab])});
  document.querySelectorAll('.validation-link').forEach(a=>{a.textContent=t('Validation joueurs')});
- $('lang-toggle').textContent=lang==='ar'?'Français':'العربية';$('lang-toggle').lang=lang==='ar'?'fr':'ar';
- $('footer-text').textContent=FOOTER[lang]+' ';$('method-link').textContent=t('Méthode');$('report-error').textContent=lang==='ar'?'الإبلاغ عن خطأ':'Signaler une erreur';
+ document.querySelectorAll('[data-lang]').forEach(b=>{const on=b.dataset.lang===lang;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)});
+ $('footer-text').textContent=FOOTER[lang]+' ';$('method-link').textContent=t('Méthode');$('report-error').textContent=pick({fr:'Signaler une erreur',ar:'الإبلاغ عن خطأ',en:'Report an error'});
  $('login-back').textContent=t('Retour aux stats publiques');$('login-submit').textContent=t('Accéder à l’espace pro');$('password-label').textContent=t('Mot de passe de l\'espace');
  document.querySelector('.skip').textContent=t('Aller au contenu');
 }
-$('lang-toggle').addEventListener('click',()=>{setLang(lang==='ar'?'fr':'ar');applyLang();if(data&&!$('dashboard').hidden)render()});
+document.querySelectorAll('[data-lang]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.lang===lang)return;setLang(b.dataset.lang);applyLang();if(data&&!$('dashboard').hidden)render()}));
 applyLang();
 // ---- Accès public / espace pro ----
 function proLockScreen(){
+ if(lang==='en')return '<section class="panel pro-lock"><p class="eyebrow">PRO AREA</p><h2>'+esc(t(titles[tab]))+' is reserved for clubs and staff</h2><p>Scouting, Coaching, Team impact, pre-game win probability and win factors are part of the pro area. Standings, stats, leaders, player and team pages, games and the glossary are open to everyone.</p><button type="button" data-pro-login="1">'+t('Se connecter à l’espace pro')+'</button></section>';
  if(lang==='ar')return '<section class="panel pro-lock"><p class="eyebrow">'+t('Espace pro')+'</p><h2>'+esc(t(titles[tab]))+' مخصّص للأندية والإطارات الفنية</h2><p>تحليل المنافس والتدريب والتأثير الجماعي واحتمال الفوز قبل المباراة وعوامل الفوز جزء من الفضاء المهني. الترتيب والإحصائيات والمتصدرون وبطاقات اللاعبين والفرق والمباريات وفضاء المشجعين والمعجم مفتوحة للجميع.</p><button type="button" data-pro-login="1">'+t('Se connecter à l’espace pro')+'</button></section>';
  return '<section class="panel pro-lock"><p class="eyebrow">ESPACE PRO</p><h2>'+esc(titles[tab])+' est réservé aux clubs et aux staffs</h2><p>Scouting, Coaching, Impact collectif, probabilité avant match et facteurs de victoire font partie de l’espace pro. Classement, stats, leaders, fiches joueurs et équipes, matchs, espace fans et lexique restent ouverts à tous.</p><button type="button" data-pro-login="1">Se connecter à l’espace pro</button></section>';
 }
