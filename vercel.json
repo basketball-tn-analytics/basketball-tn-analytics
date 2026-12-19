@@ -6,5 +6,11 @@
     "api/identity-review.js": {
       "includeFiles": "pipeline/identity.mjs"
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/ads.txt",
+      "destination": "/api/site?file=ads.txt"
+    }
+  ]
 }
