@@ -51,7 +51,7 @@ function infoList(items) {
 }
 function image(src, credit, alt, initials) {
   const u = safeUrl(src);
-  return u ? '<figure class="profile-img"><img src="' + esc(u) + '" alt="' + esc(alt) + '" loading="lazy" referrerpolicy="no-referrer"><figcaption>' + esc(credit || '') + '</figcaption></figure>'
+  return u ? '<figure class="profile-img"><img src="' + esc(u) + '" alt="' + esc(alt) + '" loading="lazy" referrerpolicy="no-referrer">' + (credit ? '<figcaption>' + esc(credit) + '</figcaption>' : '') + '</figure>'
     : '<div class="profile-img profile-initials" aria-hidden="true">' + esc(initials) + '</div>';
 }
 const initialsOf = s => String(s || '?').split(/[\s'-]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
@@ -63,7 +63,7 @@ export function teamProfilePanel(code, name) {
   const p = c.data.teams.find(x => x.team_code === code), fs = c.data.facts.filter(f => f.subject_type === 'team' && f.subject_key === code);
   if (!p && !fs.length) return '';
   const link = u => { const s = safeUrl(u); return s ? '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(host(s)) + '</a>' : null; };
-  const head = '<div class="profile-head">' + image(p?.logo_url, p?.logo_credit, t('Logo') + ' ' + (p?.full_name || name), code) + '<div><p class="profile-name">' + esc(p?.full_name || name) + (p?.name_ar ? ' <span lang="ar">' + esc(p.name_ar) + '</span>' : '') + '</p>' +
+  const head = '<div class="profile-head">' + image(p?.logo_url, '', t('Logo') + ' ' + (p?.full_name || name), code) + '<div><p class="profile-name">' + esc(p?.full_name || name) + (p?.name_ar ? ' <span lang="ar">' + esc(p.name_ar) + '</span>' : '') + '</p>' +
     infoList([['Ville', esc(p?.city)], ['Fondation', p?.founded_year ?? null], ['Salle', esc(p?.arena)], ['Couleurs', esc(p?.colors)], ['Site officiel', link(p?.website)], ['Wikipédia', link(p?.wikipedia_url)]]) + '</div></div>';
   return wrap(t('Fiche du club') + ' · ' + code, head + (p?.bio ? '<p class="profile-bio">' + esc(p.bio) + '</p>' : '') + facts(fs) + sources(p?.sources));
 }
