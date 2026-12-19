@@ -9,26 +9,27 @@ import {createRequire} from 'node:module';
 import {mockData} from './mock-data.mjs';
 
 const require = createRequire(import.meta.url);
-const {compute} = require('../api/models.js');
+const {compute, PUBLIC_KINDS} = require('../api/models.js');
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PASSWORD = 'smoke-test';
 
 const data = mockData();
-const body = JSON.stringify(data);
+// Mode public simulé (équivalent de PUBLIC_ACCESS=1 côté Vercel), activé pour la seconde passe.
+let publicMode = false;
 const types = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'};
 const server = http.createServer((req, res) => {
+  const pro = req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
+  const pub = publicMode && !req.headers.authorization;
   if (req.url.startsWith('/api/models')) {
-    const ok = req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
-    if (!ok) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
     const q = new URL(req.url, 'http://local').searchParams;
+    if (!pro && !(pub && PUBLIC_KINDS.has(q.get('kind')))) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
     return compute(q.get('kind'), {season: q.get('season') || undefined, phase: q.get('phase') || undefined, home: q.get('home') || undefined, away: q.get('away') || undefined, min_minutes: q.get('min_minutes') || undefined, k: q.get('k') || undefined}, async () => data)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); });
   }
   if (req.url.startsWith('/api/stats')) {
-    const ok = req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
-    res.writeHead(ok ? 200 : 401, {'content-type': 'application/json'});
-    return res.end(ok ? body : '{"error":"Mot de passe incorrect"}');
+    res.writeHead(pro || pub ? 200 : 401, {'content-type': 'application/json'});
+    return res.end(pro || pub ? JSON.stringify({access: pro ? 'pro' : 'public', ...data}) : '{"error":"Mot de passe incorrect"}');
   }
   const file = path.join(root, req.url === '/' ? 'index.html' : decodeURIComponent(req.url.split(/[?#]/)[0]));
   if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
@@ -122,6 +123,52 @@ try {
     if (!(await page.evaluate(() => location.hash)).includes('tab=stats')) fail('état non conservé dans l’URL');
     for (const e of errors) fail(`${viewport.width}px · erreur JS : ${e}`);
     console.log(`${viewport.width}px : ${tabs.length} onglets parcourus`);
+    await page.close();
+  }
+  // Seconde passe : espace public sans mot de passe, onglets pro verrouillés, puis connexion pro et retour public.
+  publicMode = true;
+  for (const viewport of [{width: 1400, height: 1000}, {width: 390, height: 844}]) {
+    const page = await browser.newPage({viewport});
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });
+    await page.goto(base);
+    await page.waitForSelector('#dashboard:not([hidden])', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px : le dashboard ne s'ouvre pas sans mot de passe`));
+    if ((await page.textContent('#access-badge')) !== 'Accès public') fail(`public ${viewport.width}px : badge d'accès absent`);
+    if (await page.isVisible('.validation-link')) fail(`public ${viewport.width}px : lien Validation visible`);
+    const locked = await page.$$eval('[data-tab].locked', b => b.map(x => x.dataset.tab).sort().join(','));
+    if (locked !== 'coach,collective,scout') fail(`public ${viewport.width}px : onglets verrouillés inattendus (${locked})`);
+    for (const tab of await page.$$eval('[data-tab]', b => b.map(x => x.dataset.tab))) {
+      await page.click(`[data-tab="${tab}"]`);
+      await page.waitForTimeout(120);
+      const text = await page.textContent('#content');
+      const isLocked = ['coach', 'collective', 'scout'].includes(tab);
+      if (isLocked !== text.includes('est réservé aux clubs')) fail(`public ${viewport.width}px · ${tab} : verrou ${isLocked ? 'absent' : 'inattendu'}`);
+      if (/NaN|undefined|Infinity|\[object/.test(text)) fail(`public ${viewport.width}px · ${tab} : valeur invalide affichée`);
+      if (text.includes('n’a pas abouti')) fail(`public ${viewport.width}px · ${tab} : modèle en erreur`);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (overflow > 1) fail(`public ${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
+    }
+    await page.click('[data-tab="team"]');
+    await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Profils de jeu') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`public ${viewport.width}px · ACP : calcul jamais terminé`));
+    const status = await page.evaluate(() => fetch('/api/models?kind=win-factors&season=2026-2027').then(r => r.status));
+    if (status !== 401) fail(`public ${viewport.width}px : facteurs de victoire servis sans mot de passe (${status})`);
+    await page.click('[data-tab="coach"]');
+    await page.click('[data-pro-login]');
+    await page.waitForSelector('#login:not([hidden])');
+    if (!(await page.isVisible('#login-back'))) fail(`public ${viewport.width}px : bouton retour absent`);
+    await page.click('#login-back');
+    await page.waitForSelector('#dashboard:not([hidden])');
+    await page.click('#logout');
+    await page.fill('#password', PASSWORD);
+    await page.click('#login-form button[type=submit]');
+    await page.waitForFunction(() => document.querySelector('#access-badge').textContent === 'Espace pro', null, {timeout: 5000}).catch(() => fail(`public ${viewport.width}px : connexion pro impossible`));
+    await page.click('[data-tab="coach"]');
+    await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Facteurs de victoire') && !t.includes('Calcul en cours'); }, null, {timeout: 15000}).catch(() => fail(`public ${viewport.width}px : Coaching indisponible après connexion`));
+    await page.click('#logout');
+    await page.waitForFunction(() => document.querySelector('#access-badge').textContent === 'Accès public', null, {timeout: 5000}).catch(() => fail(`public ${viewport.width}px : pas de retour à l'espace public après déconnexion`));
+    for (const e of errors) fail(`public ${viewport.width}px · erreur JS : ${e}`);
+    console.log(`public ${viewport.width}px : parcours OK`);
     await page.close();
   }
 } finally {

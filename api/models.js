@@ -2,9 +2,10 @@
 // GET /api/models?kind=team-dna&season=2026-2027&phase=all
 // GET /api/models?kind=player-dna&season=2026-2027&phase=all&min_minutes=100[&k=4]
 // GET /api/models?kind=win-factors&season=2026-2027&phase=all
-// GET /api/models?kind=prediction&season=2026-2027&home=JSK&away=EST  (même mot de passe que /api/stats)
+// GET /api/models?kind=prediction&season=2026-2027&home=JSK&away=EST
+// Même accès que /api/stats : en public (PUBLIC_ACCESS=1, sans mot de passe), seuls les modèles de PUBLIC_KINDS répondent.
 'use strict';
-const {guard, loadTeamData, loadPlayerData} = require('./_lib/supabase.js');
+const {access, cacheHeaders, loadTeamData, loadPlayerData} = require('./_lib/supabase.js');
 const {teamDNA} = require('./_lib/teamdna.js');
 const {prediction} = require('./_lib/predict.js');
 const {winFactors} = require('./_lib/winfactors.js');
@@ -16,6 +17,8 @@ const KINDS = {
   'prediction': (d, q) => prediction({...d, season: q.season, home: q.home, away: q.away}),
   'player-dna': (d, q) => playerDNA({...d, season: q.season, phase: q.phase || 'all', minMinutes: q.min_minutes ? Number(q.min_minutes) : DEFAULT_MIN_MINUTES, k: q.k ? Number(q.k) : null}),
 };
+// Modèles visibles dans l'espace public ; les autres (prédiction, facteurs de victoire) restent pro.
+const PUBLIC_KINDS = new Set(['team-dna', 'player-dna']);
 // Chargeur par modèle (les modèles joueurs lisent aussi player_stats et les identités).
 const LOADERS = {'player-dna': loadPlayerData};
 
@@ -31,14 +34,16 @@ async function compute(kind, query, load = LOADERS[kind] ?? loadTeamData) {
 }
 
 module.exports = async function handler(req, res) {
-  res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  const denied = guard(req);
-  if (denied) return res.status(denied[0]).json({error: denied[1]});
+  const a = access(req);
+  cacheHeaders(res, a.level);
+  if (a.error) return res.status(a.error[0]).json({error: a.error[1]});
   const q = new URL(req.url, 'http://local').searchParams;
+  if (a.level === 'public' && KINDS[q.get('kind')] && !PUBLIC_KINDS.has(q.get('kind'))) return res.status(401).json({error: 'Réservé à l’espace pro'});
   try {
     const [status, body] = await compute(q.get('kind'), {season: q.get('season') || undefined, phase: q.get('phase') || undefined, home: q.get('home') || undefined, away: q.get('away') || undefined, min_minutes: q.get('min_minutes') || undefined, k: q.get('k') || undefined});
     return res.status(status).json(body);
   } catch (e) { console.error(e.message); return res.status(502).json({error: 'Calcul indisponible'}); }
 };
 module.exports.compute = compute;
+module.exports.PUBLIC_KINDS = PUBLIC_KINDS;

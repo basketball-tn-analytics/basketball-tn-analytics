@@ -580,4 +580,27 @@ test('facteurs de victoire : trop peu de matchs signalé', () => {
   assert.equal(r.status, 'insufficient');
 });
 
+test('accès : public seulement si PUBLIC_ACCESS=1 et sans en-tête ; pro avec le bon mot de passe', () => {
+  const sb = require('../api/_lib/supabase.js');
+  const keep = {...process.env};
+  const basic = pw => 'Basic ' + Buffer.from('basketball:' + pw).toString('base64');
+  const req = (authorization, method = 'GET') => ({method, headers: authorization ? {authorization} : {}});
+  try {
+    Object.assign(process.env, {SUPABASE_URL: 'https://exemple.invalid', SUPABASE_SERVICE_ROLE_KEY: 'k', DASHBOARD_PASSWORD: 'secret'});
+    delete process.env.PUBLIC_ACCESS;
+    assert.deepEqual(sb.access(req()).error, [401, 'Mot de passe incorrect']);
+    assert.equal(sb.access(req(basic('secret'))).level, 'pro');
+    assert.equal(sb.access(req(basic('faux'))).error[0], 401);
+    process.env.PUBLIC_ACCESS = '1';
+    assert.equal(sb.access(req()).level, 'public');
+    assert.equal(sb.access(req(basic('faux'))).error[0], 401, 'un mauvais mot de passe ne retombe pas en public');
+    assert.equal(sb.access(req(null, 'POST')).error[0], 405);
+    assert.deepEqual(sb.guard(req()), [401, 'Mot de passe incorrect'], 'guard reste réservé au pro');
+    assert.equal(sb.guard(req(basic('secret'))), null);
+    delete process.env.DASHBOARD_PASSWORD;
+    assert.equal(sb.access(req()).level, 'public', 'le public fonctionne sans mot de passe configuré');
+    assert.equal(sb.access(req(basic('secret'))).error[0], 503);
+  } finally { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'DASHBOARD_PASSWORD', 'PUBLIC_ACCESS']) { if (k in keep) process.env[k] = keep[k]; else delete process.env[k]; } }
+});
+
 console.log(`${n} tests unitaires OK`);
