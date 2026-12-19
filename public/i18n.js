@@ -20,6 +20,8 @@ export const AR = {
   'Joueur': 'اللاعب', 'ÉVAL': 'التقييم', 'PTS': 'نقاط', 'REB': 'متابعات', 'AST': 'تمريرات', 'V': 'ف', 'D': 'خ',
   'MJ': 'لعب', 'Écart': 'الفارق', 'Pts': 'نقاط الترتيب', 'PF': 'له', 'PA': 'عليه', 'Diff': 'الفرق', 'Dom.': 'داخل', 'Ext.': 'خارج',
   '5 derniers': 'آخر 5', 'Série': 'السلسلة', 'Nom': 'الاسم', 'MIN': 'دقائق',
+  // Projection
+  'Projection de fin de phase régulière': 'توقّعات نهاية المرحلة العادية', 'V actuelles': 'الانتصارات الحالية', 'Restants': 'المتبقية', 'V projetées': 'الانتصارات المتوقعة', 'Top 4': 'المربع الذهبي', '1er': 'الأول',
   // Espace pro et connexion
   'Se connecter à l’espace pro': 'الدخول إلى الفضاء المهني', 'Retour aux stats publiques': 'العودة إلى الإحصائيات العامة',
   'Accéder à l’espace pro': 'الدخول إلى الفضاء المهني', 'Mot de passe de l\'espace': 'كلمة المرور',
