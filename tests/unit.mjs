@@ -6,6 +6,7 @@ import {mockData} from './mock-data.mjs';
 import * as idn from '../pipeline/identity.mjs';
 import {coverage, reportUrl, methodScreen} from '../public/method.js';
 import {memoryStore} from './fan-store.mjs';
+import {roundSummary, evaluation} from '../public/home.js';
 
 const require = createRequire(import.meta.url);
 const dna = require('../api/_lib/teamdna.js');
@@ -616,6 +617,22 @@ test('méthode : couverture calculée depuis les données, lien de signalement p
   const html = methodScreen(d, 'S', 'https://exemple.invalid/');
   assert.ok(html.includes('50 %') && html.includes('J3') && !/NaN|undefined/.test(html));
 });
+
+test('accueil : dernière journée, top 5 par évaluation, leaders', () => {
+  const row = (match_id, player_id, points, extra = {}) => ({match_id, player_id, team_code: 'A', source_name: 'Nom ' + player_id, played: true, points, off_rebounds: 1, def_rebounds: 2, assists: 3, steals: 0, blocks: 0, fg2_made: 2, fg2_attempted: 4, fg3_made: 0, fg3_attempted: 0, ft_made: 0, ft_attempted: 0, turnovers: 1, ...extra});
+  assert.equal(evaluation(row(1, 'x', 10)), 10 + 3 + 3 - 2 - 1);
+  assert.equal(evaluation(row(1, 'x', 10, {efficiency: 22})), 22);
+  assert.equal(evaluation({points: 3}), null);
+  const d = {matches: [{id: 1, season_code: 'S', round_no: 1, verified: true, played_on: '2026-10-01'}, {id: 2, season_code: 'S', round_no: 2, verified: true, played_on: '2026-10-08'}, {id: 3, season_code: 'S', round_no: 2, verified: false, played_on: '2026-10-09'}],
+    playerStats: [row(1, 'a', 40), row(2, 'b', 12), row(2, 'c', 20, {assists: 9}), row(3, 'd', 50)], links: [{player_id: 'c', canonical_name: 'Joueur C'}]};
+  const sm = roundSummary(d, 'S');
+  assert.equal(sm.round, 2); assert.equal(sm.games.length, 2); assert.deepEqual(sm.rounds, [2, 1]);
+  assert.deepEqual(sm.top.map(p => p.name), ['Joueur C', 'Nom b'], 'match non validé exclu, nom canonique utilisé');
+  assert.equal(sm.leaders.assists.name, 'Joueur C');
+  assert.equal(roundSummary(d, 'S', 1).top[0].name, 'Nom a');
+  assert.equal(roundSummary(d, 'T'), null);
+});
+
 
 // ---- Espace fans ----
 const fans = require('../api/_lib/fans.js');
