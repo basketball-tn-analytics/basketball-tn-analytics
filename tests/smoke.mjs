@@ -181,6 +181,11 @@ try {
     // Duel avant match : la ligne Forme (pastilles V/D) reste dans sa carte, y compris sur mobile.
     const duelOut = await page.$$eval('.fan-card', cards => cards.flatMap(c => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll('.fan-form-dots i, .fan-duel-row > *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.left < r.left - 1 || b.right > r.right + 1); }).map(e => e.textContent); }));
     if (duelOut.length) fail(`${viewport.width}px · fans : duel avant match hors de la carte (${duelOut.length} éléments)`);
+    // Forme sur une seule ligne, barres aux couleurs du club (JSK vert).
+    const wrapped = await page.$$eval('.fan-form-dots', xs => xs.filter(x => new Set([...x.children].map(c => Math.round(c.getBoundingClientRect().top))).size > 1).length);
+    if (wrapped) fail(`${viewport.width}px · fans : forme sur plusieurs lignes`);
+    const jskBar = await page.$eval('.fan-duel-bar.l i', i => getComputedStyle(i).backgroundColor).catch(() => '');
+    if (jskBar !== 'rgb(31, 122, 61)') fail(`${viewport.width}px · fans : couleur JSK absente des barres (${jskBar})`);
     if (/NaN|undefined|Infinity|\[object/.test(fansText)) fail(`${viewport.width}px · fans : valeur invalide affichée`);
     if (viewport.width > 1000) {
       await page.fill('#fx-round', '26');
