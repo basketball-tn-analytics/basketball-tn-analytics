@@ -15,6 +15,12 @@ export const crest = (code, size = '') => {
 };
 
 // En-tête d'écran : logo, titre, sous-titre, badges (déjà échappés par l'appelant) et chiffres clés.
+// Couleur de contraste pour l'adversaire / les points encaissés : rouge, sauf si le club est déjà rouge (alors gris foncé).
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+export function against(code, base = '#c8102e', alt = '#4b5563') {
+  const a = rgb(clubColor(code)), b = rgb(base);
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 110 ? alt : base;
+}
 export function hero({code, kicker = '', title, sub = '', badges = [], stats = []}) {
   return `<section class="hero-card" style="--club:${clubColor(code)}">${crest(code, 'xl')}<div class="hero-main">` +
     (kicker ? `<p class="hero-kicker">${esc(kicker)}</p>` : '') + `<h2>${esc(title)}</h2>` + (sub ? `<p class="hero-sub">${esc(sub)}</p>` : '') +

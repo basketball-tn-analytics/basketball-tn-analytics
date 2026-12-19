@@ -837,6 +837,7 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.equal(translateText('Joueur Fictif', 'en'), 'Joueur Fictif');
   assert.equal(translateText('Classement', 'fr'), 'Classement');
   assert.equal(translateText(EN['Bilan'], 'en'), EN['Bilan']);
+  assert.equal(translateText('. AAA en fait partie : référence = les 3 autres équipes du Top 4.', 'en'), '. AAA is one of them: reference = the 3 other Top 4 teams.');
 });
 
 {
@@ -877,5 +878,9 @@ test('langues : modèles de l’interface complets et textes construits traduits
   const tr = teamRecords([g, {...g, id: 10, home_score: 60, away_score: 95}], 'BBB');
   assert.equal(tr.find(r => r.key === 'win').v, 35);
   n++;
+}
+{
+  const {against} = await import('../public/visual.js');
+  assert.equal(against('CA'), '#4b5563'); assert.equal(against('ESS'), '#4b5563'); assert.equal(against('JSK'), '#c8102e'); n++;
 }
 console.log(`${n} tests unitaires OK`);
