@@ -28,7 +28,7 @@ export const AR = {
   'Se connecter à l’espace pro': 'الدخول إلى الفضاء المهني', 'Retour aux stats publiques': 'العودة إلى الإحصائيات العامة',
   'Accéder à l’espace pro': 'الدخول إلى الفضاء المهني', 'Mot de passe de l\'espace': 'كلمة المرور',
   // Fiches joueurs et équipes
-  'Fiche du club': 'بطاقة النادي', 'Fiche du joueur': 'بطاقة اللاعب', 'Ville': 'المدينة', 'Fondation': 'التأسيس', 'Salle': 'القاعة', 'Couleurs': 'الألوان',
+  'Administration': 'الإدارة', 'Fiche du club': 'بطاقة النادي', 'Fiche du joueur': 'بطاقة اللاعب', 'Ville': 'المدينة', 'Fondation': 'التأسيس', 'Salle': 'القاعة', 'Couleurs': 'الألوان',
   'Site officiel': 'الموقع الرسمي', 'Wikipédia': 'ويكيبيديا', 'Logo': 'شعار', 'Poste': 'المركز', 'Taille': 'الطول', 'Poids': 'الوزن', 'Naissance': 'الولادة',
   'Nationalité': 'الجنسية', 'Main': 'اليد', 'droitier': 'أيمن', 'gaucher': 'أعسر', 'ans': 'سنة', 'Sources': 'المصادر',
   'Transferts': 'الانتقالات', 'International': 'دولي', 'Palmarès': 'الألقاب', 'Carrière': 'المسيرة', 'Autres faits': 'معلومات أخرى',
@@ -61,7 +61,7 @@ export const EN = {
   'Se connecter à l’espace pro': 'Log in to the pro area', 'Retour aux stats publiques': 'Back to public stats',
   'Accéder à l’espace pro': 'Enter the pro area', 'Mot de passe de l\'espace': 'Password',
   // Fiches joueurs et équipes
-  'Fiche du club': 'Club profile', 'Fiche du joueur': 'Player profile', 'Ville': 'City', 'Fondation': 'Founded', 'Salle': 'Arena', 'Couleurs': 'Colours',
+  'Administration': 'Admin', 'Fiche du club': 'Club profile', 'Fiche du joueur': 'Player profile', 'Ville': 'City', 'Fondation': 'Founded', 'Salle': 'Arena', 'Couleurs': 'Colours',
   'Site officiel': 'Official website', 'Wikipédia': 'Wikipedia', 'Logo': 'Logo', 'Poste': 'Position', 'Taille': 'Height', 'Poids': 'Weight', 'Naissance': 'Born',
   'Nationalité': 'Nationality', 'Main': 'Hand', 'droitier': 'right-handed', 'gaucher': 'left-handed', 'ans': 'years old', 'Sources': 'Sources',
   'Transferts': 'Transfers', 'International': 'International', 'Palmarès': 'Honours', 'Carrière': 'Career', 'Autres faits': 'Other facts',
