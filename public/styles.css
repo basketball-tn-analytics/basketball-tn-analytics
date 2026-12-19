@@ -149,9 +149,9 @@ th[data-tip]{cursor:help}
 
 /* Probabilité avant match */
 .prob-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:12px}
-.prob{display:grid;grid-template-columns:minmax(120px,auto) 1fr 64px;align-items:center;gap:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:12px 14px}
+.prob{display:grid;grid-template-columns:minmax(110px,auto) 1fr auto;align-items:center;gap:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:12px 14px}
 .prob-l{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--ink)}
-.prob strong{font-family:var(--display);font-size:30px;text-align:right;font-variant-numeric:tabular-nums;color:var(--navy);line-height:1}
+.prob strong{font-family:var(--display);font-size:30px;white-space:nowrap;direction:ltr;unicode-bidi:isolate;text-align:right;font-variant-numeric:tabular-nums;color:var(--navy);line-height:1}
 .prob-track{height:10px;border-radius:2px;background:#dfe3e8;overflow:hidden}.prob-track i{display:block;height:100%;background:var(--navy)}
 
 /* Comparaisons vs Top 4 */
