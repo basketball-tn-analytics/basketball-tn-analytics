@@ -12,6 +12,7 @@ import {memoryStore} from './fan-store.mjs';
 const require = createRequire(import.meta.url);
 const {compute, PUBLIC_KINDS} = require('../api/models.js');
 const fanApi = require('../api/fans.js');
+const profileApi = require('../api/profiles.js');
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PASSWORD = 'smoke-test';
@@ -38,6 +39,12 @@ const server = http.createServer((req, res) => {
     return fanApi.handle(fanStore, 'sel-smoke', req, pro ? 'pro' : 'public', fanNow)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); });
   }
+  if (req.url.startsWith('/api/profiles')) {
+    if (!pro && !pub) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
+    let raw = ''; req.on('data', c => { raw += c; });
+    return req.on('end', () => profileApi.handle(fanStore, {method: req.method, url: req.url, headers: req.headers, body: raw ? JSON.parse(raw) : undefined}, pro ? 'pro' : 'public')
+      .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); }));
+  }
   if (req.url.startsWith('/api/stats')) {
     res.writeHead(pro || pub ? 200 : 401, {'content-type': 'application/json'});
     return res.end(pro || pub ? JSON.stringify({access: pro ? 'pro' : 'public', ...data}) : '{"error":"Mot de passe incorrect"}');
@@ -63,12 +70,16 @@ if (!chromium) {
 
 await new Promise(r => server.listen(0, r));
 const base = 'http://localhost:' + server.address().port + '/';
+const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+const img = r => r.fulfill({status: 200, contentType: 'image/png', body: pixel});
 const failures = [];
 const fail = msg => { failures.push(msg); console.error('ÉCHEC', msg); };
 const browser = await chromium.launch();
 try {
   for (const viewport of [{width: 1400, height: 1000}, {width: 390, height: 844}]) {
     const page = await browser.newPage({viewport});
+    // Images fictives des fiches (exemple.org) servies localement : aucun accès réseau.
+    await page.route('https://exemple.org/**', img);
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     // Le 401 du test « mauvais mot de passe » est attendu.
@@ -137,8 +148,9 @@ try {
       await page.click('form[data-fan-form="mvp"] .fan-cand');
       await page.click('form[data-fan-form="mvp"] button[type=submit]');
       await page.waitForFunction(() => document.querySelector('.fan-note.ok')?.textContent.includes('Vote enregistré'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : vote MVP non enregistré`));
-      if (!(await page.textContent('#content')).includes('Ton vote')) fail(`${viewport.width}px · fans : vote MVP non affiché`);
-      if (!(await page.textContent('#content')).includes('Premier vote')) fail(`${viewport.width}px · fans : badges absents`);
+      // « Ton vote » arrive après le rechargement des votes de l'appareil (requête distincte) : on l'attend.
+      await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Ton vote'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : vote MVP non affiché`));
+      await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Premier vote'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : badges absents`));
     }
     for (let i = 0; i < 6; i++) { const b = (await page.$$('[data-fan-pick]'))[i]; if (b && !(await b.isDisabled())) await b.check({force: true}).catch(() => {}); }
     if ((await page.textContent('#fan-counter').catch(() => '')) !== '5 / 5') fail(`${viewport.width}px · fans : plus de 5 joueurs sélectionnables`);
@@ -159,6 +171,40 @@ try {
       await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Match ajouté'), null, {timeout: 5000}).catch(() => fail('fans : ajout au calendrier impossible'));
       const fx = fanStore.tables.fixtures.find(f => f.round_no === 26);
       if (fx?.tipoff_at !== '2027-01-09T17:00:00.000Z') fail('fans : heure de Tunis mal convertie (' + fx?.tipoff_at + ')');
+    }
+    // Administration des fiches : fiche club + fait sourcé, puis affichage dans l'onglet Équipes.
+    {
+      fanStore.tables.team_profiles = []; fanStore.tables.profile_facts = [];
+      const admin = await browser.newPage({viewport});
+      await admin.route('https://exemple.org/**', img);
+      admin.on('pageerror', e => errors.push('admin : ' + e.message));
+      await admin.goto(base + 'admin.html');
+      await admin.fill('#admin-password', PASSWORD);
+      await admin.click('#admin-login-form button');
+      await admin.waitForSelector('#admin-app:not([hidden])', {timeout: 5000}).catch(() => fail(`${viewport.width}px · admin : connexion impossible`));
+      await admin.click('#admin-list [data-key="JSK"]').catch(() => fail(`${viewport.width}px · admin : équipe JSK absente`));
+      await admin.fill('#profile-form [name=city]', 'Ville test');
+      await admin.click('#profile-form button');
+      await admin.waitForFunction(() => document.querySelector('#profile-form .admin-msg.err'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · admin : source non exigée`));
+      await admin.fill('#profile-form [name=sources]', 'https://exemple.org/club');
+      await admin.fill('#profile-form [name=logo_url]', 'https://exemple.org/logo.png');
+      await admin.click('#profile-form button');
+      await admin.waitForFunction(() => document.querySelector('#profile-form .admin-msg.ok'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · admin : fiche non enregistrée`));
+      await admin.fill('#fact-form [name=label]', 'Fait de test ' + viewport.width);
+      await admin.fill('#fact-form [name=season]', '2024-2025');
+      await admin.fill('#fact-form [name=source_url]', 'https://exemple.org/fait');
+      await admin.click('#fact-form button');
+      await admin.waitForFunction(w => document.querySelector('.admin-facts')?.textContent.includes('Fait de test ' + w), viewport.width, {timeout: 5000}).catch(() => fail(`${viewport.width}px · admin : fait non ajouté`));
+      if (fanStore.tables.team_profiles.find(r => r.team_code === 'JSK')?.city !== 'Ville test') fail('admin : fiche absente du stockage');
+      await admin.click('[data-kind="player"]');
+      if ((await admin.$$('#admin-list [data-key]')).length < 10) fail(`${viewport.width}px · admin : liste des joueurs vide`);
+      const aw = await admin.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (aw > 1) fail(`${viewport.width}px · admin : débordement horizontal de ${aw}px`);
+      await admin.close();
+      await page.reload(); await page.fill('#password', PASSWORD); await page.click('#login-form button'); await page.waitForSelector('#dashboard:not([hidden])');
+      await page.click('[data-tab="team"]'); await page.selectOption('#f-team', 'JSK');
+      await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Fait de test'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fiche club absente de l'onglet Équipes`));
+      if (!(await page.$('.profile-panel img'))) fail(`${viewport.width}px · logo absent en pro`);
     }
     // L'état est conservé dans l'URL.
     await page.click('[data-tab="stats"]');
@@ -191,6 +237,9 @@ try {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (overflow > 1) fail(`public ${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
     }
+    await page.click('[data-tab="team"]'); await page.selectOption('#f-team', 'JSK');
+    await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Fait de test'), null, {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · fiche club absente`));
+    if (await page.$('.profile-panel img')) fail(`public ${viewport.width}px · logo sans droits vérifiés affiché`);
     await page.click('[data-tab="fans"]');
     await page.waitForSelector('form[data-fan-form="predict"]', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · fans : pronostics absents`));
     if ((await page.textContent('#content')).includes('Calendrier des matchs à venir')) fail(`public ${viewport.width}px · fans : calendrier pro visible en public`);

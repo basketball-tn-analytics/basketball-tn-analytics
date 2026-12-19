@@ -760,6 +760,52 @@ test('jeton fan haché, code public court sans texte libre', () => {
   });
 }
 
+// ---- Fiches enrichies (espace administrateur) ----
+{
+  const prof = require('../api/_lib/profiles.js');
+  const profHandle = require('../api/profiles.js').handle;
+  const data = mockData(), store = memoryStore(data), key = data.links[0].canonical_key;
+  const run = async () => {
+    let [status, out] = await prof.save(store, 'public', {action: 'team', key: 'JSK', profile: {city: 'Kairouan'}});
+    assert.equal(status, 401, 'public ne peut pas écrire');
+    [status, out] = await prof.save(store, 'pro', {action: 'team', key: 'XXX', profile: {}});
+    assert.equal(status, 400);
+    [status, out] = await prof.save(store, 'pro', {action: 'team', key: 'JSK', profile: {city: 'Kairouan'}});
+    assert.equal(status, 400); assert.match(out.error, /source/);
+    [status, out] = await prof.save(store, 'pro', {action: 'team', key: 'JSK', profile: {city: 'Kairouan', founded_year: '1942', logo_url: 'http://exemple.org/l.png', sources: ['https://exemple.org/club']}});
+    assert.equal(status, 400); assert.match(out.error, /https/);
+    [status, out] = await prof.save(store, 'pro', {action: 'team', key: 'JSK', profile: {city: 'Kairouan', founded_year: '1942', logo_url: 'https://exemple.org/l.png', logo_rights_ok: true, sources: 'https://exemple.org/club'}});
+    assert.equal(status, 400); assert.match(out.error, /Crédit/);
+    [status] = await prof.save(store, 'pro', {action: 'team', key: 'JSK', profile: {city: 'Kairouan', founded_year: '1942', logo_url: 'https://exemple.org/l.png', sources: 'https://exemple.org/club https://exemple.org/club'}});
+    assert.equal(status, 200);
+    const row = store.tables.team_profiles[0];
+    assert.equal(row.founded_year, 1942); assert.deepEqual(row.sources, ['https://exemple.org/club']); assert.equal(row.logo_rights_ok, false);
+    // Image sans droits vérifiés : visible en pro, masquée en public.
+    assert.equal((await prof.list(store, 'pro')).teams[0].logo_url, 'https://exemple.org/l.png');
+    assert.equal((await prof.list(store, 'public')).teams[0].logo_url, null);
+    [status] = await prof.save(store, 'pro', {action: 'player', key, profile: {height_cm: '300', sources: ['https://exemple.org/j']}});
+    assert.equal(status, 400);
+    [status] = await prof.save(store, 'pro', {action: 'player', key, profile: {height_cm: '198', position: 'Pivot', photo_url: 'https://exemple.org/p.jpg', photo_credit: 'Exemple, CC BY 4.0', photo_rights_ok: true, sources: ['https://exemple.org/j']}});
+    assert.equal(status, 200);
+    assert.equal((await prof.list(store, 'public')).players[0].photo_url, 'https://exemple.org/p.jpg');
+    [status] = await prof.save(store, 'pro', {action: 'player', key: 'inconnu', profile: {}});
+    assert.equal(status, 400);
+    // Faits : source obligatoire, modification et suppression.
+    [status, out] = await prof.save(store, 'pro', {action: 'fact', subject_type: 'player', subject_key: key, fact: {kind: 'transfert', label: 'Arrivée au club'}});
+    assert.equal(status, 400); assert.match(out.error, /Source/);
+    [status] = await prof.save(store, 'pro', {action: 'fact', subject_type: 'player', subject_key: key, fact: {kind: 'transfert', season: '2025-2026', label: 'Arrivée au club', source_url: 'https://exemple.org/t'}});
+    assert.equal(status, 200);
+    const id = store.tables.profile_facts[0].id;
+    [status] = await prof.save(store, 'pro', {action: 'fact', subject_type: 'player', subject_key: key, fact: {id, kind: 'palmares', label: 'Champion', source_url: 'https://exemple.org/t'}});
+    assert.equal(status, 200); assert.equal(store.tables.profile_facts.length, 1); assert.equal(store.tables.profile_facts[0].kind, 'palmares');
+    const req = (method, body) => ({method, url: '/api/profiles', headers: {}, body});
+    const [s3, o3, cache] = await profHandle(store, req('POST', {action: 'fact-delete', id}), 'pro');
+    assert.equal(s3, 200); assert.equal(cache, 'private'); assert.equal(o3.profiles.facts.length, 0);
+    const [s4, , c4] = await profHandle(store, req('GET'), 'public');
+    assert.equal(s4, 200); assert.equal(c4, 'public');
+  };
+  await run(); n++;
+}
 test('langues : chaque texte traduit en arabe l’est aussi en anglais, et inversement', () => {
   assert.deepEqual(Object.keys(AR).filter(k => !(k in EN)), []);
   assert.deepEqual(Object.keys(EN).filter(k => !(k in AR)), []);
