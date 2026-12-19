@@ -38,7 +38,7 @@ function renderList() {
   const q = $('admin-search').value.trim().toLocaleLowerCase('fr'), team = $('admin-team-filter').value;
   $('admin-team-filter-wrap').hidden = kind === 'team';
   const items = kind === 'team'
-    ? stats.teams.map(t => ({key: t.code, name: t.name || t.code, sub: t.code}))
+    ? stats.teams.map(t => ({key: t.code, name: t.code, sub: t.name || ''}))
     : players().filter(p => !team || p.teams.includes(team)).map(p => ({key: p.key, name: p.name, sub: p.teams.join(' / ')}));
   const rows = items.filter(i => !q || (i.name + ' ' + i.sub).toLocaleLowerCase('fr').includes(q));
   $('admin-list').innerHTML = rows.map(i => '<li><button type="button" data-key="' + esc(i.key) + '" aria-current="' + (i.key === selected) + '"><span>' + esc(i.name) + ' <small>' + esc(i.sub) + '</small></span><i class="admin-dot' + (has(i.key) ? ' on' : '') + '" title="' + (has(i.key) ? 'Fiche renseignée' : 'Fiche vide') + '"></i></button></li>').join('') || '<li class="muted">Aucun résultat.</li>';
@@ -117,7 +117,7 @@ $('admin-login-form').addEventListener('submit', async e => {
     const s = await api('/api/stats');
     if (s.access !== 'pro') throw Error('Mot de passe incorrect');
     [stats, profiles] = [s, await api('/api/profiles')];
-    $('admin-team-filter').innerHTML = '<option value="">Toutes les équipes</option>' + stats.teams.map(t => '<option value="' + esc(t.code) + '">' + esc(t.name || t.code) + '</option>').join('');
+    $('admin-team-filter').innerHTML = '<option value="">Toutes les équipes</option>' + stats.teams.map(t => '<option value="' + esc(t.code) + '">' + esc(t.code) + '</option>').join('');
     $('admin-login').hidden = true; $('admin-app').hidden = false; $('admin-login-error').textContent = ''; render();
   } catch (err) { auth = ''; $('admin-login-error').textContent = err.message; }
 });
