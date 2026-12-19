@@ -190,3 +190,16 @@ nav button.locked::after{content:"PRO";display:inline-block;margin-left:6px;padd
 .method-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px}
 .method-kpi{border:1px solid var(--border);border-radius:8px;padding:12px;display:grid;gap:4px}.method-kpi strong{font-size:22px;font-family:"Barlow Condensed",sans-serif}.method-kpi span{font-size:12px;color:var(--muted)}
 .report-link{font-weight:700;color:var(--red)}
+
+/* Accueil « La journée » */
+.home-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:4px}.home-head p{margin:2px 0}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.panel-head h2{margin:0}
+.share-btn{font-size:12px;padding:8px 12px}
+.res-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:14px}
+.res-card{border:1px solid var(--border);border-radius:8px;padding:12px 14px;display:grid;gap:6px;background:var(--surface)}
+.res-card small{color:var(--muted);font-size:12px;text-transform:capitalize}
+.res-side{display:flex;justify-content:space-between;gap:10px;color:var(--muted)}.res-side strong{font-family:"Barlow Condensed",sans-serif;font-size:24px;line-height:1}
+.res-side.win{color:var(--ink);font-weight:700}.res-side.win strong{color:var(--ink)}
+.link-btn{justify-self:start;background:none;border:0;padding:0;color:var(--navy);font-weight:700;font-size:13px;cursor:pointer;text-decoration:underline;min-height:0}
+.home-leaders{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:16px 0}.home-leaders .kpi span{display:block;font-size:13px;color:var(--muted);margin-top:4px}
+.mini-table{width:100%;border-collapse:collapse}.mini-table th,.mini-table td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums}.mini-table th:nth-child(-n+2),.mini-table td:nth-child(-n+2){text-align:left}.mini-table th{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}.mini-table td:first-child{width:28px;color:var(--muted);font-weight:700}.mini-table tr.t4-cut td{border-bottom:2px solid var(--ink)}
