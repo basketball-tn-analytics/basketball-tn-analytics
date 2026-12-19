@@ -5,6 +5,7 @@ import {UI} from './i18n-ui.js';
 
 export const AR = {
   'Homme du match': 'رجل المباراة',
+  'Tous les matchs': 'كل المباريات', 'À venir': 'قادمة', 'matchs': 'مباريات', 'match': 'مباراة', 'Masquer les scores': 'إخفاء النتائج', 'Meilleurs marqueurs du match': 'أفضل مسجّلي المباراة', 'Meilleurs marqueurs de la saison': 'أفضل مسجّلي الموسم', 'Feuille individuelle non validée.': 'الورقة الفردية غير معتمدة.', 'Pronostiquer': 'توقّع النتيجة', 'Aucun match pour cette journée.': 'لا توجد مباريات في هذه الجولة.',
   'Résumé du match': 'ملخّص المباراة', 'Records de la saison': 'أرقام الموسم القياسية', 'Records du club': 'أرقام النادي القياسية', 'Meilleure performance sur un match, feuilles validées et filtres en cours. Touchez une ligne pour ouvrir le match.': 'أفضل أداء في مباراة واحدة، من الأوراق المعتمدة وحسب الفلاتر الحالية. المس سطرًا لفتح المباراة.', 'Avant-match': 'قبل المباراة',
   // En-têtes visuels
   'victoires de suite': 'انتصارات متتالية', 'Meilleure attaque': 'أفضل هجوم', 'Meilleure défense': 'أفضل دفاع', 'Rang': 'المركز', 'Bilan': 'الحصيلة', 'PTS marqués': 'النقاط المسجّلة', 'PTS encaissés': 'النقاط المقبولة', 'Différentiel': 'الفارق', 'Meilleur marqueur de l’équipe': 'أفضل مسجّل في الفريق', 'Top 10 marqueurs': 'أفضل 10 مسجّلين', 'Double-double': 'دبل-دبل', 'Record': 'الرقم القياسي', 'Terminé': 'انتهت',
@@ -42,6 +43,7 @@ export const AR = {
 
 export const EN = {
   'Homme du match': 'Player of the game',
+  'Tous les matchs': 'All games', 'À venir': 'Upcoming', 'matchs': 'games', 'match': 'game', 'Masquer les scores': 'Hide scores', 'Meilleurs marqueurs du match': 'Game top scorers', 'Meilleurs marqueurs de la saison': 'Season top scorers', 'Feuille individuelle non validée.': 'Player box score not validated.', 'Pronostiquer': 'Make a prediction', 'Aucun match pour cette journée.': 'No games for this matchday.',
   'Résumé du match': 'Game recap', 'Records de la saison': 'Season records', 'Records du club': 'Club records', 'Meilleure performance sur un match, feuilles validées et filtres en cours. Touchez une ligne pour ouvrir le match.': 'Best single-game performance, validated box scores and current filters. Tap a row to open the game.', 'Avant-match': 'Preview',
   // En-têtes visuels
   'victoires de suite': 'wins in a row', 'Meilleure attaque': 'Best offense', 'Meilleure défense': 'Best defense', 'Rang': 'Rank', 'Bilan': 'Record', 'PTS marqués': 'PTS scored', 'PTS encaissés': 'PTS allowed', 'Différentiel': 'Differential', 'Meilleur marqueur de l’équipe': 'Team top scorer', 'Top 10 marqueurs': 'Top 10 scorers', 'Double-double': 'Double-double', 'Record': 'Season high', 'Terminé': 'Final',

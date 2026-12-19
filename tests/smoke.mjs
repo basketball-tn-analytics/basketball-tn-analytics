@@ -113,12 +113,26 @@ try {
       if (overflow > 1) fail(`${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
     }
     // Habillage visuel : en-tête héros (équipe, joueur), blason du match, médailles des leaders.
-    for (const [tabName, sel] of [['team', '.hero-card .crest'], ['player', '.hero-card .crest'], ['game', '.match-hero .crest'], ['leader', '.rank .medal'], ['standings', 'table.standings .medal']]) {
+    for (const [tabName, sel] of [['team', '.hero-card .crest'], ['player', '.hero-card .crest'], ['game', '.sb-card .crest'], ['leader', '.rank .medal'], ['standings', 'table.standings .medal']]) {
       await page.click(`[data-tab="${tabName}"]`);
       if (!(await page.$(sel))) fail(`${viewport.width}px · ${tabName} : habillage visuel absent (${sel})`);
       const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (ov > 1) fail(`${viewport.width}px · ${tabName} : débordement horizontal de ${ov}px`);
     }
+    // Tableau des scores façon NBA : bandeau des journées, cartes, masquer les scores, fiche puis retour.
+    await page.click('[data-tab="game"]');
+    if ((await page.$$('.round-strip button')).length < 2) fail(`${viewport.width}px · matchs : bandeau des journées absent`);
+    await page.click('.round-strip button:first-child');
+    if (!(await page.$eval('.round-strip button:first-child', b => b.classList.contains('on')))) fail(`${viewport.width}px · matchs : changement de journée inopérant`);
+    if (!(await page.$('.sb-card .sb-leaders li'))) fail(`${viewport.width}px · matchs : meilleurs marqueurs absents des cartes`);
+    await page.click('[data-hide-scores]');
+    if (!(await page.$$eval('.sb-team strong', xs => xs.every(x => x.textContent === '•••' || x.textContent === '')))) fail(`${viewport.width}px · matchs : scores non masqués`);
+    await page.click('[data-hide-scores]');
+    await page.click('.sb-card [data-game]');
+    if (!(await page.$('.match-hero .crest'))) fail(`${viewport.width}px · matchs : fiche du match non ouverte`);
+    await page.click('[data-board]');
+    if (!(await page.$('.sb-card'))) fail(`${viewport.width}px · matchs : retour au tableau inopérant`);
+    { const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (ov > 1) fail(`${viewport.width}px · matchs : débordement horizontal de ${ov}px`); }
     // Logo devant le code dans le classement.
     await page.click('[data-tab="standings"]');
     if (!(await page.$('table.standings img.team-logo[src*="logo-ok"]'))) fail(`${viewport.width}px · classement : logo JSK absent`);
