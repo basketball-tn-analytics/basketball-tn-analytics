@@ -628,6 +628,8 @@ function scoutScreen(m,us,them){
 }
 
 // ---- Probabilité avant match (/api/models?kind=prediction) ----
+// Une probabilité de match n'est jamais certaine : au-delà de 99 % (ou sous 1 %), on affiche « > 99 % » (« < 1 % »).
+const probTxt=v=>!Number.isFinite(v)?'—':v>=.995?'> 99 %':v<.005?'< 1 %':Math.round(v*100)+' %';
 const pctTxt=v=>Number.isFinite(v)?Math.round(v*100)+' %':'—';
 function modelState(c,title){if(c.status==='loading')return panel(title,'<p class="muted">Calcul en cours…</p>');if(c.status==='error')return unavailable(title,'Le calcul n’a pas abouti : '+c.error+'. Aucune probabilité n’est affichée.',['/api/models?kind=prediction']);if(c.data.status!=='ok')return panel(title,'<div class="state-empty"><strong>Données insuffisantes</strong><p>'+esc(c.data.reason||'')+'</p></div>');return null}
 const MODEL_NAMES={elo:'Elo',net:'Net Rating',logistic:'Logistique L2'};
@@ -635,9 +637,9 @@ function predictionPanel(us,them){
  const title='Probabilité avant match · hypothèse',h=loadModel('prediction',{season:state.season,home:us,away:them}),a=loadModel('prediction',{season:state.season,home:them,away:us});
  const wait=modelState(h,title)||modelState(a,title);if(wait)return wait;
  const ph=h.data.prediction,pa=a.data.prediction;if(!ph||!pa)return panel(title,'<p class="muted">'+esc(h.data.prediction_error||a.data.prediction_error||'Prédiction indisponible pour ce duel.')+'</p>');
- const bar=(label,p)=>{const w=Math.round(p*100);return '<div class="prob"'+tip(label+' · '+us+' '+w+' % / '+them+' '+(100-w)+' %')+'><span class="prob-l">'+esc(label)+'</span><div class="prob-track"><i style="width:'+w+'%"></i></div><strong>'+w+' %</strong></div>'};
+ const bar=(label,p)=>{const w=Math.round(p*100);return '<div class="prob"'+tip(label+' · '+us+' '+probTxt(p)+' / '+them+' '+probTxt(1-p))+'><span class="prob-l">'+esc(label)+'</span><div class="prob-track"><i style="width:'+w+'%"></i></div><strong>'+probTxt(p)+'</strong></div>'};
  const v=h.data.validation.models;
- const pm=h.data.primary_model;const rows=[pm,...['net','logistic','elo'].filter(k=>k!==pm)].map(k=>'<tr'+(k===pm?' class="hl"':'')+'><td>'+MODEL_NAMES[k]+(k===pm?' · principal':'')+'</td><td>'+pctTxt(ph.by_model[k])+'</td><td>'+pctTxt(1-pa.by_model[k])+'</td><td>'+(v[k]?v[k].correct+'/'+v[k].n:'—')+'</td><td>'+(v[k]?fmt(v[k].brier,3):'—')+'</td></tr>').join('');
+ const pm=h.data.primary_model;const rows=[pm,...['net','logistic','elo'].filter(k=>k!==pm)].map(k=>'<tr'+(k===pm?' class="hl"':'')+'><td>'+MODEL_NAMES[k]+(k===pm?' · principal':'')+'</td><td>'+probTxt(ph.by_model[k])+'</td><td>'+probTxt(1-pa.by_model[k])+'</td><td>'+(v[k]?v[k].correct+'/'+v[k].n:'—')+'</td><td>'+(v[k]?fmt(v[k].brier,3):'—')+'</td></tr>').join('');
  return panel(title,'<div class="prob-kpis">'+bar(us+' à domicile',ph.probability_home)+bar(us+' à l’extérieur',1-pa.probability_home)+'</div>'+
   '<div class="table-wrap"><table class="stats"><thead><tr><th>Modèle</th><th>'+esc(us)+' à domicile</th><th>'+esc(us)+' à l’extérieur</th><th>Validation (bons pronostics)</th><th>Brier</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
   '<p class="muted">Probabilité que '+esc(us)+' gagne, selon le modèle principal ('+MODEL_NAMES[pm]+', retenu car meilleur Brier en validation), si le match se jouait après le '+esc(ph.data_cutoff)+' (entraînement sur '+ph.n_train+' matchs, '+esc(h.data.model_version)+'). Matchs déjà joués : '+esc(us)+' '+ph.games_before[us]+', '+esc(them)+' '+ph.games_before[them]+'. Validation walk-forward du modèle principal : '+v[pm].correct+'/'+v[pm].n+' bons pronostics, Brier '+fmt(v[pm].brier,3)+'. Indicatif : ne remplace pas l’analyse du staff.</p>'+(h.data.limits[0]?.startsWith('Modèle principal')?'<div class="state-empty"><strong>À lire avec prudence</strong><p>'+esc(h.data.limits[0])+'</p></div>':''));
