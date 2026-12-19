@@ -3,6 +3,7 @@
 // Les résultats viennent de /api/fans ; noms, lignes de stats et formes viennent des données déjà chargées.
 // Textes en trois langues via tr(fr, ar, en) ; la mise en page suit le sens de la page (RTL en arabe).
 import {L, locale} from './i18n.js';
+import {preview} from './insights.js';
 import {logoImg} from './profiles.js';
 import {CLUB_COLORS} from './visual.js';
 
@@ -201,7 +202,8 @@ function duel(f, forms) {
   const row = (label, va, vb, fa, fb) => { const m = Math.max(va, vb, 1e-9), wa = Math.round(100 * va / m), wb = Math.round(100 * vb / m); return `<div class="fan-duel-row"><b class="${va > vb ? 'up' : ''}">${esc(fa)}</b><span class="fan-duel-bar l"><i style="width:${wa}%;background:${ch}"></i></span><span class="fan-duel-label">${esc(label)}</span><span class="fan-duel-bar r"><i style="width:${wb}%;background:${ca}"></i></span><b class="${vb > va ? 'up' : ''}">${esc(fb)}</b></div>`; };
   const ppg = s => s.pf / s.n, papg = s => s.pa / s.n, wp = s => s.w / s.n;
   const prev = a.games.filter(g => g.opp === f.away_team).at(-1);
-  return `<div class="fan-duel"><div class="fan-duel-row fan-duel-form">${formDots(a)}<span class="fan-duel-label">${tr('Forme', 'الحالة', 'Form')}</span>${formDots(b)}</div>` +
+  const pv = preview(f.home_team, f.away_team, a, b);
+  return `<div class="fan-duel">${pv ? `<p class="fan-preview"><b>${tr('Avant-match', 'قبل المباراة', 'Preview')}</b> ${esc(pv)}</p>` : ''}<div class="fan-duel-row fan-duel-form">${formDots(a)}<span class="fan-duel-label">${tr('Forme', 'الحالة', 'Form')}</span>${formDots(b)}</div>` +
     row(tr('Victoires', 'الانتصارات', 'Win rate'), wp(a), wp(b), a.w + '-' + a.l, b.w + '-' + b.l) +
     row(tr('Pts marqués', 'نقاط مسجّلة', 'Pts scored'), ppg(a), ppg(b), num(ppg(a)), num(ppg(b))) +
     row(tr('Défense', 'الدفاع', 'Defense'), 1 / papg(a), 1 / papg(b), num(papg(a)), num(papg(b))) +
