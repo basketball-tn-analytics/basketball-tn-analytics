@@ -184,3 +184,9 @@ nav button.locked::after{content:"PRO";display:inline-block;margin-left:6px;padd
 #filters:empty{display:none}
 .pro-lock{max-width:640px;border-top:6px solid var(--navy)}.pro-lock p{line-height:1.6}.pro-lock h2{margin:6px 0 10px}
 #login-back{margin-top:12px;width:100%}
+
+/* Page Méthode et signalement */
+.method{display:grid;gap:16px}.method-section p,.method-section li{line-height:1.6}.method-section ul{padding-left:20px;margin:0}.method-section li+li{margin-top:6px}
+.method-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px}
+.method-kpi{border:1px solid var(--border);border-radius:8px;padding:12px;display:grid;gap:4px}.method-kpi strong{font-size:22px;font-family:"Barlow Condensed",sans-serif}.method-kpi span{font-size:12px;color:var(--muted)}
+.report-link{font-weight:700;color:var(--red)}

@@ -1,5 +1,6 @@
 import {glossary,glossaryCats} from './glossary.js';
 import {phaseLabel,comparePhases} from './phases.js';
+import {methodScreen,reportUrl} from './method.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=1)=>n==null||!Number.isFinite(n)?'—':n.toLocaleString('fr-FR',{maximumFractionDigits:d,minimumFractionDigits:d});
@@ -13,7 +14,7 @@ const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['stea
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
 let data=null,tab='standings',state={season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:''};
-const titles={coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Équipes',game:'Matchs',collective:'Impact collectif',glossary:'Lexique'};
+const titles={coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Équipes',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode'};
 function stats(rs){
  const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
  const o={games:rs.length,seconds_played:mean(rs,'seconds_played'),reb:add(mean(rs,'off_rebounds'),mean(rs,'def_rebounds')),fg_pct:pct(add(fg2,fg3),add(fa2,fa3)),tp_pct:pct(fg3,fa3),ft_pct:pct(ft,fta),fg:div(add(fg2,fg3),rs.length),fga:div(add(fa2,fa3),rs.length),tp:div(fg3,rs.length),tpa:div(fa3,rs.length),ft:div(ft,rs.length),fta:div(fta,rs.length),fga_total:add(fa2,fa3),tpa_total:fa3,fta_total:fta};
@@ -804,6 +805,7 @@ function render(){
  const m=model(),teamList=data.teams.map(t=>opt(t.code,t.name||t.code));
  $('page-title').textContent=titles[tab];
  syncAccess();
+ queueMicrotask(()=>{const a=$('report-error');if(a)a.href=reportUrl(titles[tab],location.href)});
  $('coverage').textContent=m.matches.length+' rencontres PDF · '+m.matches.filter(x=>x.verified).length+' box scores complets · identités joueurs en cours de contrôle';
  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);if(on){b.setAttribute('aria-current','page');try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch{}}else b.removeAttribute('aria-current')});
  if(!data.matches.length){$('filters').innerHTML='';$('content').innerHTML=panel('Aucune donnée','<p class="muted">Aucun match final n’est encore importé dans la base. Les écrans se rempliront après l’import des feuilles de match.</p>');saveHash();return}
@@ -819,6 +821,8 @@ function render(){
    filters+=field('team','Mon équipe',choose('team',teamList));
    filters+=field('scoutOpp','Adversaire',choose('scoutOpp',teamList.filter(([k])=>k!==state.team)));
    body=state.scoutOpp?scoutScreen(m,state.team,state.scoutOpp):panel('Scouting','<p class="muted">Choisis un adversaire.</p>');
+ }else if(tab==='method'){
+   $('filters').innerHTML='';saveHash();$('content').innerHTML=methodScreen(data,state.season,location.href);return;
  }else if(tab==='glossary'){
    filters+=field('gcat','Catégorie',[opt('all','Toutes'),...glossaryCats.map(([c,l])=>opt(c,l))]);
    body=glossaryScreen();
@@ -948,5 +952,6 @@ $('logout').addEventListener('click',async()=>{
  try{history.replaceState(null,'',location.pathname)}catch{};$('dashboard').hidden=true;$('login').hidden=false;$('login-back').hidden=true;
 });
 $('login-back').addEventListener('click',()=>{if(data&&access==='public'){$('login').hidden=true;$('dashboard').hidden=false;render()}else openPublic()});
+document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g&&data){e.preventDefault();tab=g.dataset.goto;render();scrollTo(0,0)}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login]')){$('login-error').textContent='';showLogin()}});
 openPublic();
