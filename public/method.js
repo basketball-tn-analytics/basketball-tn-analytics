@@ -31,6 +31,7 @@ const section = (title, html) => `<section class="panel method-section"><h3>${es
 
 export function methodScreen(data, season, href, lang = 'fr') {
   if (lang === 'ar') return methodScreenAr(data, season);
+  if (lang === 'en') return methodScreenEn(data, season);
   const c = coverage(data, season);
   const pct = c.players ? Math.round(100 * c.linked / c.players) : null;
   const kpi = (v, l) => `<div class="method-kpi"><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`;
@@ -58,5 +59,21 @@ function methodScreenAr(data, season) {
     section('المراقبة قبل النشر', `<ul><li>يجب أن تساوي نتيجة كل فريق مجموع نقاط لاعبيه.</li><li>المعطى الغائب يبقى فارغًا («—») ولا يُعوَّض أبدًا بصفر.</li><li>قد يظهر نفس اللاعب بأكثر من كتابة حسب الأوراق. تُجمع البطاقات (نفس الفريق، نفس الرقم، اسم متقارب) ثم يراجعها شخص قبل دمجها. علامة (*) تعني لاعبًا لم يُوحَّد بعد.</li><li>اللاعب المنتقل يحتفظ بهوية واحدة، وتبقى إحصائياته منفصلة حسب الفريق.</li></ul>`) +
     section('المعادلات', `<p>الإحصائيات لكل 40 دقيقة تتبع معيار FIBA (مباراة من 40 دقيقة). المؤشرات المتقدمة (eFG% وTS% والعوامل الأربعة والاستحواذات والتقييم الهجومي والدفاعي وصافي التقييم ونسبة الاستخدام) معرّفة واحدًا واحدًا، مع حدودها، في <a href="#tab=glossary" data-goto="glossary">المعجم</a> (بالفرنسية).</p>`) +
     section('النماذج', `<ul><li><strong>هوية الفرق وملامح اللاعبين</strong>: تحليل المكوّنات الرئيسية (ACP) ثم تجميع K-means على إحصائيات موحَّدة. المجموعات تصف أساليب لعب متقاربة، وتُعرض جودة التجميع حتى عندما تكون ضعيفة.</li><li><strong>الفضاء المهني</strong>: احتمال الفوز قبل المباراة (مُختبر مباراة بعد مباراة دون النظر إلى المستقبل) وعوامل الفوز (انحدار لوجستي على العوامل الأربعة). هي أدوات مساعدة على التحليل وليست يقينًا.</li><li>بموسم واحد وحوالي مئة مباراة، تبقى كل النماذج حذرة، وستزداد دقتها مع تراكم المواسم.</li></ul>`) +
+    `</div>`;
+}
+
+// English version (same structure, same computed numbers).
+function methodScreenEn(data, season) {
+  const c = coverage(data, season);
+  const pct = c.players ? Math.round(100 * c.linked / c.players) : null;
+  const date = c.lastDate ? new Date(c.lastDate + 'T12:00:00Z').toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'}) : '—';
+  const kpi = (v, l) => `<div class="method-kpi"><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`;
+  return `<div class="method">` +
+    section('In short', `<p>Every statistic comes from the official FIBA box scores of the Tunisian Pro A. They are imported, checked, then published; no number is ever estimated in place of missing data.</p>` +
+      `<div class="method-kpis">${kpi(c.matches, 'games ' + season)}${kpi(c.verified, 'complete, validated box scores')}${kpi(c.lastRound ? 'MD' + c.lastRound : '—', 'latest matchday imported')}${kpi(date, 'latest game')}${kpi(pct == null ? '—' : pct + ' %', 'players with a unified identity (' + c.linked + ' / ' + c.players + ')')}</div>`) +
+    section('Sources', `<ul><li><strong>Main source</strong>: the FIBA box score of every game, kept privately.</li><li><strong>Cross-check</strong>: <a href="https://tunisiabasket.com/" rel="noopener" target="_blank">Tunisia Basket</a> for scores, schedules and name spelling. A score seen only on an external source is provisional and marked † in the standings.</li><li>Box score files are never published as such; only the statistics are extracted.</li></ul>`) +
+    section('Checks before publication', `<ul><li>Each team’s score must equal the sum of its players’ points.</li><li>Missing data stays empty (“—”); it is never replaced by zero.</li><li>The same player can appear under several spellings across box scores. Records are matched (same team, same jersey, similar name) and reviewed by a person before being merged. An asterisk (*) marks a player not matched yet.</li><li>A transferred player keeps one identity; their statistics stay split by team.</li></ul>`) +
+    section('Formulas', `<p>Per-40-minute stats follow the FIBA convention (40-minute games). Advanced metrics (eFG%, TS%, Four Factors, possessions, offensive and defensive rating, net rating, usage) are defined one by one, with their limits, in the <a href="#tab=glossary" data-goto="glossary">Glossary</a> (in French).</p>`) +
+    section('Models', `<ul><li><strong>Team DNA and player profiles</strong>: principal component analysis (PCA) then K-means clustering on standardised statistics. Clusters describe similar playing styles; clustering quality (silhouette) is shown, even when it is weak.</li><li><strong>Season projection</strong>: 5,000 simulated seasons from opponent-adjusted point differentials and home advantage.</li><li><strong>Pro area</strong>: pre-game win probability (validated game by game without looking ahead) and win factors (logistic regression on the Four Factors). These are analysis aids, not certainties.</li><li>With one season and about a hundred games, every model stays cautious and will gain accuracy as history builds up.</li></ul>`) +
     `</div>`;
 }
