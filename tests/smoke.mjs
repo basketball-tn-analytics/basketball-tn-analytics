@@ -164,6 +164,9 @@ try {
     await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Pronostic enregistré'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : pronostic non enregistré`));
     if (!(await page.textContent('#content')).includes('Calendrier des matchs à venir')) fail(`${viewport.width}px · fans : calendrier pro absent`);
     const fansText = await page.textContent('#content');
+    // Duel avant match : la ligne Forme (pastilles V/D) reste dans sa carte, y compris sur mobile.
+    const duelOut = await page.$$eval('.fan-card', cards => cards.flatMap(c => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll('.fan-form-dots i, .fan-duel-row > *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.left < r.left - 1 || b.right > r.right + 1); }).map(e => e.textContent); }));
+    if (duelOut.length) fail(`${viewport.width}px · fans : duel avant match hors de la carte (${duelOut.length} éléments)`);
     if (/NaN|undefined|Infinity|\[object/.test(fansText)) fail(`${viewport.width}px · fans : valeur invalide affichée`);
     if (viewport.width > 1000) {
       await page.fill('#fx-round', '26');
