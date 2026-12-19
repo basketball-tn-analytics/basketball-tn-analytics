@@ -145,8 +145,8 @@ function bars(entries, total, names) {
 }
 const top = (tally, k) => Object.entries(tally ?? {}).sort((a, b) => b[1] - a[1]).slice(0, k);
 
-function scoreHead(home, away, mid, sub, winner, names = false) {
-  const side = (code, win) => `<div class="fan-side${win ? ' win' : ''}">${badge(code, 'lg')}<span>${esc(code)}</span>${names ? `<small>${esc(teamName(code))}</small>` : ''}</div>`;
+function scoreHead(home, away, mid, sub, winner) {
+  const side = (code, win) => `<div class="fan-side${win ? ' win' : ''}" title="${esc(teamName(code))}">${badge(code, 'lg')}</div>`;
   return `<div class="fan-score">${side(home, winner === 'home')}<div class="fan-score-mid"><strong>${mid}</strong><small>${esc(sub)}</small></div>${side(away, winner === 'away')}</div>`;
 }
 
@@ -218,7 +218,7 @@ function fixtureCard(season, f, my, forms) {
   }
   const chips = `<div class="fan-chips"><label><input type="radio" name="margin" value=""${p?.margin == null ? ' checked' : ''}><span>${tr('Sans écart', 'بدون فارق', 'No margin')}</span></label>${MARGINS.map(([v, l]) => `<label><input type="radio" name="margin" value="${v}"${p?.margin === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
   const form = f.open ? `<form class="fan-form" data-fan-form="predict" data-fixture="${esc(f.id)}" data-season="${esc(season)}"><fieldset class="fan-winner"><legend>${tr('Qui gagne ?', 'من سيفوز؟', 'Who wins?')}</legend>${['home', 'away'].map(s => { const code = s === 'home' ? f.home_team : f.away_team; return `<label><input type="radio" name="winner" value="${s}" required${p?.winner === s ? ' checked' : ''}><span style="--c:${color(code)}">${esc(code)}</span></label>`; }).join('')}</fieldset><fieldset class="fan-margin"><legend>${tr('Avec quel écart ? (bonus +2)', 'بأيّ فارق؟ (مكافأة +2)', 'By how much? (+2 bonus)')}</legend>${chips}</fieldset><button type="submit"${busy ? ' disabled' : ''}>${p ? tr('Modifier mon pronostic', 'عدّل توقّعي', 'Update my prediction') : tr('Valider mon pronostic', 'أكّد توقّعي', 'Submit my prediction')}</button>${note(target)}</form>` : `<p class="muted">${tr('Pronostics clos : match en cours ou résultat pas encore importé.', 'التوقّعات مغلقة: المباراة جارية أو النتيجة لم تُضف بعد.', 'Predictions closed: game in progress or result not imported yet.')}</p>`;
-  return `<article class="fan-card${p ? ' picked' : ''}"><p class="fan-when">J${esc(f.round_no)} · ${esc(when(f.tipoff_at))}${p ? ` <span class="fan-tag">✓ ${tr('pronostiqué', 'تم التوقّع', 'predicted')}</span>` : ''}</p>${scoreHead(f.home_team, f.away_team, tr('VS', 'ضد', 'VS'), countdown(f.tipoff_at), null, true)}${duel(f, forms)}${form}${dist}</article>`;
+  return `<article class="fan-card${p ? ' picked' : ''}"><p class="fan-when">J${esc(f.round_no)} · ${esc(when(f.tipoff_at))}${p ? ` <span class="fan-tag">✓ ${tr('pronostiqué', 'تم التوقّع', 'predicted')}</span>` : ''}</p>${scoreHead(f.home_team, f.away_team, tr('VS', 'ضد', 'VS'), countdown(f.tipoff_at), null)}${duel(f, forms)}${form}${dist}</article>`;
 }
 
 function podium(board, my) {
@@ -228,7 +228,7 @@ function podium(board, my) {
 }
 
 function calendarAdmin(data, season, res) {
-  const teams = data.teams.map(t => `<option value="${esc(t.code)}">${esc(t.code)}</option>`).join('');
+  const teams = [...data.teams].sort((a, b) => a.code.localeCompare(b.code)).map(t => `<option value="${esc(t.code)}">${esc(t.code)}</option>`).join('');
   const next = Math.max(0, ...data.matches.filter(m => m.season_code === season).map(m => m.round_no)) + 1;
   const rows = (res?.fixtures ?? []).filter(f => !f.result).map(f => `<tr><td>J${esc(f.round_no)}</td><td>${esc(f.home_team)} – ${esc(f.away_team)}</td><td>${esc(when(f.tipoff_at))}</td><td>${f.ballots}</td><td>${f.ballots ? '' : `<button type="button" class="secondary" data-fan-del="${esc(f.id)}" data-season="${esc(season)}">Retirer</button>`}</td></tr>`).join('');
   return section('fan-admin', 'ESPACE PRO', 'Calendrier des matchs à venir · espace pro', `<form class="fan-form fan-admin" data-fan-form="fixture" data-season="${esc(season)}"><div class="field"><label for="fx-round">Journée</label><input id="fx-round" name="round" type="number" min="1" max="99" value="${next}" required></div><div class="field"><label for="fx-home">Domicile</label><select id="fx-home" name="home" required>${teams}</select></div><div class="field"><label for="fx-away">Extérieur</label><select id="fx-away" name="away" required>${teams}</select></div><div class="field"><label for="fx-time">Coup d’envoi (heure de Tunis)</label><input id="fx-time" name="tipoff" type="datetime-local" required></div><button type="submit"${busy ? ' disabled' : ''}>Ajouter ou corriger</button></form>${note('fixture')}${rows ? `<div class="table-wrap"><table><thead><tr><th>Journée</th><th>Match</th><th>Coup d’envoi</th><th>Pronostics</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Aucun match à venir saisi.</p>'}<p class="muted">Pour corriger une heure : ressaisir le même match (même journée, domicile, extérieur) avec la bonne heure. Les pronostics ferment automatiquement au coup d’envoi. Un match qui a déjà des pronostics ne peut plus être retiré. Le résultat est lu dans les matchs importés.</p>`);
