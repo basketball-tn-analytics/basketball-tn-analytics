@@ -6,6 +6,7 @@ import {roundSummary} from './home.js';
 import {project} from './projection.js';
 import {shareCard} from './share.js';
 import {t,lang,initLang,setLang,locale} from './i18n.js';
+import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel} from './profiles.js';
 initLang();
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -896,7 +897,7 @@ function render(){
      const ref=state.reference==='team'?m.prs.filter(r=>r.team_code===a.team):m.prs;
      const base=stats(ref);
      let rs=a.rs.slice().sort((x,y)=>m.matchMap.get(x.match_id).round_no-m.matchMap.get(y.match_id).round_no).slice(-Number(state.last));
-     body='<div class="share-row">'+shareBtn('player')+'</div>'+panel('Performance par match',kpis([['Matchs',a.games],['Points',fmt(a.points)],['Rebonds',fmt(a.reb)],['Passes',fmt(a.assists)],['Minutes',time(a.seconds_played)]])+table(headers,[statRow(a)]))+
+     body='<div class="share-row">'+shareBtn('player')+'</div>'+playerProfilePanel(a.linked?a.key.slice(a.team.length+1):null,a.name)+panel('Performance par match',kpis([['Matchs',a.games],['Points',fmt(a.points)],['Rebonds',fmt(a.reb)],['Passes',fmt(a.assists)],['Minutes',time(a.seconds_played)]])+table(headers,[statRow(a)]))+
      '<div class="two">'+panel('Index de performance vs moyenne',field('reference','Référence',[opt('team','Équipe'),opt('league','Championnat')])+radar(a,null,base))+panel('Tendance des derniers matchs',field('trend','Indicateur',metrics.map(([k,l])=>opt(k,l)))+field('last','Nombre de matchs',[opt('5'),opt('10'),opt('17')])+trend([{name:a.name,color:'#1d428a',values:rs.map(r=>stats([r])[state.trend])}],rs.map(r=>'J'+m.matchMap.get(r.match_id).round_no),state.trend))+'</div>'+
      (b?'<div class="two">'+panel('Comparaison des joueurs',compare(a,b))+panel('Index comparatif (moyenne ligue)',radar(a,b,stats(m.prs)))+'</div>':'')+
      panel('Splits',playerSplits(a,m))+panel('Game log · '+a.name,playerGameLog(a,m))+(b?panel('Comparaison '+(c?'à trois':'côte à côte'),playerCompare([a,b,c].filter(Boolean),m)):'')+playerClusterPanel(a);
@@ -920,7 +921,7 @@ function render(){
       '<div class="two">'+panel('Comparaison équipes',compare(a,b))+panel('Index de performance',radar(a,b,stats(m.trs)))+'</div>'+
       panel('Effectif · performances par match',table(headers,m.players.filter(p=>p.team===a.team).sort((x,y)=>(y.points??0)-(x.points??0)).map(statRow)));
     const tg=teamGames(a,m);
-    body=panel('ADN de l’équipe · '+a.team,teamDNA(a,m))+panel('Face au Top 4 · '+a.team,teamTop4(a,m,tg))+panel('Évolution du Net Rating',teamNetChart(tg))+panel('Splits',teamSplits(a,m,tg))+panel('Game log · '+a.team,teamGameLog(tg))+body+teamClusterPanel(a.team);
+    body=teamProfilePanel(a.team,teamName(a.team))+panel('ADN de l’équipe · '+a.team,teamDNA(a,m))+panel('Face au Top 4 · '+a.team,teamTop4(a,m,tg))+panel('Évolution du Net Rating',teamNetChart(tg))+panel('Splits',teamSplits(a,m,tg))+panel('Game log · '+a.team,teamGameLog(tg))+body+teamClusterPanel(a.team);
    }
  }else{
    filters+=field('team','Équipe',choose('team',[opt('all','Toutes'),...teamList]));
@@ -1019,7 +1020,7 @@ function syncAccess(){
  $('access-badge').textContent=t(pub?'Accès public':'Espace pro');$('access-badge').className='access-badge '+(pub?'public':'pro');
 }
 function showDashboard(json,level,header){
- data=json;access=level;auth=header;modelCache.clear();resetFans();$('login-error').textContent='';$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();
+ data=json;access=level;auth=header;modelCache.clear();resetFans();resetProfiles();$('login-error').textContent='';$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();
 }
 function showLogin(){
  $('dashboard').hidden=true;$('login').hidden=false;$('login-back').hidden=!publicOpen;$('password').focus?.();
@@ -1049,5 +1050,6 @@ $('logout').addEventListener('click',async()=>{
 $('login-back').addEventListener('click',()=>{if(data&&access==='public'){$('login').hidden=true;$('dashboard').hidden=false;render()}else openPublic()});
 document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g&&data){e.preventDefault();tab=g.dataset.goto;render();scrollTo(0,0)}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login]')){$('login-error').textContent='';showLogin()}});
+initProfiles({rerender:()=>{if(data&&(tab==='player'||tab==='team')){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
 initFans({rerender:()=>{if(data&&tab==='fans'){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
 openPublic();

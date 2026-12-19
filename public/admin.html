@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#ffffff"><meta name="robots" content="noindex"><title>Administration des fiches · Basketball TN</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/validation.css"><link rel="stylesheet" href="/admin.css"></head>
+<body class="review-page"><header><div class="brand"><span class="logo">BT</span><div>Basketball TN <small>ADMINISTRATION</small></div></div><a class="validation-link" href="/">Retour au dashboard</a></header>
+<main><section id="admin-login" class="panel login"><p class="eyebrow">ACCÈS PRIVÉ</p><h1>Fiches joueurs et équipes</h1><p>Connecte-toi avec le mot de passe de l’espace pro.</p><form id="admin-login-form"><label for="admin-password">Mot de passe</label><input id="admin-password" type="password" autocomplete="current-password" required><button>Ouvrir l’administration</button></form><p id="admin-login-error" role="alert"></p></section>
+<section id="admin-app" hidden>
+<div class="review-heading"><div><p class="eyebrow">RÉFÉRENTIEL</p><h1>Fiches joueurs et équipes</h1><p class="muted">Informations, images et faits (transferts, sélections, palmarès). Les statistiques ne sont jamais modifiées ici.</p></div><button id="admin-logout" class="secondary">Déconnexion</button></div>
+<div class="review-notice">Chaque information saisie doit avoir une source. Une image n’est publiée que si tu coches « droits vérifiés » et indiques le crédit : sinon elle reste visible ici seulement.</div>
+<div class="admin-switch" role="tablist"><button type="button" role="tab" data-kind="team" aria-selected="true">Équipes</button><button type="button" role="tab" data-kind="player" aria-selected="false">Joueurs</button></div>
+<div class="admin-layout"><aside class="panel admin-side"><label id="admin-team-filter-wrap">Équipe<select id="admin-team-filter"></select></label><label>Recherche<input id="admin-search" type="search" placeholder="Nom"></label><ul id="admin-list" class="admin-list"></ul></aside>
+<div id="admin-editor" class="admin-editor"><p class="panel muted">Choisis une fiche dans la liste.</p></div></div>
+</section></main><script type="module" src="/admin.js"></script></body></html>
