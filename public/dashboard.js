@@ -6,7 +6,7 @@ import {roundSummary} from './home.js';
 import {project} from './projection.js';
 import {shareCard} from './share.js';
 import {t,L as pick,lang,initLang,setLang,locale} from './i18n.js';
-import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel} from './profiles.js';
+import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel,logoImg} from './profiles.js';
 initLang();
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -955,7 +955,7 @@ document.addEventListener('change',e=>{const k=e.target.dataset.field;if(k&&data
 // ---- Accueil « La journée » et cartes à partager ----
 let homeCache=null;
 const teamName=code=>data.teams.find(t=>t.code===code)?.name??code;
-const teamTag=code=>{const n=teamName(code);return '<abbr class="team-code"'+(n&&n!==code?' title="'+esc(n)+'"':'')+'>'+esc(code)+'</abbr>'};
+const teamTag=code=>{const n=teamName(code);return logoImg(code,'team-logo')+'<abbr class="team-code"'+(n&&n!==code?' title="'+esc(n)+'"':'')+'>'+esc(code)+'</abbr>'};
 const frDay=d=>d?new Date(d+'T12:00:00Z').toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}):'';
 const shareBtn=k=>'<button type="button" class="secondary share-btn" data-share="'+k+'">'+t('Partager l’image')+'</button>';
 function homeScreen(m){
@@ -1052,6 +1052,6 @@ $('logout').addEventListener('click',async()=>{
 $('login-back').addEventListener('click',()=>{if(data&&access==='public'){$('login').hidden=true;$('dashboard').hidden=false;render()}else openPublic()});
 document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g&&data){e.preventDefault();tab=g.dataset.goto;render();scrollTo(0,0)}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login]')){$('login-error').textContent='';showLogin()}});
-initProfiles({rerender:()=>{if(data&&(tab==='player'||tab==='team')){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
+initProfiles({rerender:()=>{if(data){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
 initFans({rerender:()=>{if(data&&tab==='fans'){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
 openPublic();
