@@ -41,6 +41,12 @@ export function mockData() {
   }
   for (const c of codes) for (let j = 1; j <= 8; j++) links.push({player_id: c + '-' + j, canonical_key: c + '-c' + j, canonical_name: c + ' Joueur ' + j, team_code: c});
   const rounds = Array.from({length: ROUNDS}, (_, i) => ({season_code: '2026-2027', round_no: i + 1, phase: i < ROUNDS - 6 ? 'regular' : 'playoffs'}));
-  return {matches, teams, rounds, teamStats, playerStats, links, externalResults: []};
+  // Compétitions fictives : une avec des matchs, une à venir (sans match).
+  const competitions = [
+    {code: 'TUN-PROA', name_fr: 'Pro A – Tunisie', name_ar: 'البطولة التونسية للمحترفين أ', name_en: 'Tunisian Pro A', short_name: 'Pro A', scope: 'national', country_code: 'TUN', data_status: 'live', sort_order: 1},
+    {code: 'TST-CUP', name_fr: 'Coupe test', name_ar: 'كأس تجريبية', name_en: 'Test cup', short_name: 'Test', scope: 'continental', country_code: null, data_status: 'planned', sort_order: 10},
+  ];
+  const seasons = [{code: '2026-2027', label: 'Saison 2026-2027', competition_code: 'TUN-PROA'}];
+  return {matches, teams, rounds, teamStats, playerStats, links, externalResults: [], competitions, seasons};
 }
 

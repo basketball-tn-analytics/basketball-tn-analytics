@@ -5,7 +5,7 @@
 // POST /api/fans {action: 'fixture'|'fixture-delete', ...}  calendrier, espace pro seulement
 // Même accès que /api/stats : public si PUBLIC_ACCESS=1, sinon mot de passe de l'espace pro.
 'use strict';
-const {access, cacheHeaders, supabaseStore} = require('./_lib/supabase.js');
+const {SEASON_RE, access, cacheHeaders, supabaseStore} = require('./_lib/supabase.js');
 const fans = require('./_lib/fans.js');
 
 const clientIp = req => String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.socket?.remoteAddress || '').split(',')[0].trim();
@@ -22,7 +22,7 @@ async function readBody(req) {
 async function handle(store, salt, req, level, now = Date.now()) {
   const q = new URL(req.url, 'http://local').searchParams;
   const season = q.get('season') || undefined;
-  if (season && !/^[0-9]{4}-[0-9]{4}$/.test(season)) return [400, {error: 'Saison invalide'}, 'private'];
+  if (season && !SEASON_RE.test(season)) return [400, {error: 'Saison invalide'}, 'private'];
   const fanId = String(req.headers['x-fan-id'] || '');
   if (req.method === 'GET') {
     if (q.get('mine')) return [...await fans.mine(store, salt, fanId, {season}), 'private'];

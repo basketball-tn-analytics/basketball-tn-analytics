@@ -16,7 +16,7 @@ export const AR = {
   'Validation joueurs': 'التحقق من اللاعبين', 'Fans': 'المشجعون', 'Espace fans': 'فضاء المشجعين',
   'Vote pour le MVP de chaque match et l’équipe type de la journée, pronostique les prochains matchs.': 'صوّت لأفضل لاعب في كل مباراة ولتشكيلة الجولة، وتوقّع نتائج المباريات القادمة.', 'Voter →': 'صوّت ←', 'Aller au contenu': 'الانتقال إلى المحتوى',
   // Filtres
-  'Saison': 'الموسم', 'Compétition': 'المسابقة', 'Phase': 'المرحلة', 'Journée': 'الجولة', 'Équipe': 'الفريق',
+  'Saison': 'الموسم', 'Compétition': 'المسابقة', 'bientôt': 'قريبًا', 'Phase': 'المرحلة', 'Journée': 'الجولة', 'Équipe': 'الفريق',
   'Équipe mise en avant': 'الفريق المميز', 'Dernière journée': 'آخر جولة', 'Toutes': 'الكل', 'Phase aller': 'مرحلة الذهاب', 'Phase retour': 'مرحلة الإياب',
   // La journée
   'Résultats': 'النتائج', 'Fiche du match': 'ورقة المباراة', 'Meilleur marqueur': 'أفضل مسجّل', 'Meilleur rebondeur': 'أفضل مُتابِع',
@@ -54,7 +54,7 @@ export const EN = {
   'Validation joueurs': 'Player validation', 'Fans': 'Fans', 'Espace fans': 'Fan zone',
   'Vote pour le MVP de chaque match et l’équipe type de la journée, pronostique les prochains matchs.': 'Vote for each game’s MVP and the team of the matchday, and predict upcoming games.', 'Voter →': 'Vote →', 'Aller au contenu': 'Skip to content',
   // Filtres
-  'Saison': 'Season', 'Compétition': 'Competition', 'Phase': 'Phase', 'Journée': 'Matchday', 'Équipe': 'Team',
+  'Saison': 'Season', 'Compétition': 'Competition', 'bientôt': 'coming soon', 'Phase': 'Phase', 'Journée': 'Matchday', 'Équipe': 'Team',
   'Équipe mise en avant': 'Highlighted team', 'Dernière journée': 'Latest matchday', 'Toutes': 'All', 'Phase aller': 'First leg', 'Phase retour': 'Second leg',
   // La journée
   'Résultats': 'Results', 'Fiche du match': 'Box score', 'Meilleur marqueur': 'Top scorer', 'Meilleur rebondeur': 'Top rebounder',

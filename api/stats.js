@@ -12,7 +12,7 @@ module.exports = async function handler(req, res) {
   if (a.error) return res.status(a.error[0]).json({error: a.error[1]});
   const read = reader();
   try {
-    const [matches, teams, rounds, teamStats, playerStats, links, externalResults] = await Promise.all([
+    const [matches, teams, rounds, teamStats, playerStats, links, externalResults, competitions, seasons] = await Promise.all([
       read('matches', 'id,season_code,round_no,home_team,away_team,played_on,home_score,away_score,status,verified,periods', 'id', {status: 'eq.final'}),
       read('teams', 'code,name', 'code'),
       read('rounds', 'season_code,round_no,phase', 'season_code,round_no'),
@@ -21,7 +21,10 @@ module.exports = async function handler(req, res) {
       read('player_identity_links', 'player_id,canonical_key,canonical_name,team_code', 'player_id'),
       // Scores relevés sur une source externe (sans feuille de match) : provisoires, utilisés seulement pour le classement.
       read('external_match_results', 'season_code,round_no,home_team,away_team,home_score,away_score', 'season_code,round_no'),
+      // Compétitions (Pro A, BAL, championnat arabe, ligues étrangères…) et saison -> compétition.
+      read('competitions', 'code,name_fr,name_ar,name_en,short_name,scope,country_code,region,data_status,sort_order', 'sort_order'),
+      read('seasons', 'code,label,competition_code', 'code'),
     ]);
-    return res.status(200).json({access: a.level, matches, teams, rounds, teamStats, playerStats, links, externalResults});
+    return res.status(200).json({access: a.level, matches, teams, rounds, teamStats, playerStats, links, externalResults, competitions, seasons});
   } catch (e) { console.error(e.message); return res.status(502).json({error: 'Lecture Supabase indisponible'}); }
 };

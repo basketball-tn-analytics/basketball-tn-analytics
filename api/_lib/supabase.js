@@ -109,4 +109,7 @@ function supabaseStore() {
   };
 }
 
-module.exports = {access, guard, cacheHeaders, reader, supabaseStore, loadTeamData, loadPlayerData};
+// Code de saison : « 2026-2027 » (Pro A) ou préfixé par sa compétition (« LBN-D1-2026-2027 », « BAL-2027 »).
+const SEASON_RE = /^(?:[0-9]{4}-[0-9]{4}|(?:[A-Z0-9]{2,10}-){1,3}[0-9]{4}(?:-[0-9]{4})?)$/;
+
+module.exports = {SEASON_RE, access, guard, cacheHeaders, reader, supabaseStore, loadTeamData, loadPlayerData};
