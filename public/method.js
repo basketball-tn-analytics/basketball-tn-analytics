@@ -29,7 +29,8 @@ export function reportUrl(screen, href) {
 const frDate = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'}) : '—';
 const section = (title, html) => `<section class="panel method-section"><h3>${esc(title)}</h3>${html}</section>`;
 
-export function methodScreen(data, season, href) {
+export function methodScreen(data, season, href, lang = 'fr') {
+  if (lang === 'ar') return methodScreenAr(data, season);
   const c = coverage(data, season);
   const pct = c.players ? Math.round(100 * c.linked / c.players) : null;
   const kpi = (v, l) => `<div class="method-kpi"><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`;
@@ -41,5 +42,21 @@ export function methodScreen(data, season, href) {
     section('Formules', `<p>Les stats par 40 minutes suivent la convention FIBA (matchs de 40 minutes). Les indicateurs avancés (eFG%, TS%, Four Factors, possessions, Offensive et Defensive Rating, Net Rating, usage) sont définis un par un, avec leurs limites, dans le <a href="#tab=glossary" data-goto="glossary">Lexique</a>.</p>`) +
     section('Modèles', `<ul><li><strong>ADN d'équipe et profils joueurs</strong> : analyse en composantes principales (ACP) puis regroupement K-means sur des statistiques standardisées. Les groupes décrivent des styles de jeu proches ; la qualité du regroupement (silhouette) est affichée, même quand elle est faible.</li><li><strong>Espace pro</strong> : probabilité avant match (validée match après match, sans regarder le futur) et facteurs de victoire (régression logistique sur les Four Factors). Ce sont des outils d'aide à l'analyse, pas des certitudes.</li><li>Avec une seule saison et une centaine de matchs, tous les modèles restent prudents ; ils gagneront en précision avec l'historique.</li></ul>`) +
     section('Signaler une erreur', `<p>Un score, un nom ou une statistique vous semble faux ? Le bouton « Signaler une erreur », en bas de chaque écran, ouvre un signalement qui contient déjà l'adresse de la page. Indiquez la valeur correcte et, si possible, la source (feuille de match, photo, lien). Chaque signalement est vérifié avant correction.</p><p><a class="report-link" href="${esc(reportUrl('Méthode', href))}" rel="noopener" target="_blank">Signaler une erreur</a></p>`) +
+    `</div>`;
+}
+
+// Version arabe (même structure, mêmes chiffres calculés).
+function methodScreenAr(data, season) {
+  const c = coverage(data, season);
+  const pct = c.players ? Math.round(100 * c.linked / c.players) : null;
+  const date = c.lastDate ? new Date(c.lastDate + 'T12:00:00Z').toLocaleDateString('ar-TN-u-nu-latn', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'}) : '—';
+  const kpi = (v, l) => `<div class="method-kpi"><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`;
+  return `<div class="method">` +
+    section('باختصار', `<p>كل الإحصائيات مأخوذة من أوراق المباريات الرسمية (FIBA) للبطولة المحترفة. يتم إدخالها ثم مراقبتها قبل نشرها، ولا يُقدَّر أي رقم مكان معطى غير متوفر.</p>` +
+      `<div class="method-kpis">${kpi(c.matches, 'مباراة ' + season)}${kpi(c.verified, 'ورقة إحصائيات كاملة ومُتحقَّق منها')}${kpi(c.lastRound ? 'الجولة ' + c.lastRound : '—', 'آخر جولة مُدخلة')}${kpi(date, 'آخر مباراة')}${kpi(pct == null ? '—' : pct + ' %', 'لاعبون مُوحَّدو الهوية (' + c.linked + ' / ' + c.players + ')')}</div>`) +
+    section('المصادر', `<ul><li><strong>المصدر الرئيسي</strong>: أوراق إحصائيات المباريات (FIBA) لكل لقاء، محفوظة بشكل خاص.</li><li><strong>مراجعة متقاطعة</strong>: موقع <a href="https://tunisiabasket.com/" rel="noopener" target="_blank">Tunisia Basket</a> للنتائج والرزنامة وكتابة الأسماء. النتيجة التي لا تظهر إلا في مصدر خارجي تبقى مؤقتة.</li><li>لا تُنشر أوراق المباريات كما هي، بل تُستخرج منها الإحصائيات فقط.</li></ul>`) +
+    section('المراقبة قبل النشر', `<ul><li>يجب أن تساوي نتيجة كل فريق مجموع نقاط لاعبيه.</li><li>المعطى الغائب يبقى فارغًا («—») ولا يُعوَّض أبدًا بصفر.</li><li>قد يظهر نفس اللاعب بأكثر من كتابة حسب الأوراق. تُجمع البطاقات (نفس الفريق، نفس الرقم، اسم متقارب) ثم يراجعها شخص قبل دمجها. علامة (*) تعني لاعبًا لم يُوحَّد بعد.</li><li>اللاعب المنتقل يحتفظ بهوية واحدة، وتبقى إحصائياته منفصلة حسب الفريق.</li></ul>`) +
+    section('المعادلات', `<p>الإحصائيات لكل 40 دقيقة تتبع معيار FIBA (مباراة من 40 دقيقة). المؤشرات المتقدمة (eFG% وTS% والعوامل الأربعة والاستحواذات والتقييم الهجومي والدفاعي وصافي التقييم ونسبة الاستخدام) معرّفة واحدًا واحدًا، مع حدودها، في <a href="#tab=glossary" data-goto="glossary">المعجم</a> (بالفرنسية).</p>`) +
+    section('النماذج', `<ul><li><strong>هوية الفرق وملامح اللاعبين</strong>: تحليل المكوّنات الرئيسية (ACP) ثم تجميع K-means على إحصائيات موحَّدة. المجموعات تصف أساليب لعب متقاربة، وتُعرض جودة التجميع حتى عندما تكون ضعيفة.</li><li><strong>الفضاء المهني</strong>: احتمال الفوز قبل المباراة (مُختبر مباراة بعد مباراة دون النظر إلى المستقبل) وعوامل الفوز (انحدار لوجستي على العوامل الأربعة). هي أدوات مساعدة على التحليل وليست يقينًا.</li><li>بموسم واحد وحوالي مئة مباراة، تبقى كل النماذج حذرة، وستزداد دقتها مع تراكم المواسم.</li></ul>`) +
     `</div>`;
 }

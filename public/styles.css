@@ -205,6 +205,16 @@ nav button.locked::after{content:"PRO";display:inline-block;margin-left:6px;padd
 .mini-table{width:100%;border-collapse:collapse}.mini-table th,.mini-table td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums}.mini-table th:nth-child(-n+2),.mini-table td:nth-child(-n+2){text-align:left}.mini-table th{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}.mini-table td:first-child{width:28px;color:var(--muted);font-weight:700}.mini-table tr.t4-cut td{border-bottom:2px solid var(--ink)}
 .share-row{display:flex;justify-content:flex-end;margin-bottom:12px}
 
+/* Arabe : sens droite à gauche, police Cairo, pas d'espacement de lettres (il casserait la liaison des lettres) */
+.lang-toggle{font-size:13px;padding:8px 12px}
+[dir=rtl] body,[dir=rtl] button,[dir=rtl] input,[dir=rtl] select,[dir=rtl] h1,[dir=rtl] h2,[dir=rtl] h3,[dir=rtl] nav button,[dir=rtl] .brand{font-family:Cairo,"Segoe UI",Tahoma,sans-serif}
+[dir=rtl] *{letter-spacing:0!important}
+[dir=rtl] th,[dir=rtl] td{text-align:left}[dir=rtl] th:first-child,[dir=rtl] td:first-child{text-align:right}
+[dir=rtl] .mini-table th:nth-child(-n+2),[dir=rtl] .mini-table td:nth-child(-n+2){text-align:right}
+[dir=rtl] .method-section ul{padding-left:0;padding-right:20px}
+[dir=rtl] .skip{left:auto;right:-999px}[dir=rtl] .skip:focus{right:8px}
+[dir=rtl] td,[dir=rtl] .res-side strong,[dir=rtl] .kpi strong{unicode-bidi:plaintext}
+
 /* Espace fans : votes MVP, équipe type, pronostics */
 .fans{display:grid;gap:18px}.fan-panel h2{margin-bottom:10px}
 .fan-hero{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:center;background:linear-gradient(115deg,var(--navy) 0 62%,var(--red) 62% 100%);color:#fff;border:0}
