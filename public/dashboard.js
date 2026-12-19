@@ -763,7 +763,7 @@ function projectionPanel(m){
  return '<section class="panel"><h2>'+t('Projection de fin de phase régulière')+'</h2><div class="table-wrap"><table class="proj-table"><thead><tr><th>'+t('Équipe')+'</th><th>'+t('V actuelles')+'</th><th>'+t('Restants')+'</th><th>'+t('V projetées')+'</th><th>'+t('Top 4')+'</th><th>'+t('1er')+'</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">'+(lang==='en'?res.sims.toLocaleString('en-GB')+' simulated seasons over the '+res.remaining+' remaining games, based on each team’s opponent-adjusted point differential and home advantage ('+fmt(res.home)+' pts). Simplified tie-break (wins, then team rating); FTBB rules are not applied. Assumes a home-and-away regular season; a game already played whose result is unknown counts as remaining.':lang==='ar'?'محاكاة '+res.sims+' موسمًا للمباريات المتبقية ('+res.remaining+')، انطلاقًا من فارق النقاط لكل فريق مع احتساب أفضلية الميدان. الفصل بين المتساوين مبسّط (قواعد الجامعة غير مطبّقة).':res.sims.toLocaleString('fr-FR')+' saisons simulées sur les '+res.remaining+' matchs restants, à partir de l’écart de points de chaque équipe (ajusté de l’adversaire) et de l’avantage du terrain ('+fmt(res.home)+' pts). Départage simplifié : victoires puis niveau d’équipe, les règles FTBB ne sont pas appliquées. Hypothèse : phase régulière en aller-retour ; un match joué dont le résultat n’est pas encore connu compte comme restant.')+'</p></section>';
 }
 function standings(m){
- const rows=new Map(data.teams.map(t=>[t.code,{team:t.code,name:t.name||t.code,games:[]}]));
+ const rows=new Map(data.teams.map(t=>[t.code,{team:t.code,name:t.code,games:[]}]));
  for(const g of [...m.matches,...externalPool(m)].sort((a,b)=>(a.round_no??0)-(b.round_no??0))){
   if(!Number.isFinite(g.home_score)||!Number.isFinite(g.away_score)||g.home_score===g.away_score)continue;
   for(const [team,home] of [[g.home_team,true],[g.away_team,false]]){
@@ -835,7 +835,7 @@ const hashKeys=['round','season','phase','team','player','scoutOpp','entity','st
 function saveHash(){try{const q=new URLSearchParams({tab});for(const k of hashKeys)if(state[k])q.set(k,state[k]);history.replaceState(null,'','#'+q)}catch{}}
 function loadHash(){try{const q=new URLSearchParams(location.hash.slice(1));if(q.get('tab')&&titles[q.get('tab')])tab=q.get('tab');for(const k of hashKeys)if(q.has(k))state[k]=q.get(k)}catch{}}
 function render(){
- const m=model(),teamList=data.teams.map(t=>opt(t.code,t.name||t.code));
+ const m=model(),teamList=data.teams.map(t=>opt(t.code,t.code));
  $('page-title').textContent=t(titles[tab]);
  syncAccess();
  queueMicrotask(()=>{const a=$('report-error');if(a)a.href=reportUrl(titles[tab],location.href)});
@@ -921,7 +921,7 @@ function render(){
       '<div class="two">'+panel('Comparaison équipes',compare(a,b))+panel('Index de performance',radar(a,b,stats(m.trs)))+'</div>'+
       panel('Effectif · performances par match',table(headers,m.players.filter(p=>p.team===a.team).sort((x,y)=>(y.points??0)-(x.points??0)).map(statRow)));
     const tg=teamGames(a,m);
-    body=teamProfilePanel(a.team,teamName(a.team))+panel('ADN de l’équipe · '+a.team,teamDNA(a,m))+panel('Face au Top 4 · '+a.team,teamTop4(a,m,tg))+panel('Évolution du Net Rating',teamNetChart(tg))+panel('Splits',teamSplits(a,m,tg))+panel('Game log · '+a.team,teamGameLog(tg))+body+teamClusterPanel(a.team);
+    body=teamProfilePanel(a.team,fullTeamName(a.team))+panel('ADN de l’équipe · '+a.team,teamDNA(a,m))+panel('Face au Top 4 · '+a.team,teamTop4(a,m,tg))+panel('Évolution du Net Rating',teamNetChart(tg))+panel('Splits',teamSplits(a,m,tg))+panel('Game log · '+a.team,teamGameLog(tg))+body+teamClusterPanel(a.team);
    }
  }else{
    filters+=field('team','Équipe',choose('team',[opt('all','Toutes'),...teamList]));
@@ -954,7 +954,9 @@ document.addEventListener('input',e=>{if(e.target.id==='gl-search'){const q=e.ta
 document.addEventListener('change',e=>{const k=e.target.dataset.field;if(k&&data){state[k]=e.target.value;if(k==='season')state.phase='all';if(k==='team'){state.opponent='';state.opponent2='';if(state.scoutOpp===e.target.value)state.scoutOpp=''}if(k==='opponent'&&!e.target.value)state.opponent2='';render()}});
 // ---- Accueil « La journée » et cartes à partager ----
 let homeCache=null;
-const teamName=code=>data.teams.find(t=>t.code===code)?.name??code;
+// Équipes affichées par leur code (trigramme) ; le nom complet reste sur la fiche du club.
+const teamName=code=>code;
+const fullTeamName=code=>data.teams.find(t=>t.code===code)?.name??code;
 const frDay=d=>d?new Date(d+'T12:00:00Z').toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}):'';
 const shareBtn=k=>'<button type="button" class="secondary share-btn" data-share="'+k+'">'+t('Partager l’image')+'</button>';
 function homeScreen(m){
