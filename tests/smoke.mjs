@@ -128,7 +128,7 @@ try {
   // Seconde passe : espace public sans mot de passe, onglets pro verrouillés, puis connexion pro et retour public.
   publicMode = true;
   for (const viewport of [{width: 1400, height: 1000}, {width: 390, height: 844}]) {
-    const page = await browser.newPage({viewport});
+    const page = await browser.newPage({viewport, acceptDownloads: true});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });
@@ -151,6 +151,15 @@ try {
     }
     await page.click('[data-tab="team"]');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Profils de jeu') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`public ${viewport.width}px · ACP : calcul jamais terminé`));
+    // Accueil : carte partageable (téléchargée en headless) et lien vers la fiche du match.
+    await page.click('[data-tab="home"]');
+    if (await page.$('[data-share="top"]')) fail(`public ${viewport.width}px : partage proposé pour un Top 5 vide`);
+    await page.selectOption('#f-round', '23');
+    const [dl] = await Promise.all([page.waitForEvent('download', {timeout: 8000}).catch(() => null), page.click('[data-share="top"]')]);
+    if (!dl || !/\.png$/.test(dl.suggestedFilename())) fail(`public ${viewport.width}px : carte « Top 5 » non générée`);
+    else { const size = (await fs.promises.stat(await dl.path())).size; if (size < 20000) fail(`public ${viewport.width}px : carte « Top 5 » vide (${size} o)`); }
+    await page.click('[data-game]');
+    if (!(await page.evaluate(() => location.hash)).includes('tab=game')) fail(`public ${viewport.width}px : lien « Fiche du match » inopérant`);
     const status = await page.evaluate(() => fetch('/api/models?kind=win-factors&season=2026-2027').then(r => r.status));
     if (status !== 401) fail(`public ${viewport.width}px : facteurs de victoire servis sans mot de passe (${status})`);
     await page.click('[data-tab="coach"]');
