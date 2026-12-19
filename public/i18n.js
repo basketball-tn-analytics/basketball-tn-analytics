@@ -113,7 +113,7 @@ function templ(s, l) {
 }
 const SEP = /(\s*[·|;—]\s*|\s+–\s+|\s*:\s+|\s+\/\s+|\s*[()]\s*)/;
 function piece(s, l) {
-  const [, a, core, z] = s.match(/^(\s*)([\s\S]*?)([\s.:…,]*)$/);
+  const [, a, core, z] = s.match(/^([\s.,;:·]*)([\s\S]*?)([\s.:…,]*)$/);
   if (!core || !/\p{L}/u.test(core)) return null;
   const zt = z.trimEnd(), r2 = zt ? templ(core + zt, l) : null; if (r2 != null) return a + r2 + z.slice(zt.length);
   const r = templ(core, l); return r == null ? null : a + r + z;
@@ -126,7 +126,7 @@ export function translateText(s, l = lang) {
   const whole = piece(s, l); if (whole != null) return whole;
   const parts = s.split(SEP); if (parts.length < 2) return s;
   let changed = false;
-  const out = parts.map((p, i) => { if (i % 2) return p; const r = piece(p, l); if (r == null) return p; changed = true; return r; });
+  const out = parts.map((p, i) => { if (i % 2) return /^\s+:\s+$/.test(p) ? ': ' : p; const r = piece(p, l); if (r == null) return p; changed = true; return r; });
   return changed ? out.join('') : s;
 }
 // Applique la langue à tout le document, y compris ce que les onglets ajoutent ensuite.

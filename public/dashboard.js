@@ -7,7 +7,7 @@ import {project} from './projection.js';
 import {shareCard} from './share.js';
 import {t,L as pick,lang,initLang,setLang,locale,setTeamCodes,translateDocument} from './i18n.js';
 import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel,logoImg} from './profiles.js';
-import {hero,crest,medal,clubColor,CLUB_COLORS} from './visual.js';
+import {hero,crest,medal,clubColor,against,CLUB_COLORS} from './visual.js';
 import {recap,records,teamRecords} from './insights.js';
 initLang();
 const $=id=>document.getElementById(id);
@@ -925,7 +925,7 @@ function render(){
     const tg=teamGames(a,m);
     lead=clubStrip(a.team)+teamHero(a.team,m,wins,gs.length,avg(pf),avg(pa));
     // Ordre : résultats et matchs d'abord, effectif, fiche du club, puis analyses avancées.
-    body=panel('Performance',table(headers,[statRow(a)]))+panel('Résultats par journée',trend([{name:'Points marqués',color:clubColor(a.team),values:pf},{name:'Points encaissés',color:'#c8102e',values:pa}],gs.map(g=>'J'+g.round_no),'points'))+panel('Face au Top 4 · '+a.team,teamTop4(a,m,tg))+panel('Game log · '+a.team,teamGameLog(tg))+recordsPanel(m,a.team,'Records du club')+
+    body=panel('Performance',table(headers,[statRow(a)]))+panel('Résultats par journée',trend([{name:'Points marqués',color:clubColor(a.team),values:pf},{name:'Points encaissés',color:against(a.team),values:pa}],gs.map(g=>'J'+g.round_no),'points'))+panel('Face au Top 4 · '+a.team,teamTop4(a,m,tg))+panel('Game log · '+a.team,teamGameLog(tg))+recordsPanel(m,a.team,'Records du club')+
       panel('Effectif · performances par match',table(headers,m.players.filter(p=>p.team===a.team).sort((x,y)=>(y.points??0)-(x.points??0)).map(statRow)))+teamProfilePanel(a.team,teamName(a.team))+panel('Évolution du Net Rating',teamNetChart(tg))+panel('Splits',teamSplits(a,m,tg))+
       '<div class="two">'+panel('Comparaison équipes',compare(a,b))+panel('Index de performance',radar(a,b,stats(m.trs)))+'</div>'+panel('ADN de l’équipe · '+a.team,teamDNA(a,m))+teamClusterPanel(a.team);
    }
