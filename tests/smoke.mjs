@@ -178,6 +178,9 @@ try {
     const fanLogos = await page.$$eval('.fan-card:has(form[data-fan-form="predict"]) .fan-logo', xs => xs.map(x => x.getAttribute('src')));
     if (!fanLogos.some(u => u.includes('logo-ok'))) fail(`${viewport.width}px · fans : logo absent du pronostic`);
     if (await page.$('img[src*="logo-cache"]')) fail(`${viewport.width}px · fans : logo non vérifié affiché`);
+    // Pastilles logo : taille fixe quel que soit le conteneur (le prochain match du bandeau compris), image visible.
+    const badBadges = await page.$$eval('.fan-badge.logo', xs => xs.filter(x => { const b = x.getBoundingClientRect(), i = x.querySelector('img').getBoundingClientRect(); return b.width > 60 || Math.abs(b.width - b.height) > 1 || i.width < 10 || i.height < 10; }).length);
+    if (badBadges) fail(`${viewport.width}px · fans : ${badBadges} pastille(s) logo déformée(s) ou vide(s)`);
     // Duel avant match : la ligne Forme (pastilles V/D) reste dans sa carte, y compris sur mobile.
     const duelOut = await page.$$eval('.fan-card', cards => cards.flatMap(c => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll('.fan-form-dots i, .fan-duel-row > *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.left < r.left - 1 || b.right > r.right + 1); }).map(e => e.textContent); }));
     if (duelOut.length) fail(`${viewport.width}px · fans : duel avant match hors de la carte (${duelOut.length} éléments)`);
