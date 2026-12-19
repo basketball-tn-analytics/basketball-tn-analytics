@@ -965,4 +965,22 @@ test('langues : modèles de l’interface complets et textes construits traduits
   acc._reset();
   n++;
 }
+{
+  // Publicité et réglages publics : jamais pour un visiteur connecté, identifiants validés, ads.txt.
+  const {siteConfig, adsTxt} = require('../api/_lib/site.js');
+  const env = {AD_CLIENT: 'ca-pub-1234567890123456', AD_SLOT_TOP: '1111111111', AD_SLOT_FEED: 'pas-un-nombre', CONTACT_EMAIL: 'contact@exemple.org', WEB_ANALYTICS: '1'};
+  const sc = siteConfig(env);
+  assert.deepEqual(sc.ads, {client: 'ca-pub-1234567890123456', slots: {top: '1111111111', feed: null, standings: null}});
+  assert.equal(sc.contact, 'contact@exemple.org'); assert.equal(sc.analytics, true);
+  assert.equal(siteConfig({AD_CLIENT: 'pub-123"><script>'}).ads, null);
+  assert.equal(adsTxt(env), 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n'); assert.equal(adsTxt({}), null);
+  const ads = await import('../public/ads.js');
+  assert.equal(ads.adsConfig(sc, 'pro'), false); assert.equal(ads.adSlot('top'), '', 'aucune pub en pro');
+  assert.equal(ads.adsConfig(sc, 'club'), false); assert.equal(ads.adSlot('top'), '', 'aucune pub pour un compte club');
+  assert.equal(ads.adsConfig(sc, 'public'), true);
+  assert.ok(ads.adSlot('top').includes('data-ad-slot="1111111111"')); assert.ok(ads.adSlot('top').includes('Publicité'));
+  assert.equal(ads.adSlot('feed'), '', 'emplacement non configuré'); assert.equal(ads.adSlot('ailleurs'), '');
+  assert.equal(ads.adsConfig({ads: null}, 'public'), false);
+  n++;
+}
 console.log(`${n} tests unitaires OK`);

@@ -49,3 +49,19 @@ Les prix ne sont pas dans le code : ils se fixent pendant le pilote (voir le pla
   publiques** (« Allow new users to sign up ») : les comptes sont créés par l'administrateur.
 - Plus tard, avec le nom de domaine : configurer l'e-mail (SMTP) pour la réinitialisation du mot de
   passe par lien.
+
+## Publicité et mesure d'audience (espace public)
+
+Rien ne s'affiche tant que les variables ne sont pas définies sur Vercel :
+
+| Variable | Rôle |
+|---|---|
+| `AD_CLIENT` | Identifiant AdSense `ca-pub-…` (active aussi `/ads.txt`) |
+| `AD_SLOT_TOP`, `AD_SLOT_FEED`, `AD_SLOT_STANDINGS` | Identifiants des blocs d'annonces : haut de page, tableau des scores (après la 4e carte), sous le classement |
+| `CONTACT_EMAIL` | Adresse affichée sur `/confidentialite.html` |
+| `WEB_ANALYTICS=1` | Charge Vercel Web Analytics (sans cookie ; à activer aussi dans le projet Vercel) |
+
+Règles appliquées par le code : pubs seulement pour un visiteur non connecté, 3 au plus par page,
+jamais dans un tableau ni sur un écran verrouillé, mention « Publicité » en FR / AR / EN. Le
+consentement des visiteurs européens passe par le message certifié de Google (« Confidentialité et
+messages » dans AdSense) ; exclure les catégories « jeux d'argent et paris » dans AdSense.

@@ -9,6 +9,7 @@ import {t,L as pick,lang,initLang,setLang,locale,setTeamCodes,translateDocument}
 import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel,logoImg} from './profiles.js';
 import {hero,crest,medal,clubColor,against,CLUB_COLORS} from './visual.js';
 import {recap,records,teamRecords,preview} from './insights.js';
+import {adsConfig,adSlot,fillAds,loadAnalytics} from './ads.js';
 import {DEFAULT_COMPETITION,seasonsOf,competitionOptions,teamsOf,normalizeScope} from './competitions.js';
 initLang();
 const $=id=>document.getElementById(id);
@@ -849,6 +850,7 @@ function render(){
  const m=model(),teamList=(teamsOf(data,state.competition).length?teamsOf(data,state.competition):data.teams).map(t=>opt(t.code,t.code+(t.name&&t.name!==t.code?' · '+t.name:'')));
  $('page-title').textContent=t(titles[tab]);
  syncAccess();
+ queueMicrotask(()=>fillAds());
  queueMicrotask(()=>{const a=$('report-error');if(a)a.href=reportUrl(titles[tab],location.href)});
  $('coverage').textContent=lang==='en'?m.matches.length+' games · '+m.matches.filter(x=>x.verified).length+' complete box scores · player identities under review':lang==='ar'?m.matches.length+' مباراة · '+m.matches.filter(x=>x.verified).length+' ورقة إحصائيات كاملة · توحيد هويات اللاعبين جارٍ':m.matches.length+' rencontres PDF · '+m.matches.filter(x=>x.verified).length+' box scores complets · identités joueurs en cours de contrôle';
  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);if(on){b.setAttribute('aria-current','page');try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch{}}else b.removeAttribute('aria-current')});
@@ -870,7 +872,7 @@ function render(){
    body=state.scoutOpp?scoutScreen(m,state.team,state.scoutOpp):panel('Scouting','<p class="muted">Choisis un adversaire.</p>');
  }else if(tab==='fans'){
    const rs=fanRounds(data,state.season);filters+=field('fanRound','Journée',choose('fanRound',rs.map(r=>opt(r,'J'+r))));
-   $('filters').innerHTML=filters;saveHash();$('content').innerHTML=fansScreen(data,state.season,state.fanRound,access);return;
+   $('filters').innerHTML=filters;saveHash();$('content').innerHTML=adSlot('top')+fansScreen(data,state.season,state.fanRound,access);return;
  }else if(tab==='home'){
    const rs=roundSummary(data,state.season)?.rounds??[];
    filters+=field('round','Journée',choose('round',[opt('','Dernière journée'),...rs.map(r=>opt(r,t('Journée')+' '+r))]));
@@ -882,7 +884,7 @@ function render(){
    body=glossaryScreen();
  }else if(tab==='standings'){
    filters+=field('team','Équipe mise en avant',choose('team',teamList));
-   body=standingsScreen(m);
+   body=standingsScreen(m)+adSlot('standings');
  }else if(tab==='stats'){
    filters+=field('entity','Vue',[opt('player','Joueurs'),opt('team','Équipes')]);
    if(state.entity==='player')filters+=field('team','Équipe',choose('team',[opt('all','Toutes'),...teamList]));
@@ -963,7 +965,7 @@ function render(){
    }
  }
  saveHash();
- $('filters').innerHTML=filters;$('content').innerHTML=lead+(tab==='collective'?proScreen(m)+body:body+proScreen(m))+advancedScreen(m);
+ $('filters').innerHTML=filters;$('content').innerHTML=adSlot('top')+lead+(tab==='collective'?proScreen(m)+body:body+proScreen(m))+advancedScreen(m);
  const rs=document.querySelector('.round-strip'),on=rs?.querySelector('.on');if(rs&&on)rs.scrollLeft=on.offsetLeft-(rs.clientWidth-on.offsetWidth)/2-rs.offsetLeft;
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(data){if(b.dataset.tab==='game'&&tab==='game')state.gameView='board';tab=b.dataset.tab;state.opponent='';render()}}));
@@ -1005,6 +1007,7 @@ function scoreboard(m){
    '<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs de la saison'))+'</small><ul>'+leader(f.home_team,seasonLeader(m,f.home_team))+leader(f.away_team,seasonLeader(m,f.away_team))+'</ul></div>'+(pv?'<p class="sb-recap">'+esc(pv)+'</p>':'')+
    '<button type="button" class="secondary sb-open" data-goto-fans="1">'+esc(t('Pronostiquer'))+' '+(lang==='ar'?'←':'→')+'</button></article>');
  }
+ const ad=adSlot('feed');if(ad&&cards.length>4)cards.splice(4,0,ad);
  return strip+tools+'<div class="sb-grid">'+(cards.join('')||'<p class="muted">'+esc(t('Aucun match pour cette journée.'))+'</p>')+'</div>';
 }
 document.addEventListener('click',e=>{if(!data)return;const r=e.target.closest('[data-round-pick]'),bd=e.target.closest('[data-board]'),fz=e.target.closest('[data-goto-fans]');
@@ -1111,7 +1114,7 @@ function applyLang(){
  document.querySelectorAll('[data-tab]').forEach(b=>{b.textContent=t(titles[b.dataset.tab])});
  document.querySelectorAll('.validation-link').forEach(a=>{a.textContent=t(a.dataset.label||'Validation joueurs')});
  document.querySelectorAll('[data-lang]').forEach(b=>{const on=b.dataset.lang===lang;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)});
- $('footer-text').textContent=FOOTER[lang]+' ';$('method-link').textContent=t('Méthode');$('report-error').textContent=pick({fr:'Signaler une erreur',ar:'الإبلاغ عن خطأ',en:'Report an error'});
+ $('footer-text').textContent=FOOTER[lang]+' ';$('method-link').textContent=t('Méthode');$('privacy-link').textContent=t('Confidentialité');$('report-error').textContent=pick({fr:'Signaler une erreur',ar:'الإبلاغ عن خطأ',en:'Report an error'});
  $('login-back').textContent=t('Retour aux stats publiques');$('login-submit').textContent=t('Accéder à l’espace pro');$('password-label').textContent=t('Mot de passe');$('email-label').textContent=t('E-mail du compte');$('login-hint').textContent=t('Compte club, recruteur ou média : e-mail et mot de passe. Administrateur du site : mot de passe seul.');
  document.querySelector('.skip').textContent=t('Aller au contenu');
  translateDocument();
@@ -1146,7 +1149,7 @@ function accountScreen(){
   '<h3>'+esc(t('Changer le mot de passe'))+'</h3><form id="password-form" class="account-form"><label for="new-password">'+esc(t('Nouveau mot de passe (10 caractères au moins)'))+'</label><input id="new-password" type="password" minlength="10" maxlength="128" required autocomplete="new-password"><button type="submit">'+esc(t('Enregistrer'))+'</button><p id="password-note" role="status"></p></form></section>';
 }
 function showDashboard(json,level,header){
- data=json;account=level==='club'?(json.account??account):null;setTeamCodes([...(json.teams||[]).map(x=>x.code),...Object.keys(CLUB_COLORS)]);access=level;auth=header;modelCache.clear();resetFans();resetProfiles();$('login-error').textContent='';$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();
+ data=json;account=level==='club'?(json.account??account):null;adsConfig(site,level);setTeamCodes([...(json.teams||[]).map(x=>x.code),...Object.keys(CLUB_COLORS)]);access=level;auth=header;modelCache.clear();resetFans();resetProfiles();$('login-error').textContent='';$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();
 }
 function showLogin(){
  $('dashboard').hidden=true;$('login').hidden=false;$('login-back').hidden=!publicOpen;$('password').focus?.();
@@ -1161,6 +1164,8 @@ async function openPublic(){
 }
 // ---- Comptes de l'espace pro (organisations abonnées) ----
 // Seul le jeton de renouvellement est gardé dans le navigateur (localStorage) ; le jeton d'accès reste en mémoire.
+// Réglages publics du site (publicité, contact, mesure d'audience) : lus une fois au chargement.
+let site=null;fetch('/api/site').then(r=>r.ok?r.json():null).catch(()=>null).then(s=>{site=s;loadAnalytics(s);if(data&&adsConfig(s,access)&&!$('dashboard').hidden)render();return s});
 const SESSION_KEY='btn-session';let session=null,refreshTimer=0;
 async function authCall(body,token){let r;try{r=await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body),cache:'no-store'})}catch{throw Error(t('Réseau indisponible : vérifie ta connexion.'))}let j=null;try{j=await r.json()}catch{}if(!r.ok)throw Error(j?.error?t(j.error):t('Erreur serveur')+' ('+r.status+').');return j}
 function keepSession(s){session=s;try{if(s)localStorage.setItem(SESSION_KEY,JSON.stringify({refresh_token:s.refresh_token}));else localStorage.removeItem(SESSION_KEY)}catch{}clearTimeout(refreshTimer);if(s?.expires_at){const ms=Math.max(30000,s.expires_at*1000-Date.now()-120000);refreshTimer=setTimeout(async()=>{try{const n=await authCall({action:'refresh',refresh_token:session.refresh_token});keepSession(n);if(access==='club'){auth='Bearer '+n.access_token;account=n.account}}catch{}},ms)}}

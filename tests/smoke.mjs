@@ -47,6 +47,11 @@ const server = http.createServer(async (req, res) => {
   const pub = publicMode && !req.headers.authorization;
   const bearer = String(req.headers.authorization || '').startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
   const club = bearer ? await accounts.verify(clubDeps, bearer) : null;
+  // Réglages publics fictifs : une régie configurée (les pubs ne doivent apparaître qu'en public).
+  if (req.url.startsWith('/api/site')) {
+    res.writeHead(200, {'content-type': 'application/json'});
+    return res.end(JSON.stringify({ads: {client: 'ca-pub-1234567890123456', slots: {top: '1111111111', feed: '2222222222', standings: '3333333333'}}, contact: 'contact@exemple.org', analytics: false}));
+  }
   if (req.url.startsWith('/api/auth')) {
     let raw = ''; req.on('data', c => { raw += c; });
     return req.on('end', () => authApi.handle(clubDeps, {method: req.method, headers: req.headers, socket: req.socket, body: raw ? JSON.parse(raw) : undefined})
@@ -108,6 +113,8 @@ try {
     const page = await browser.newPage({viewport});
     // Images fictives des fiches (exemple.org) servies localement : aucun accès réseau.
     await page.route('https://exemple.org/**', img);
+    // Espace pro : aucune requête vers la régie publicitaire.
+    await page.route('https://pagead2.googlesyndication.com/**', r => { fail(`${viewport.width}px · pro : script publicitaire demandé`); return r.fulfill({status: 200, body: ''}); });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     // Le 401 du test « mauvais mot de passe » est attendu.
@@ -299,6 +306,8 @@ try {
   publicMode = true;
   for (const viewport of [{width: 1400, height: 1000}, {width: 390, height: 844}]) {
     const page = await browser.newPage({viewport, acceptDownloads: true});
+    let adScript = 0;
+    await page.route('https://pagead2.googlesyndication.com/**', r => { adScript++; return r.fulfill({status: 200, contentType: 'text/javascript', body: ''}); });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });
@@ -316,6 +325,13 @@ try {
       if (isLocked !== text.includes('est réservé aux clubs')) fail(`public ${viewport.width}px · ${tab} : verrou ${isLocked ? 'absent' : 'inattendu'}`);
       if (/NaN|undefined|Infinity|\[object/.test(text)) fail(`public ${viewport.width}px · ${tab} : valeur invalide affichée`);
       if (text.includes('n’a pas abouti')) fail(`public ${viewport.width}px · ${tab} : modèle en erreur`);
+      // Publicité : 3 emplacements au plus, jamais dans un tableau, aucun sur un écran verrouillé.
+      const ads = await page.$$eval('#content .ad-slot', a => a.map(x => [x.className, !!x.closest('table')]));
+      if (ads.length > 3) fail(`public ${viewport.width}px · ${tab} : ${ads.length} publicités`);
+      if (ads.some(a => a[1])) fail(`public ${viewport.width}px · ${tab} : publicité dans un tableau`);
+      if (isLocked && ads.length) fail(`public ${viewport.width}px · ${tab} : publicité sur l’écran verrouillé`);
+      if (['home', 'standings', 'game', 'stats'].includes(tab) && !ads.some(a => a[0].includes('ad-top'))) fail(`public ${viewport.width}px · ${tab} : emplacement publicitaire du haut absent`);
+      if (tab === 'standings' && !ads.some(a => a[0].includes('ad-standings'))) fail(`public ${viewport.width}px · classement : emplacement sous le classement absent`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (overflow > 1) fail(`public ${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
     }
@@ -388,6 +404,18 @@ try {
     await page.click('[data-lang="fr"]');
     if ((await page.getAttribute('html', 'dir')) !== 'ltr' || (await page.textContent('[data-tab="home"]')) !== 'La journée') fail(`public ${viewport.width}px : retour au français impossible`);
     for (const e of errors) fail(`public ${viewport.width}px · erreur JS : ${e}`);
+    if (!adScript) fail(`public ${viewport.width}px : script publicitaire jamais chargé`);
+    if (adScript > 1) fail(`public ${viewport.width}px : script publicitaire chargé ${adScript} fois`);
+    // Page Confidentialité, trois langues.
+    await page.click('#privacy-link'); await page.waitForSelector('#privacy h1');
+    for (const [l, word] of [['fr', 'Publicité'], ['ar', 'الإعلانات'], ['en', 'Advertising']]) {
+      await page.click(`[data-lang="${l}"]`);
+      const tx = await page.textContent('#privacy');
+      if (!tx.includes(word) || !tx.includes('contact@exemple.org')) fail(`public ${viewport.width}px · confidentialité ${l} incomplète`);
+      const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (ov > 1) fail(`public ${viewport.width}px · confidentialité ${l} : débordement de ${ov}px`);
+    }
+    await page.click('[data-lang="fr"]');
     console.log(`public ${viewport.width}px : parcours OK`);
     await page.close();
   }
@@ -395,6 +423,7 @@ try {
   // « Mon compte », changement de mot de passe, session retrouvée au rechargement, déconnexion.
   for (const viewport of [{width: 390, height: 844}]) {
     const page = await browser.newPage({viewport});
+    await page.route('https://pagead2.googlesyndication.com/**', r => r.fulfill({status: 200, contentType: 'text/javascript', body: ''}));
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error' && !/status of 40[13]/.test(m.text())) errors.push(m.text()); });
@@ -408,6 +437,7 @@ try {
     await page.click('#login-form button[type=submit]');
     await page.waitForSelector('#dashboard:not([hidden])', {timeout: 5000}).catch(() => fail('club : connexion impossible'));
     if ((await page.textContent('#access-badge')) !== 'Club fictif') fail('club : nom de l’organisation absent du badge');
+    for (const tb of ['home', 'standings', 'game']) { await page.click(`[data-tab="${tb}"]`); await page.waitForTimeout(100); if (await page.$('#content .ad-slot')) fail(`club : publicité affichée (${tb})`); }
     const locked = await page.$$eval('[data-tab].locked', b => b.map(x => x.dataset.tab).sort().join(','));
     if (locked !== 'coach') fail(`club : onglets verrouillés inattendus (${locked})`);
     if (await page.isVisible('.validation-link')) fail('club : liens d’administration visibles');
