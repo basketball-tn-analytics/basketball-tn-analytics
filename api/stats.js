@@ -12,14 +12,16 @@ module.exports = async function handler(req, res) {
   if (a.error) return res.status(a.error[0]).json({error: a.error[1]});
   const read = reader();
   try {
-    const [matches, teams, rounds, teamStats, playerStats, links] = await Promise.all([
+    const [matches, teams, rounds, teamStats, playerStats, links, externalResults] = await Promise.all([
       read('matches', 'id,season_code,round_no,home_team,away_team,played_on,home_score,away_score,status,verified,periods', 'id', {status: 'eq.final'}),
       read('teams', 'code,name', 'code'),
       read('rounds', 'season_code,round_no,phase', 'season_code,round_no'),
       read('team_stats', 'match_id,team_code,' + STATS, 'match_id,team_code'),
       read('player_stats', 'match_id,team_code,player_id,jersey,source_name,played,starter,plus_minus,' + STATS, 'match_id,player_id'),
       read('player_identity_links', 'player_id,canonical_key,canonical_name,team_code', 'player_id'),
+      // Scores relevés sur une source externe (sans feuille de match) : provisoires, utilisés seulement pour le classement.
+      read('external_match_results', 'season_code,round_no,home_team,away_team,home_score,away_score', 'season_code,round_no'),
     ]);
-    return res.status(200).json({access: a.level, matches, teams, rounds, teamStats, playerStats, links});
+    return res.status(200).json({access: a.level, matches, teams, rounds, teamStats, playerStats, links, externalResults});
   } catch (e) { console.error(e.message); return res.status(502).json({error: 'Lecture Supabase indisponible'}); }
 };

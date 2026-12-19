@@ -3,6 +3,7 @@ import {phaseLabel,comparePhases} from './phases.js';
 import {methodScreen,reportUrl} from './method.js';
 import {fansScreen,fanRounds,initFans,resetFans} from './fans.js';
 import {roundSummary} from './home.js';
+import {project} from './projection.js';
 import {shareCard} from './share.js';
 import {t,lang,initLang,setLang,locale} from './i18n.js';
 initLang();
@@ -734,14 +735,40 @@ function coachScreen(m,team){
 }
 
 // ---- Classement & Stats (style NBA.com) ----
+// Clé d'un match : saison, journée, paire d'équipes sans ordre (une source externe peut inverser domicile et extérieur).
+const gameKey=g=>g.season_code+':'+g.round_no+':'+[g.home_team,g.away_team].sort().join('-');
+// Résultats relevés sur une source externe pour des matchs sans feuille de match importée (provisoires).
+function externalPool(m){
+ const phases=new Map(data.rounds.map(r=>[r.season_code+':'+r.round_no,r.phase]));
+ const known=new Set(data.matches.map(gameKey));
+ return (data.externalResults??[]).filter(e=>e.season_code===state.season&&(state.phase==='all'||phases.get(e.season_code+':'+e.round_no)===state.phase)&&!known.has(gameKey(e))&&Number.isFinite(e.home_score)&&Number.isFinite(e.away_score)).map(e=>({...e,external:true}));
+}
+// Projection : seulement sur la phase régulière (aller/retour), si le calendrier ressemble à un aller-retour complet.
+const REGULAR=new Set(['aller','retour','regular','regular_season','saison_reguliere']);
+let projCache=null;
+function projectionPanel(m){
+ const phases=new Map(data.rounds.map(r=>[r.season_code+':'+r.round_no,r.phase]));
+ const reg=g=>REGULAR.has(String(phases.get(g.season_code+':'+g.round_no)??'').toLowerCase());
+ const ext=(data.externalResults??[]).filter(e=>e.season_code===state.season);
+ const all=[...data.matches.filter(g=>g.season_code===state.season),...ext];
+ const known=new Set(data.matches.map(gameKey));
+ const games=[...data.matches.filter(g=>g.season_code===state.season&&reg(g)),...ext.filter(e=>reg(e)&&!known.has(gameKey(e)))].filter(g=>Number.isFinite(g.home_score)&&Number.isFinite(g.away_score)&&g.home_score!==g.away_score).map(g=>({home:g.home_team,away:g.away_team,hs:g.home_score,as:g.away_score}));
+ const teams=[...new Set(games.flatMap(g=>[g.home,g.away]))].sort();
+ if(teams.length<4||games.length>=teams.length*(teams.length-1)||all.some(g=>!reg(g)))return '';
+ const key=state.season+'|'+games.length;if(projCache?.key!==key)projCache={key,res:project(teams,games)};
+ const res=projCache.res;if(!res)return '';
+ const pc=x=>x>=.995?'>99 %':x<.005?(x>0?'<1 %':'0 %'):Math.round(100*x)+' %';
+ const body=res.rows.map((r,i)=>'<tr'+(i===3?' class="t4-cut"':'')+'><td><span class="rk">'+(i+1)+'</span> '+esc(data.teams.find(t=>t.code===r.team)?.name??r.team)+'</td><td>'+r.wins+'</td><td>'+r.left+'</td><td>'+fmt(r.expWins)+'</td><td><span class="prob-bar"><i style="width:'+(100*r.top4).toFixed(1)+'%"></i></span>'+pc(r.top4)+'</td><td>'+pc(r.first)+'</td></tr>').join('');
+ return '<section class="panel"><h2>'+t('Projection de fin de phase régulière')+'</h2><div class="table-wrap"><table class="proj-table"><thead><tr><th>'+t('Équipe')+'</th><th>'+t('V actuelles')+'</th><th>'+t('Restants')+'</th><th>'+t('V projetées')+'</th><th>'+t('Top 4')+'</th><th>'+t('1er')+'</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">'+(lang==='ar'?'محاكاة '+res.sims+' موسمًا للمباريات المتبقية ('+res.remaining+')، انطلاقًا من فارق النقاط لكل فريق مع احتساب أفضلية الميدان. الفصل بين المتساوين مبسّط (قواعد الجامعة غير مطبّقة).':res.sims.toLocaleString('fr-FR')+' saisons simulées sur les '+res.remaining+' matchs restants, à partir de l’écart de points de chaque équipe (ajusté de l’adversaire) et de l’avantage du terrain ('+fmt(res.home)+' pts). Départage simplifié : victoires puis niveau d’équipe, les règles FTBB ne sont pas appliquées. Hypothèse : phase régulière en aller-retour ; un match joué dont le résultat n’est pas encore connu compte comme restant.')+'</p></section>';
+}
 function standings(m){
  const rows=new Map(data.teams.map(t=>[t.code,{team:t.code,name:t.name||t.code,games:[]}]));
- for(const g of m.matches){
+ for(const g of [...m.matches,...externalPool(m)].sort((a,b)=>(a.round_no??0)-(b.round_no??0))){
   if(!Number.isFinite(g.home_score)||!Number.isFinite(g.away_score)||g.home_score===g.away_score)continue;
   for(const [team,home] of [[g.home_team,true],[g.away_team,false]]){
    if(!rows.has(team))rows.set(team,{team,name:team,games:[]});
    const pf=home?g.home_score:g.away_score,pa=home?g.away_score:g.home_score;
-   rows.get(team).games.push({g,home,pf,pa,win:pf>pa});
+   rows.get(team).games.push({g,home,pf,pa,win:pf>pa,external:!!g.external});
   }
  }
  const ratings=new Map(m.teams.map(t=>[t.team,proTeam(t,m)]));
@@ -749,7 +776,7 @@ function standings(m){
   const gs=r.games,w=gs.filter(x=>x.win).length,l=gs.length-w,rec=xs=>xs.filter(x=>x.win).length+'-'+xs.filter(x=>!x.win).length;
   let streak='';if(gs.length){const last=gs.at(-1).win;let n=0;for(let i=gs.length-1;i>=0&&gs[i].win===last;i--)n++;streak=(last?'V':'D')+n}
   const pf=gs.reduce((s,x)=>s+x.pf,0),pa=gs.reduce((s,x)=>s+x.pa,0),rt=ratings.get(r.team);
-  return {...r,gp:gs.length,w,l,pts:2*w+l,pct:w/gs.length,pf:pf/gs.length,pa:pa/gs.length,diff:(pf-pa)/gs.length,home:rec(gs.filter(x=>x.home)),away:rec(gs.filter(x=>!x.home)),form:gs.slice(-5).map(x=>x.win),streak,ortg:rt?.ortg??null,drtg:rt?.drtg??null,netrtg:rt?.netrtg??null};
+  return {...r,external:gs.filter(x=>x.external).length,gp:gs.length,w,l,pts:2*w+l,pct:w/gs.length,pf:pf/gs.length,pa:pa/gs.length,diff:(pf-pa)/gs.length,home:rec(gs.filter(x=>x.home)),away:rec(gs.filter(x=>!x.home)),form:gs.slice(-5).map(x=>x.win),streak,ortg:rt?.ortg??null,drtg:rt?.drtg??null,netrtg:rt?.netrtg??null};
  }).sort((a,b)=>b.pct-a.pct||b.diff-a.diff);
  const lead=out[0];for(const r of out)r.gb=lead?((lead.w-r.w)+(r.l-lead.l))/2:0;
  return out;
@@ -760,11 +787,11 @@ function standingsScreen(m){
  const maxDiff=Math.max(1,...rows.map(r=>Math.abs(r.diff)));
  const form=f=>'<span class="form">'+f.map(w=>'<i class="'+(w?'w':'l')+'">'+(w?'V':'D')+'</i>').join('')+'</span>';
  const head=['#','Équipe','MJ','V','D','%','Écart','Pts','PF','PA','Diff','Dom.','Ext.','5 derniers','Série','ORtg','DRtg','Net'];
- const body=rows.map((r,i)=>'<tr'+(r.team===state.team||(i===3&&rows.length>4)?' class="'+[r.team===state.team?'hl':'',i===3&&rows.length>4?'t4-cut':''].filter(Boolean).join(' ')+'"':'')+'><td><span class="rk">'+(i+1)+'</span> '+esc(r.name)+'</td>'+[r.gp,r.w,r.l,fmt(r.pct,3).replace(/^0/,''),r.gb?fmt(r.gb,1):'—',r.pts,fmt(r.pf),fmt(r.pa)].map(x=>'<td>'+esc(x)+'</td>').join('')+'<td class="'+(r.diff>=0?'pos':'neg')+'">'+(r.diff>0?'+':'')+esc(fmt(r.diff))+'</td><td>'+esc(r.home)+'</td><td>'+esc(r.away)+'</td><td>'+form(r.form)+'</td><td>'+esc(r.streak)+'</td><td>'+esc(fmt(r.ortg))+'</td><td>'+esc(fmt(r.drtg))+'</td><td class="'+((r.netrtg??0)>=0?'pos':'neg')+'">'+esc(fmt(r.netrtg))+'</td></tr>').join('');
+ const body=rows.map((r,i)=>'<tr'+(r.team===state.team||(i===3&&rows.length>4)?' class="'+[r.team===state.team?'hl':'',i===3&&rows.length>4?'t4-cut':''].filter(Boolean).join(' ')+'"':'')+'><td><span class="rk">'+(i+1)+'</span> '+esc(r.name)+(r.external?' <sup class="ext-mark" data-tip="'+r.external+' résultat(s) sans feuille de match">†</sup>':'')+'</td>'+[r.gp,r.w,r.l,fmt(r.pct,3).replace(/^0/,''),r.gb?fmt(r.gb,1):'—',r.pts,fmt(r.pf),fmt(r.pa)].map(x=>'<td>'+esc(x)+'</td>').join('')+'<td class="'+(r.diff>=0?'pos':'neg')+'">'+(r.diff>0?'+':'')+esc(fmt(r.diff))+'</td><td>'+esc(r.home)+'</td><td>'+esc(r.away)+'</td><td>'+form(r.form)+'</td><td>'+esc(r.streak)+'</td><td>'+esc(fmt(r.ortg))+'</td><td>'+esc(fmt(r.drtg))+'</td><td class="'+((r.netrtg??0)>=0?'pos':'neg')+'">'+esc(fmt(r.netrtg))+'</td></tr>').join('');
  const bars=rows.map(r=>{const w=50*Math.abs(r.diff)/maxDiff;return '<div class="diff-row"><span>'+esc(r.team)+'</span><div class="diff-track"><i class="'+(r.diff>=0?'pos':'neg')+'" style="'+(r.diff>=0?'left:50%':'right:50%')+';width:'+w+'%"></i></div><strong class="'+(r.diff>=0?'pos':'neg')+'">'+(r.diff>0?'+':'')+esc(fmt(r.diff))+'</strong></div>'}).join('');
  const t=rows.find(r=>r.team===state.team)??rows[0];
- return panel('Classement · '+state.season,'<div class="table-wrap"><table class="standings"><thead><tr>'+head.map((h,i)=>'<th>'+(i===0?'Équipe':esc(h))+'</th>').filter((_,i)=>i!==1).join('')+'</tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">Tri par pourcentage de victoires puis différentiel moyen. Pts = 2 par victoire, 1 par défaite (barème FIBA, forfaits non distingués). Départages officiels (confrontations directes) non appliqués : classement indicatif. Trait épais : limite du Top 4 (référence des comparaisons « vs Top 4 »). Scores finaux de tous les matchs importés ; ORtg/DRtg sur les lignes d’équipe disponibles.</p>')+
- panel('Course au classement',raceChart(m))+'<div class="two">'+panel('Différentiel moyen par match',bars)+panel(t.name+' · bilan',kpis([['Bilan',t.w+'-'+t.l],['Domicile',t.home],['Extérieur',t.away],['Série',t.streak||'—'],['Net Rating',fmt(t.netrtg)],['Écart au 1er',t.gb?fmt(t.gb,1):'—']])+'<p class="muted">Forme : '+form(t.form)+'</p>')+'</div>';
+ return panel('Classement · '+state.season,'<div class="table-wrap"><table class="standings"><thead><tr>'+head.map((h,i)=>'<th>'+(i===0?'Équipe':esc(h))+'</th>').filter((_,i)=>i!==1).join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>'+(rows.some(r=>r.external)?'<p class="notice">† Inclut '+rows.reduce((s,r)=>s+r.external,0)/2+' résultat(s) relevé(s) sur une source externe (Tunisia Basket) pour des matchs dont la feuille de match n’est pas encore importée : score provisoire, sans statistiques détaillées.</p>':'')+'<p class="muted">Tri par pourcentage de victoires puis différentiel moyen. Pts = 2 par victoire, 1 par défaite (barème FIBA, forfaits non distingués). Départages officiels (confrontations directes) non appliqués : classement indicatif. Trait épais : limite du Top 4 (référence des comparaisons « vs Top 4 »). Scores finaux de tous les matchs importés ; ORtg/DRtg sur les lignes d’équipe disponibles.</p>')+
+ panel('Course au classement',raceChart(m))+'<div class="two">'+panel('Différentiel moyen par match',bars)+panel(t.name+' · bilan',kpis([['Bilan',t.w+'-'+t.l],['Domicile',t.home],['Extérieur',t.away],['Série',t.streak||'—'],['Net Rating',fmt(t.netrtg)],['Écart au 1er',t.gb?fmt(t.gb,1):'—']])+'<p class="muted">Forme : '+form(t.form)+'</p>')+'</div>'+projectionPanel(m);
 }
 const statCols={
  player:{

@@ -7,6 +7,7 @@ import * as idn from '../pipeline/identity.mjs';
 import {coverage, reportUrl, methodScreen} from '../public/method.js';
 import {memoryStore} from './fan-store.mjs';
 import {roundSummary, evaluation} from '../public/home.js';
+import {project, phi} from '../public/projection.js';
 
 const require = createRequire(import.meta.url);
 const dna = require('../api/_lib/teamdna.js');
@@ -631,6 +632,22 @@ test('accueil : dernière journée, top 5 par évaluation, leaders', () => {
   assert.equal(sm.leaders.assists.name, 'Joueur C');
   assert.equal(roundSummary(d, 'S', 1).top[0].name, 'Nom a');
   assert.equal(roundSummary(d, 'T'), null);
+});
+
+test('projection Monte-Carlo : matchs restants, sommes cohérentes, reproductible', () => {
+  close(phi(0), 0.5, 1e-6); close(phi(1.96), 0.975, 1e-3); close(phi(-1.96), 0.025, 1e-3);
+  const T = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const g = [];
+  for (const h of T) for (const a of T) if (h !== a && g.length < 20) g.push({home: h, away: a, hs: 70 + 3 * (5 - T.indexOf(h)), as: 68 + 3 * (5 - T.indexOf(a))});
+  const r = project(T, g, {sims: 3000});
+  assert.equal(r.remaining, 30 - 20);
+  close(r.rows.reduce((s, x) => s + x.expWins, 0), 30, 1e-6, 'victoires projetées = matchs du calendrier');
+  close(r.rows.reduce((s, x) => s + x.top4, 0), 4, 1e-9);
+  close(r.rows.reduce((s, x) => s + x.first, 0), 1, 1e-9);
+  for (const x of r.rows) { assert.ok(x.expWins >= x.wins && x.expWins <= x.wins + x.left + 1e-9); close(x.ranks.reduce((s, y) => s + y, 0), 1, 1e-9); }
+  assert.equal(r.rows[0].team, 'A', 'la meilleure équipe reste en tête');
+  assert.deepEqual(project(T, g, {sims: 3000}).rows.map(x => x.top4), r.rows.map(x => x.top4), 'même graine, même résultat');
+  assert.equal(project(['A'], []), null);
 });
 
 

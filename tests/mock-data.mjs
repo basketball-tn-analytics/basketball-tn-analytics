@@ -41,6 +41,6 @@ export function mockData() {
   }
   for (const c of codes) for (let j = 1; j <= 8; j++) links.push({player_id: c + '-' + j, canonical_key: c + '-c' + j, canonical_name: c + ' Joueur ' + j, team_code: c});
   const rounds = Array.from({length: ROUNDS}, (_, i) => ({season_code: '2026-2027', round_no: i + 1, phase: i < ROUNDS - 6 ? 'regular' : 'playoffs'}));
-  return {matches, teams, rounds, teamStats, playerStats, links};
+  return {matches, teams, rounds, teamStats, playerStats, links, externalResults: []};
 }
 

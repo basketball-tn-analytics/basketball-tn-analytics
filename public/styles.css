@@ -214,6 +214,11 @@ nav button.locked::after{content:"PRO";display:inline-block;margin-left:6px;padd
 [dir=rtl] .method-section ul{padding-left:0;padding-right:20px}
 [dir=rtl] .skip{left:auto;right:-999px}[dir=rtl] .skip:focus{right:8px}
 [dir=rtl] td,[dir=rtl] .res-side strong,[dir=rtl] .kpi strong{unicode-bidi:plaintext}
+/* Projection */
+.proj-table{width:100%;border-collapse:collapse}.proj-table th,.proj-table td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.proj-table th:first-child,.proj-table td:first-child{text-align:left}.proj-table th{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}.proj-table tr.t4-cut td{border-bottom:2px solid var(--ink)}
+.prob-bar{display:inline-block;width:70px;height:8px;background:var(--surface-2);border-radius:4px;margin-right:8px;vertical-align:middle;overflow:hidden}.prob-bar i{display:block;height:100%;background:var(--navy)}
+[dir=rtl] .proj-table th,[dir=rtl] .proj-table td{text-align:left}[dir=rtl] .proj-table th:first-child,[dir=rtl] .proj-table td:first-child{text-align:right}[dir=rtl] .prob-bar{margin-right:0;margin-left:8px}
+.ext-mark{color:var(--gold);font-weight:700;cursor:help}
 
 /* Espace fans : votes MVP, équipe type, pronostics */
 .fans{display:grid;gap:18px}.fan-panel h2{margin-bottom:10px}
