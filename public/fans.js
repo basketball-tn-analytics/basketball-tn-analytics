@@ -3,6 +3,7 @@
 // Les résultats viennent de /api/fans ; noms, lignes de stats et formes viennent des données déjà chargées.
 // Textes en trois langues via tr(fr, ar, en) ; la mise en page suit le sens de la page (RTL en arabe).
 import {L, locale} from './i18n.js';
+import {logoImg} from './profiles.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const tr = (fr, ar, en) => L({fr, ar, en});
@@ -20,7 +21,8 @@ const PALETTE = ['#1d428a', '#c8102e', '#0f7a3d', '#9a6700', '#5b2c83', '#0b7285
 // Couleurs attribuées dans l'ordre des codes d'équipe : deux clubs n'ont jamais la même (12 couleurs, 12 clubs).
 let colors = new Map();
 const color = code => { if (!colors.has(code)) colors.set(code, PALETTE[colors.size % PALETTE.length]); return colors.get(code); };
-const badge = (code, size = '') => `<span class="fan-badge ${size}" style="--c:${color(code)}" aria-hidden="true">${esc(String(code).slice(0, 4))}</span>`;
+// Logo du club quand il est publié (droits vérifiés), sinon pastille colorée avec le code.
+const badge = (code, size = '') => { const img = logoImg(code, 'fan-logo'); return img ? `<span class="fan-badge logo ${size}" title="${esc(code)}" aria-hidden="true">${img}</span>` : `<span class="fan-badge ${size}" style="--c:${color(code)}" aria-hidden="true">${esc(String(code).slice(0, 4))}</span>`; };
 
 let ctx = {rerender: () => {}, getAuth: () => ''};
 const results = new Map(), mine = new Map(), drafts = new Map(), notes = new Map();
@@ -146,7 +148,7 @@ function bars(entries, total, names) {
 const top = (tally, k) => Object.entries(tally ?? {}).sort((a, b) => b[1] - a[1]).slice(0, k);
 
 function scoreHead(home, away, mid, sub, winner) {
-  const side = (code, win) => `<div class="fan-side${win ? ' win' : ''}" title="${esc(teamName(code))}">${badge(code, 'lg')}</div>`;
+  const side = (code, win) => `<div class="fan-side${win ? ' win' : ''}" title="${esc(teamName(code))}">${badge(code, 'lg')}${logoImg(code, 'x') ? `<span>${esc(code)}</span>` : ''}</div>`;
   return `<div class="fan-score">${side(home, winner === 'home')}<div class="fan-score-mid"><strong>${mid}</strong><small>${esc(sub)}</small></div>${side(away, winner === 'away')}</div>`;
 }
 

@@ -77,6 +77,8 @@ const fail = msg => { failures.push(msg); console.error('ÉCHEC', msg); };
 const browser = await chromium.launch();
 try {
   for (const viewport of [{width: 1400, height: 1000}, {width: 390, height: 844}]) {
+    // Logos fictifs : JSK publié (droits vérifiés), EST non vérifié (doit rester masqué).
+    fanStore.tables.team_profiles = [{team_code: 'JSK', logo_url: 'https://exemple.org/logo-ok.png', logo_credit: 'Test', logo_rights_ok: true, sources: ['https://exemple.org/']}, {team_code: 'EST', logo_url: 'https://exemple.org/logo-cache.png', logo_credit: 'Test', logo_rights_ok: false, sources: ['https://exemple.org/']}];
     const page = await browser.newPage({viewport});
     // Images fictives des fiches (exemple.org) servies localement : aucun accès réseau.
     await page.route('https://exemple.org/**', img);
@@ -110,6 +112,10 @@ try {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (overflow > 1) fail(`${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
     }
+    // Logo devant le code dans le classement.
+    await page.click('[data-tab="standings"]');
+    if (!(await page.$('table.standings img.team-logo[src*="logo-ok"]'))) fail(`${viewport.width}px · classement : logo JSK absent`);
+    if (await page.$('img[src*="logo-cache"]')) fail(`${viewport.width}px · classement : logo non vérifié affiché`);
     // Le panneau ACP/clusters est servi par /api/models et ne doit pas tomber en erreur.
     await page.click('[data-tab="team"]');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Profils de jeu') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`${viewport.width}px · ACP : calcul jamais terminé`));
@@ -164,6 +170,10 @@ try {
     await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Pronostic enregistré'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : pronostic non enregistré`));
     if (!(await page.textContent('#content')).includes('Calendrier des matchs à venir')) fail(`${viewport.width}px · fans : calendrier pro absent`);
     const fansText = await page.textContent('#content');
+    // Logos : pastille JSK avec logo dans le pronostic JSK–EST, logo non vérifié jamais affiché.
+    const fanLogos = await page.$$eval('.fan-card:has(form[data-fan-form="predict"]) .fan-logo', xs => xs.map(x => x.getAttribute('src')));
+    if (!fanLogos.some(u => u.includes('logo-ok'))) fail(`${viewport.width}px · fans : logo absent du pronostic`);
+    if (await page.$('img[src*="logo-cache"]')) fail(`${viewport.width}px · fans : logo non vérifié affiché`);
     // Duel avant match : la ligne Forme (pastilles V/D) reste dans sa carte, y compris sur mobile.
     const duelOut = await page.$$eval('.fan-card', cards => cards.flatMap(c => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll('.fan-form-dots i, .fan-duel-row > *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.left < r.left - 1 || b.right > r.right + 1); }).map(e => e.textContent); }));
     if (duelOut.length) fail(`${viewport.width}px · fans : duel avant match hors de la carte (${duelOut.length} éléments)`);

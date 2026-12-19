@@ -20,6 +20,18 @@ export function loadProfiles() {
   return c;
 }
 
+// Logo d'un club pour les pastilles (pronostics, résultats, classements) : URL https, ou '' tant
+// que les fiches ne sont pas chargées ou que les droits ne sont pas vérifiés (l'API le masque alors).
+export function teamLogo(code) {
+  const c = loadProfiles();
+  if (c.status !== 'ok') return '';
+  const p = c.data.teams.find(x => x.team_code === code);
+  // L'espace pro reçoit aussi les logos non vérifiés (admin) : ils ne s'affichent pas hors de la fiche.
+  const u = p?.logo_rights_ok ? safeUrl(p.logo_url) : '';
+  return u.startsWith('https:') ? u : '';
+}
+export const logoImg = (code, cls) => { const u = teamLogo(code); return u ? '<img class="' + cls + '" src="' + esc(u) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : ''; };
+
 function facts(list) {
   if (!list.length) return '';
   const groups = Object.keys(KIND_LABELS).map(k => [k, list.filter(f => f.kind === k)]).filter(([, fs]) => fs.length);
