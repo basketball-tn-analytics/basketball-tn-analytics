@@ -1,0 +1,50 @@
+// Espace fans : votes MVP, équipe type de la journée, pronostics.
+// GET  /api/fans?season=2026-2027            résultats publics (cache CDN)
+// GET  /api/fans?season=2026-2027&mine=1     votes de l'appareil (en-tête X-Fan-Id, jamais en cache)
+// POST /api/fans {action: 'mvp'|'team'|'predict', ...}   vote (en-tête X-Fan-Id)
+// POST /api/fans {action: 'fixture'|'fixture-delete', ...}  calendrier, espace pro seulement
+// Même accès que /api/stats : public si PUBLIC_ACCESS=1, sinon mot de passe de l'espace pro.
+'use strict';
+const {access, cacheHeaders, supabaseStore} = require('./_lib/supabase.js');
+const fans = require('./_lib/fans.js');
+
+const clientIp = req => String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+
+async function readBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') return JSON.parse(req.body);
+  let raw = '';
+  for await (const chunk of req) { raw += chunk; if (raw.length > 4096) throw Error('Corps trop long'); }
+  return raw ? JSON.parse(raw) : {};
+}
+
+// Traitement commun (Vercel et serveur de test) : renvoie [statut, corps, niveau de cache].
+async function handle(store, salt, req, level, now = Date.now()) {
+  const q = new URL(req.url, 'http://local').searchParams;
+  const season = q.get('season') || undefined;
+  if (season && !/^[0-9]{4}-[0-9]{4}$/.test(season)) return [400, {error: 'Saison invalide'}, 'private'];
+  const fanId = String(req.headers['x-fan-id'] || '');
+  if (req.method === 'GET') {
+    if (q.get('mine')) return [...await fans.mine(store, salt, fanId, {season}), 'private'];
+    return [200, await fans.results(store, {season}, now), level];
+  }
+  let body;
+  try { body = await readBody(req); } catch { return [400, {error: 'Requête invalide'}, 'private']; }
+  const [status, out] = await fans.cast(store, salt, {fanId, ip: clientIp(req), level, body}, now);
+  // Après un vote, résultats frais (la version publique peut rester quelques minutes en cache CDN).
+  if (status === 200) out.results = await fans.results(store, {season: season ?? body?.season}, now);
+  return [status, out, 'private'];
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const a = access(req, ['GET', 'POST']);
+  if (a.error) { cacheHeaders(res, 'private'); return res.status(a.error[0]).json({error: a.error[1]}); }
+  const salt = process.env.FAN_SALT || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  try {
+    const [status, body, cache] = await handle(supabaseStore(), salt, req, a.level);
+    cacheHeaders(res, status === 200 && cache === 'public' ? 'public' : 'private');
+    return res.status(status).json(body);
+  } catch (e) { console.error(e.message); cacheHeaders(res, 'private'); return res.status(502).json({error: 'Espace fans indisponible'}); }
+};
+module.exports.handle = handle;
