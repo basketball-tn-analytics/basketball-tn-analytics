@@ -60,7 +60,7 @@ function renderEditor() {
   $('admin-editor').innerHTML =
     '<section class="panel"><h2>' + esc(title) + '</h2><form id="profile-form" class="admin-form">' + FIELDS[kind].map(f => input(f, p[f[0]])).join('') +
     '<label class="wide">Présentation<textarea name="bio" maxlength="4000">' + esc(p.bio) + '</textarea></label>' +
-    '<div class="wide admin-preview">' + (preview ? '<img src="' + esc(preview) + '" alt="Aperçu" referrerpolicy="no-referrer">' : '') + '<div style="flex:1;display:grid;gap:8px">' + input([img + '_url', imgLabel + ' (adresse https:// de l’image)', 'url'], p[img + '_url']) + input([img + '_credit', 'Crédit et licence (ex. « Photo X, CC BY-SA 4.0 »)'], p[img + '_credit']) +
+    '<div class="wide admin-preview">' + (preview ? '<img src="' + esc(preview) + '" alt="Aperçu" referrerpolicy="no-referrer">' : '') + '<div style="flex:1;display:grid;gap:8px">' + input([img + '_url', imgLabel + ' (adresse https:// de l’image)', 'url'], p[img + '_url']) + '<label class="admin-upload">Ou envoyer un fichier (PNG, JPEG ou WebP, 2 Mo max)<input type="file" id="image-file" accept="image/png,image/jpeg,image/webp"' + (busy ? ' disabled' : '') + '></label>' + input([img + '_credit', 'Crédit et licence (ex. « Photo X, CC BY-SA 4.0 »)'], p[img + '_credit']) +
     '<label class="check"><input type="checkbox" name="' + img + '_rights_ok"' + (p[img + '_rights_ok'] ? ' checked' : '') + '> Droits vérifiés : licence libre ou autorisation écrite du club / photographe</label></div></div>' +
     '<label class="wide">Sources (une adresse par ligne, obligatoire si une information est saisie)<textarea name="sources">' + esc((p.sources ?? []).join('\n')) + '</textarea></label>' +
     '<div class="wide admin-actions"><button' + (busy ? ' disabled' : '') + '>Enregistrer la fiche</button>' + (p.updated_at ? '<span class="muted">Mise à jour : ' + esc(new Date(p.updated_at).toLocaleString('fr-FR', {timeZone: 'Africa/Tunis'})) + '</span>' : '') + msg(note?.target === 'profile' ? note : null) + '</div></form></section>' +
@@ -104,6 +104,28 @@ document.addEventListener('click', e => {
   else if (e.target.closest('[data-edit-fact]')) { editFact = e.target.closest('[data-edit-fact]').dataset.editFact; factDraft = null; note = null; renderEditor(); }
   else if (e.target.closest('[data-cancel-fact]')) { editFact = null; factDraft = null; renderEditor(); }
   else if (e.target.closest('[data-del-fact]')) { const id = e.target.closest('[data-del-fact]').dataset.delFact; send({action: 'fact-delete', id}, 'fact'); }
+});
+// Envoi d'un fichier : stocké côté serveur, son adresse remplit le champ ; la fiche s'enregistre ensuite.
+document.addEventListener('change', e => {
+  if (e.target.id !== 'image-file' || !e.target.files?.[0] || busy) return;
+  const file = e.target.files[0], form = $('profile-form');
+  if (file.size > 2 * 1024 * 1024) { note = {target: 'profile', kind: 'err', text: 'Image trop lourde (2 Mo max)'}; renderEditor(); return; }
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const f = new FormData(form), current = {};
+    for (const [k, v] of f) current[k] = v;
+    const img = IMG[kind][0];
+    current[img + '_rights_ok'] = f.get(img + '_rights_ok') === 'on';
+    current.sources = String(f.get('sources') || '').split(/\s+/).filter(Boolean);
+    busy = true; note = {target: 'profile', kind: '', text: 'Envoi de l’image…'}; renderEditor();
+    try {
+      const out = await api('/api/profiles', 'POST', {action: 'image', subject_type: kind, subject_key: selected, data: reader.result});
+      draft = {...current, [img + '_url']: out.url};
+      note = {target: 'profile', kind: 'ok', text: 'Image envoyée. Indique le crédit, coche les droits si vérifiés, puis enregistre la fiche.'};
+    } catch (err) { draft = current; note = {target: 'profile', kind: 'err', text: err.message}; }
+    finally { busy = false; renderEditor(); }
+  };
+  reader.readAsDataURL(file);
 });
 $('admin-search').addEventListener('input', renderList);
 $('admin-team-filter').addEventListener('change', renderList);

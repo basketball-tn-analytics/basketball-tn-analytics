@@ -11,7 +11,7 @@ Page privée `/admin.html` (mot de passe de l'espace pro). Elle enrichit les fic
 
 ## Règles
 - Toute information saisie doit avoir au moins une source (refus sinon).
-- Images : seule une adresse `https://` est stockée, aucun fichier dans le dépôt. Une image n'est servie au public que si
+- Images : une adresse `https://`, ou un fichier envoyé depuis l'admin (PNG, JPEG ou WebP, 2 Mo max, signature vérifiée côté serveur ; pas de SVG) stocké dans le bucket Supabase public `profile-images` (migration `20261219180000_profile_images.sql`, écriture par la clé service uniquement). Aucun fichier dans le dépôt. Une image n'est servie au public que si
   « droits vérifiés » est coché **et** qu'un crédit / une licence est indiqué. Sans cela, elle reste visible dans l'espace pro uniquement.
 - Lecture : `GET /api/profiles` (même accès que `/api/stats`). Écriture : `POST /api/profiles`, espace pro uniquement,
-  actions `team`, `player`, `fact`, `fact-delete`.
+  actions `team`, `player`, `fact`, `fact-delete`, `image` (renvoie l'adresse publique ; la fiche s'enregistre ensuite avec crédit et droits).

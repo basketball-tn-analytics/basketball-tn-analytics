@@ -189,6 +189,10 @@ try {
       await admin.click('#profile-form button');
       await admin.waitForFunction(() => document.querySelector('#profile-form .admin-msg.err'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · admin : source non exigée`));
       await admin.fill('#profile-form [name=sources]', 'https://exemple.org/club');
+      // Envoi d'un fichier image : l'adresse stockée remplit le champ du logo, la saisie est conservée.
+      await admin.setInputFiles('#image-file', {name: 'logo.png', mimeType: 'image/png', buffer: pixel});
+      await admin.waitForFunction(() => document.querySelector('#profile-form [name=logo_url]')?.value.includes('/stockage/team/'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · admin : envoi d'image sans effet`));
+      if ((await admin.inputValue('#profile-form [name=sources]').catch(() => '')) !== 'https://exemple.org/club') fail(`${viewport.width}px · admin : saisie perdue après envoi d'image`);
       await admin.fill('#profile-form [name=logo_url]', 'https://exemple.org/logo.png');
       await admin.click('#profile-form button');
       await admin.waitForFunction(() => document.querySelector('#profile-form .admin-msg.ok'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · admin : fiche non enregistrée`));

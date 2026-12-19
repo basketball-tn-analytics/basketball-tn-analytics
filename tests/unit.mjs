@@ -803,6 +803,19 @@ test('jeton fan haché, code public court sans texte libre', () => {
     assert.equal(s3, 200); assert.equal(cache, 'private'); assert.equal(o3.profiles.facts.length, 0);
     const [s4, , c4] = await profHandle(store, req('GET'), 'public');
     assert.equal(s4, 200); assert.equal(c4, 'public');
+    // Images : signature vérifiée, taille bornée, espace pro seulement.
+    const png = 'data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString('base64');
+    let [si, oi] = await prof.save(store, 'pro', {action: 'image', subject_type: 'team', subject_key: 'JSK', data: png}, 1e12);
+    assert.equal(si, 200); assert.match(oi.url, /^https:\/\/exemple\.org\/stockage\/team\/[0-9a-f]{16}-[0-9a-z]+\.png$/);
+    [si, oi] = await prof.save(store, 'pro', {action: 'image', subject_type: 'team', subject_key: 'JSK', data: 'data:image/svg+xml;base64,' + Buffer.from('<svg onload="x()"/>').toString('base64')});
+    assert.equal(si, 400); assert.match(oi.error, /PNG/);
+    [si] = await prof.save(store, 'pro', {action: 'image', subject_type: 'team', subject_key: 'JSK', data: 'data:image/png;base64,' + Buffer.alloc(prof.MAX_IMAGE + 1, 1).toString('base64')});
+    assert.equal(si, 400);
+    [si] = await prof.save(store, 'public', {action: 'image', subject_type: 'team', subject_key: 'JSK', data: png});
+    assert.equal(si, 401);
+    [si] = await prof.save(store, 'pro', {action: 'image', subject_type: 'player', subject_key: 'inconnu', data: png});
+    assert.equal(si, 400);
+    assert.equal(store.tables.images.length, 1);
   };
   await run(); n++;
 }

@@ -1,6 +1,7 @@
 // Fiches équipes et joueurs enrichies (espace administrateur).
 // GET  /api/profiles                     fiches publiques (images seulement si droits vérifiés, cache CDN)
-// POST /api/profiles {action: 'team'|'player'|'fact'|'fact-delete', ...}   espace pro uniquement
+// POST /api/profiles {action: 'team'|'player'|'fact'|'fact-delete'|'image', ...}   espace pro uniquement
+// (image : data URL PNG/JPEG/WebP ≤ 2 Mo, stockée dans le bucket public profile-images ; renvoie son adresse)
 // Même accès en lecture que /api/stats : public si PUBLIC_ACCESS=1, sinon mot de passe de l'espace pro.
 'use strict';
 const {access, cacheHeaders, supabaseStore} = require('./_lib/supabase.js');
@@ -10,7 +11,7 @@ async function readBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   if (typeof req.body === 'string') return JSON.parse(req.body);
   let raw = '';
-  for await (const chunk of req) { raw += chunk; if (raw.length > 32768) throw Error('Corps trop long'); }
+  for await (const chunk of req) { raw += chunk; if (raw.length > 3200000) throw Error('Corps trop long'); }
   return raw ? JSON.parse(raw) : {};
 }
 

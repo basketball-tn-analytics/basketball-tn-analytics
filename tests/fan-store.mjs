@@ -11,6 +11,7 @@ export function memoryStore(data) {
       const keys = conflict.split(','), i = t[table].findIndex(r => keys.every(k => String(r[k]) === String(row[k])));
       if (i >= 0) t[table][i] = {...t[table][i], ...row}; else t[table].push(table === 'fixtures' ? {id: 'fx-' + (++seq), ...row} : table === 'profile_facts' && !row.id ? {id: '00000000-0000-4000-8000-' + String(++seq).padStart(12, '0'), created_at: new Date(seq * 1000).toISOString(), ...row} : {...row});
     },
+    async putImage(path, buf, mime) { (t.images ??= []).push({path, size: buf.length, mime}); return 'https://exemple.org/stockage/' + path; },
     async remove(table, filter) { t[table] = t[table].filter(r => !match(r, filter)); },
   };
 }
