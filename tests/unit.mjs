@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {phaseLabel, comparePhases, isKnownPhase, normalizePhase} from '../public/phases.js';
 import {mockData} from './mock-data.mjs';
 import * as idn from '../pipeline/identity.mjs';
+import {coverage, reportUrl, methodScreen} from '../public/method.js';
 
 const require = createRequire(import.meta.url);
 const dna = require('../api/_lib/teamdna.js');
@@ -578,6 +579,41 @@ test('facteurs de victoire : déterministe et plis partagés stratifiés', () =>
 test('facteurs de victoire : trop peu de matchs signalé', () => {
   const r = wf.winFactors({...synthSeason(20), season: 'S'});
   assert.equal(r.status, 'insufficient');
+});
+
+test('accès : public seulement si PUBLIC_ACCESS=1 et sans en-tête ; pro avec le bon mot de passe', () => {
+  const sb = require('../api/_lib/supabase.js');
+  const keep = {...process.env};
+  const basic = pw => 'Basic ' + Buffer.from('basketball:' + pw).toString('base64');
+  const req = (authorization, method = 'GET') => ({method, headers: authorization ? {authorization} : {}});
+  try {
+    Object.assign(process.env, {SUPABASE_URL: 'https://exemple.invalid', SUPABASE_SERVICE_ROLE_KEY: 'k', DASHBOARD_PASSWORD: 'secret'});
+    delete process.env.PUBLIC_ACCESS;
+    assert.deepEqual(sb.access(req()).error, [401, 'Mot de passe incorrect']);
+    assert.equal(sb.access(req(basic('secret'))).level, 'pro');
+    assert.equal(sb.access(req(basic('faux'))).error[0], 401);
+    process.env.PUBLIC_ACCESS = '1';
+    assert.equal(sb.access(req()).level, 'public');
+    assert.equal(sb.access(req(basic('faux'))).error[0], 401, 'un mauvais mot de passe ne retombe pas en public');
+    assert.equal(sb.access(req(null, 'POST')).error[0], 405);
+    assert.deepEqual(sb.guard(req()), [401, 'Mot de passe incorrect'], 'guard reste réservé au pro');
+    assert.equal(sb.guard(req(basic('secret'))), null);
+    delete process.env.DASHBOARD_PASSWORD;
+    assert.equal(sb.access(req()).level, 'public', 'le public fonctionne sans mot de passe configuré');
+    assert.equal(sb.access(req(basic('secret'))).error[0], 503);
+  } finally { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'DASHBOARD_PASSWORD', 'PUBLIC_ACCESS']) { if (k in keep) process.env[k] = keep[k]; else delete process.env[k]; } }
+});
+
+test('méthode : couverture calculée depuis les données, lien de signalement prérempli', () => {
+  const d = {matches: [{id: 1, season_code: 'S', round_no: 2, played_on: '2026-12-15', verified: true}, {id: 2, season_code: 'S', round_no: 3, played_on: '2026-12-20', verified: false}, {id: 3, season_code: 'T', round_no: 9}],
+    playerStats: [{match_id: 1, player_id: 'a', played: true}, {match_id: 2, player_id: 'b', played: true}, {match_id: 2, player_id: 'c', played: false}, {match_id: 3, player_id: 'z', played: true}],
+    links: [{player_id: 'a'}, {player_id: 'z'}]};
+  assert.deepEqual(coverage(d, 'S'), {matches: 2, verified: 1, lastRound: 3, lastDate: '2026-12-20', players: 2, linked: 1});
+  const u = new URL(reportUrl('Stats', 'https://exemple.invalid/#tab=stats'));
+  assert.equal(u.searchParams.get('title'), '[Erreur de données] Stats');
+  assert.ok(u.searchParams.get('body').includes('https://exemple.invalid/#tab=stats'));
+  const html = methodScreen(d, 'S', 'https://exemple.invalid/');
+  assert.ok(html.includes('50 %') && html.includes('J3') && !/NaN|undefined/.test(html));
 });
 
 console.log(`${n} tests unitaires OK`);

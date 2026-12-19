@@ -1,17 +1,35 @@
-// Accès serveur en lecture seule à Supabase, derrière le mot de passe du dashboard.
-// Même contrôle que api/stats.js ; aucune clé n'est exposée au navigateur.
+// Accès serveur en lecture seule à Supabase. Espace pro derrière le mot de passe du dashboard ;
+// lecture publique (sans mot de passe) seulement si PUBLIC_ACCESS=1. Aucune clé n'est exposée au navigateur.
 'use strict';
 const {timingSafeEqual} = require('node:crypto');
 
 function equal(a, b) { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); }
 
-// Renvoie null si la requête est autorisée, sinon [statut, message].
+// Niveau d'accès d'une requête : 'pro' (mot de passe du dashboard) ou 'public'
+// (sans en-tête Authorization, seulement si PUBLIC_ACCESS=1). Renvoie {level} ou {error:[statut, message]}.
+function access(req, methods = ['GET']) {
+  const {SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, DASHBOARD_PASSWORD, PUBLIC_ACCESS} = process.env;
+  if (!methods.includes(req.method)) return {error: [405, 'Method not allowed']};
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return {error: [503, 'Configuration serveur manquante']};
+  const header = req.headers.authorization || '';
+  if (!header) return PUBLIC_ACCESS === '1' ? {level: 'public'} : {error: [401, 'Mot de passe incorrect']};
+  if (!DASHBOARD_PASSWORD) return {error: [503, 'Configuration serveur manquante']};
+  if (!equal(header, 'Basic ' + Buffer.from('basketball:' + DASHBOARD_PASSWORD).toString('base64'))) return {error: [401, 'Mot de passe incorrect']};
+  return {level: 'pro'};
+}
+
+// Accès pro uniquement. Renvoie null si la requête est autorisée, sinon [statut, message].
 function guard(req, methods = ['GET']) {
-  const {SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, DASHBOARD_PASSWORD} = process.env;
-  if (!methods.includes(req.method)) return [405, 'Method not allowed'];
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !DASHBOARD_PASSWORD) return [503, 'Configuration serveur manquante'];
-  if (!equal(req.headers.authorization || '', 'Basic ' + Buffer.from('basketball:' + DASHBOARD_PASSWORD).toString('base64'))) return [401, 'Mot de passe incorrect'];
-  return null;
+  if (!process.env.DASHBOARD_PASSWORD && methods.includes(req.method)) return [503, 'Configuration serveur manquante'];
+  const a = access(req, methods);
+  if (a.error) return a.error;
+  return a.level === 'pro' ? null : [401, 'Mot de passe incorrect'];
+}
+
+// En-têtes de cache : le public est mis en cache par le CDN, le pro jamais.
+function cacheHeaders(res, level) {
+  res.setHeader('Vary', 'Authorization');
+  res.setHeader('Cache-Control', level === 'public' ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' : 'private, no-store');
 }
 
 function reader() {
@@ -61,4 +79,4 @@ async function loadPlayerData() {
   return {matches, rounds, teamStats, playerStats, links};
 }
 
-module.exports = {guard, reader, loadTeamData, loadPlayerData};
+module.exports = {access, guard, cacheHeaders, reader, loadTeamData, loadPlayerData};

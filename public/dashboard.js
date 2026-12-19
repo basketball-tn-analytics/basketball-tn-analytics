@@ -1,5 +1,6 @@
 import {glossary,glossaryCats} from './glossary.js';
 import {phaseLabel,comparePhases} from './phases.js';
+import {methodScreen,reportUrl} from './method.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=1)=>n==null||!Number.isFinite(n)?'—':n.toLocaleString('fr-FR',{maximumFractionDigits:d,minimumFractionDigits:d});
@@ -13,7 +14,7 @@ const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['stea
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
 let data=null,tab='standings',state={season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:''};
-const titles={coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Équipes',game:'Matchs',collective:'Impact collectif',glossary:'Lexique'};
+const titles={coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Équipes',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode'};
 function stats(rs){
  const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
  const o={games:rs.length,seconds_played:mean(rs,'seconds_played'),reb:add(mean(rs,'off_rebounds'),mean(rs,'def_rebounds')),fg_pct:pct(add(fg2,fg3),add(fa2,fa3)),tp_pct:pct(fg3,fa3),ft_pct:pct(ft,fta),fg:div(add(fg2,fg3),rs.length),fga:div(add(fa2,fa3),rs.length),tp:div(fg3,rs.length),tpa:div(fa3,rs.length),ft:div(ft,rs.length),fta:div(fta,rs.length),fga_total:add(fa2,fa3),tpa_total:fa3,fta_total:fta};
@@ -516,8 +517,10 @@ function rosterTop4(t,m,top){
 }
 // ---- Modèles serveur (/api/models) : chargés à la demande, mis en cache pour la session ----
 let auth='';const modelCache=new Map();
+// Niveau d'accès : 'public' (sans mot de passe, si le serveur l'autorise) ou 'pro'. publicOpen = espace public disponible.
+let access='',publicOpen=false;const PRO_TABS=new Set(['scout','coach','collective']);
 function loadModel(kind,params){const key=kind+'|'+new URLSearchParams(params);let c=modelCache.get(key);if(c)return c;c={status:'loading'};modelCache.set(key,c);
- fetch('/api/models?'+new URLSearchParams({kind,...params}),{headers:{Authorization:auth},cache:'no-store'}).then(async r=>{const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Error(j?.error||'Erreur serveur ('+r.status+')');c.status='ok';c.data=j}).catch(e=>{c.status='error';c.error=e.message}).finally(()=>{if(data&&modelCache.get(key)===c)render()});return c}
+ fetch('/api/models?'+new URLSearchParams({kind,...params}),{headers:auth?{Authorization:auth}:{},cache:auth?'no-store':'default'}).then(async r=>{const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Error(j?.error||'Erreur serveur ('+r.status+')');c.status='ok';c.data=j}).catch(e=>{c.status='error';c.error=e.message}).finally(()=>{if(data&&modelCache.get(key)===c)render()});return c}
 function teamClusterPanel(team){
  const title='Profils de jeu · ACP et clusters',c=loadModel('team-dna',{season:state.season,phase:state.phase});
  if(c.status==='loading')return panel(title,'<p class="muted">Calcul en cours…</p>');
@@ -801,11 +804,16 @@ function loadHash(){try{const q=new URLSearchParams(location.hash.slice(1));if(q
 function render(){
  const m=model(),teamList=data.teams.map(t=>opt(t.code,t.name||t.code));
  $('page-title').textContent=titles[tab];
+ syncAccess();
+ queueMicrotask(()=>{const a=$('report-error');if(a)a.href=reportUrl(titles[tab],location.href)});
  $('coverage').textContent=m.matches.length+' rencontres PDF · '+m.matches.filter(x=>x.verified).length+' box scores complets · identités joueurs en cours de contrôle';
  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);if(on){b.setAttribute('aria-current','page');try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch{}}else b.removeAttribute('aria-current')});
  if(!data.matches.length){$('filters').innerHTML='';$('content').innerHTML=panel('Aucune donnée','<p class="muted">Aucun match final n’est encore importé dans la base. Les écrans se rempliront après l’import des feuilles de match.</p>');saveHash();return}
  let filters=field('season','Saison',choose('season',[...new Set(data.matches.map(x=>x.season_code))].map(x=>opt(x))))+'<div class="field"><label>Compétition</label><input value="PRO A – Tunisie" readonly></div>'+field('phase','Phase',choose('phase',[opt('all','Toutes'),...[...new Set(data.rounds.filter(r=>r.season_code===state.season).map(r=>r.phase).filter(x=>x!=null&&x!==''))].sort(comparePhases)].map(x=>Array.isArray(x)?x:opt(x,phaseLabel(x)))));
  let body='';
+ if(access==='public'&&PRO_TABS.has(tab)){
+   $('filters').innerHTML='';$('content').innerHTML=proLockScreen();saveHash();return;
+ }
  if(tab==='coach'){
    filters+=field('team','Équipe',choose('team',teamList));
    body=coachScreen(m,state.team);
@@ -813,6 +821,8 @@ function render(){
    filters+=field('team','Mon équipe',choose('team',teamList));
    filters+=field('scoutOpp','Adversaire',choose('scoutOpp',teamList.filter(([k])=>k!==state.team)));
    body=state.scoutOpp?scoutScreen(m,state.team,state.scoutOpp):panel('Scouting','<p class="muted">Choisis un adversaire.</p>');
+ }else if(tab==='method'){
+   $('filters').innerHTML='';saveHash();$('content').innerHTML=methodScreen(data,state.season,location.href);return;
  }else if(tab==='glossary'){
    filters+=field('gcat','Catégorie',[opt('all','Toutes'),...glossaryCats.map(([c,l])=>opt(c,l))]);
    body=glossaryScreen();
@@ -902,12 +912,46 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-print]')){windo
 document.addEventListener('click',e=>{const s=e.target.closest('[data-sort]'),md=e.target.closest('[data-mode]');if(!data)return;if(s){const k=s.dataset.sort;state.sortDir=state.sortKey===k&&state.sortDir==='desc'?'asc':'desc';state.sortKey=k;render()}else if(md){state.statMode=md.dataset.mode;render()}});
 document.addEventListener('input',e=>{if(e.target.id==='gl-search'){const q=e.target.value.trim().toLowerCase();let n=0;document.querySelectorAll('.gl-card').forEach(c=>{c.hidden=!!q&&!c.dataset.name.includes(q);n+=!c.hidden});document.querySelectorAll('.gl-section').forEach(sc=>{sc.hidden=![...sc.querySelectorAll('.gl-card')].some(c=>!c.hidden)});document.querySelector('.gl-empty').hidden=n>0;return}if(e.target.id!=='stats-search')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('table.stats tbody tr').forEach(tr=>{tr.hidden=!!q&&!tr.dataset.name.includes(q)})});
 document.addEventListener('change',e=>{const k=e.target.dataset.field;if(k&&data){state[k]=e.target.value;if(k==='season')state.phase='all';if(k==='team'){state.opponent='';state.opponent2='';if(state.scoutOpp===e.target.value)state.scoutOpp=''}if(k==='opponent'&&!e.target.value)state.opponent2='';render()}});
-$('login-form').addEventListener('submit',async e=>{e.preventDefault();const password=$('password').value;$('password').value='';$('login-error').textContent='Connexion…';const button=e.target.querySelector('button');button.disabled=true;try{
+// ---- Accès public / espace pro ----
+function proLockScreen(){
+ return '<section class="panel pro-lock"><p class="eyebrow">ESPACE PRO</p><h2>'+esc(titles[tab])+' est réservé aux clubs et aux staffs</h2><p>Scouting, Coaching, Impact collectif, probabilité avant match et facteurs de victoire font partie de l’espace pro. Classement, stats, leaders, fiches joueurs et équipes, matchs et lexique restent ouverts à tous.</p><button type="button" data-pro-login="1">Se connecter à l’espace pro</button></section>';
+}
+function syncAccess(){
+ const pub=access==='public';
+ document.querySelectorAll('[data-tab]').forEach(b=>{const locked=pub&&PRO_TABS.has(b.dataset.tab);b.classList.toggle('locked',locked);if(locked)b.title='Espace pro';else b.removeAttribute('title')});
+ document.querySelectorAll('.validation-link').forEach(a=>{a.hidden=pub});
+ $('logout').textContent=pub?'Espace pro':'Déconnexion';
+ $('access-badge').textContent=pub?'Accès public':'Espace pro';$('access-badge').className='access-badge '+(pub?'public':'pro');
+}
+function showDashboard(json,level,header){
+ data=json;access=level;auth=header;modelCache.clear();$('login-error').textContent='';$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();
+}
+function showLogin(){
+ $('dashboard').hidden=true;$('login').hidden=false;$('login-back').hidden=!publicOpen;$('password').focus?.();
+}
+// Au chargement : l'espace public est essayé sans mot de passe ; sinon, écran de connexion.
+async function openPublic(){
+ try{
+  const r=await fetch('/api/stats');if(!r.ok)return false;
+  const json=await r.json();if(json?.access!=='public'||!Array.isArray(json.matches))return false;
+  publicOpen=true;showDashboard(json,'public','');return true;
+ }catch{return false}
+}
+$('login-form').addEventListener('submit',async e=>{e.preventDefault();const password=$('password').value;$('password').value='';$('login-error').textContent='Connexion…';const button=e.target.querySelector('button[type=submit]');button.disabled=true;try{
  const bytes=new TextEncoder().encode('basketball:'+password);
  const header='Basic '+btoa(String.fromCharCode(...bytes));let r;try{r=await fetch('/api/stats',{headers:{Authorization:header},cache:'no-store'})}catch{throw Error('Réseau indisponible : vérifie ta connexion.')}
  let json=null;try{json=await r.json()}catch{}
  if(!r.ok)throw Error({401:'Mot de passe incorrect.',503:'Configuration serveur manquante : vérifier les variables d’environnement Vercel.',502:'Base de données injoignable pour le moment (Supabase en pause ou indisponible).'}[r.status]??(json?.error||'Erreur serveur ('+r.status+').'));
  if(!json||!Array.isArray(json.matches))throw Error('Réponse inattendue du serveur.');
- data=json;auth=header;modelCache.clear();$('login-error').textContent='';$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();$('page-title').focus?.();
- }catch(err){data=null;$('dashboard').hidden=true;$('login').hidden=false;$('login-error').textContent=err.message}finally{button.disabled=false}});
-$('logout').addEventListener('click',()=>{data=null;auth='';modelCache.clear();try{history.replaceState(null,'',location.pathname)}catch{};$('content').replaceChildren();$('filters').replaceChildren();$('dashboard').hidden=true;$('login').hidden=false;});
+ showDashboard(json,'pro',header);$('page-title').focus?.();
+ }catch(err){$('login-error').textContent=err.message;showLogin()}finally{button.disabled=false}});
+$('logout').addEventListener('click',async()=>{
+ if(access==='public'){$('login-error').textContent='';showLogin();return}
+ data=null;auth='';access='';modelCache.clear();$('content').replaceChildren();$('filters').replaceChildren();
+ if(publicOpen&&await openPublic())return;
+ try{history.replaceState(null,'',location.pathname)}catch{};$('dashboard').hidden=true;$('login').hidden=false;$('login-back').hidden=true;
+});
+$('login-back').addEventListener('click',()=>{if(data&&access==='public'){$('login').hidden=true;$('dashboard').hidden=false;render()}else openPublic()});
+document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g&&data){e.preventDefault();tab=g.dataset.goto;render();scrollTo(0,0)}});
+document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login]')){$('login-error').textContent='';showLogin()}});
+openPublic();

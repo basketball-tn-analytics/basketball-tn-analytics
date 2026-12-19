@@ -8,6 +8,18 @@ Configure the following server-only environment variables in the dedicated previ
 - SUPABASE_URL
 - SUPABASE_SERVICE_ROLE_KEY
 - DASHBOARD_PASSWORD (strong random password; never reuse another password)
+- PUBLIC_ACCESS (optional, `1` to open the public space)
+
+## Espace public et espace pro
+
+Sans `PUBLIC_ACCESS`, tout le dashboard reste derrière le mot de passe (comportement d'origine).
+Avec `PUBLIC_ACCESS=1`, `/api/stats` répond sans mot de passe (réponse `access: "public"`, mise en cache CDN 5 minutes) :
+
+- Ouverts à tous : Classement, Stats, Leaders, Joueurs, Équipes, Matchs, Lexique ; modèles `team-dna` et `player-dna`.
+- Espace pro (mot de passe) : Scouting, Coaching, Impact collectif, modèles `prediction` et `win-factors`, page Validation et `/api/identity-review`.
+
+Un mauvais mot de passe renvoie toujours 401, il ne retombe jamais sur le public. Les réponses pro restent `private, no-store`.
+Pour revenir en arrière : supprimer la variable dans Vercel et redéployer.
  
 Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unless all three variables are configured and the supplied password matches. Use HTTPS and Vercel deployment protection in addition to the password gate. Before a public launch, replace the shared password with individual authentication and add rate limiting and least-privilege database credentials. This preview is not a production security configuration.
  

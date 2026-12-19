@@ -1,6 +1,6 @@
 # Modèles (`/api/models`)
 
-Endpoint serveur en lecture seule, protégé par le même mot de passe que `/api/stats` (Basic `basketball:<DASHBOARD_PASSWORD>`). Il lit Supabase côté serveur. Aucune clé n'est envoyée au navigateur et aucune écriture n'a lieu. Les calculs sont faits à la demande, sans cache (`Cache-Control: private, no-store`).
+Endpoint serveur en lecture seule, avec le même accès que `/api/stats` (Basic `basketball:<DASHBOARD_PASSWORD>`) ; si `PUBLIC_ACCESS=1`, `team-dna` et `player-dna` répondent aussi sans mot de passe (mis en cache), les autres modèles restent pro. Il lit Supabase côté serveur. Aucune clé n'est envoyée au navigateur et aucune écriture n'a lieu. Les calculs sont faits à la demande ; les réponses pro ne sont jamais mises en cache (`Cache-Control: private, no-store`).
 
 ## `GET /api/models?kind=team-dna&season=2026-2027&phase=all`
 Code : `api/_lib/teamdna.js` (module pur, testé dans `tests/unit.mjs`).
