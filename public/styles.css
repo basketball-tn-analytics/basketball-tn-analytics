@@ -276,7 +276,7 @@ nav button.locked::after{content:"PRO";display:inline-block;margin-left:6px;padd
 .fan-duel-label{font-size:11px;color:var(--muted);text-transform:uppercase;text-align:center;min-width:70px}
 .fan-duel-bar{height:6px;border-radius:99px;background:#fff;overflow:hidden;display:flex}.fan-duel-bar.l{justify-content:flex-end}.fan-duel-bar i{display:block;height:100%;border-radius:99px}
 .fan-duel-prev{margin:2px 0 0;font-size:12px;text-align:center;color:var(--muted)}.fan-duel-prev b{color:var(--ink)}
-.fan-form-dots{display:flex;flex-wrap:wrap;gap:3px}.fan-form-dots i{display:grid;place-items:center;width:18px;height:18px;border-radius:4px;font-style:normal;font-size:10px;font-weight:800;color:#fff}.fan-form-dots i.w{background:var(--green)}.fan-form-dots i.l{background:var(--red)}
+.fan-form-dots{display:flex;flex-wrap:nowrap;gap:3px}.fan-form-dots i{display:grid;place-items:center;width:18px;height:18px;border-radius:4px;font-style:normal;font-size:10px;font-weight:800;color:#fff}.fan-form-dots i.w{background:var(--green)}.fan-form-dots i.l{background:var(--red)}
 /* Pronostic */
 .fan-winner,.fan-margin{border:0;padding:0;margin:0;display:grid;gap:8px}.fan-winner{grid-template-columns:1fr 1fr}.fan-winner legend,.fan-margin legend{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px;padding:0}
 .fan-winner label,.fan-chips label{display:block;position:relative}.fan-winner input,.fan-chips input{position:absolute;opacity:0;pointer-events:none}
@@ -348,3 +348,4 @@ abbr.team-code{text-decoration:none;border:0;font-weight:700;letter-spacing:.02e
 .fan-badge.logo{background:#fff;box-shadow:inset 0 0 0 1px var(--border);overflow:hidden;padding:3px}.fan-badge.lg.logo{padding:5px}
 .fan-logo{width:100%;height:100%;object-fit:contain;display:block}
 .fan-side>span:not(.fan-badge){font-size:13px;letter-spacing:.3px}
+@media(max-width:520px){.fan-form-dots{gap:2px}.fan-form-dots i{width:16px;height:16px;font-size:9px}.fan-duel-form .fan-duel-label{min-width:44px}}

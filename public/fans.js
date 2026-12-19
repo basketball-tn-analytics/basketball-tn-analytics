@@ -20,7 +20,13 @@ const section = (id, kicker, title, body) => `<section class="panel fan-panel" i
 const PALETTE = ['#1d428a', '#c8102e', '#0f7a3d', '#9a6700', '#5b2c83', '#0b7285', '#b3541e', '#2f4858', '#a61e4d', '#364fc7', '#2b8a3e', '#862e9c'];
 // Couleurs attribuées dans l'ordre des codes d'équipe : deux clubs n'ont jamais la même (12 couleurs, 12 clubs).
 let colors = new Map();
-const color = code => { if (!colors.has(code)) colors.set(code, PALETTE[colors.size % PALETTE.length]); return colors.get(code); };
+// Couleur principale relevée sur le logo de chaque club (lisible sur fond clair) ; palette pour un club inconnu.
+const CLUB_COLORS = {CA: '#d71920', CSS: '#1f1f1f', CSHS: '#b8902a', DSG: '#2e3a87', ESG: '#0f8a43', ESR: '#2f4fa2', ESS: '#c8102e', JSK: '#1f7a3d', JSM: '#0c2a4a', SN: '#e06a1b', USA: '#2f5a2f', USM: '#1d2fd6'};
+const color = code => { if (CLUB_COLORS[code]) return CLUB_COLORS[code]; if (!colors.has(code)) colors.set(code, PALETTE[colors.size % PALETTE.length]); return colors.get(code); };
+// Deux clubs aux couleurs proches (ex. CA–ESS) : l'équipe à l'extérieur passe en teinte claire pour rester distincte.
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const near = (a, b) => { const [x, y] = [hexRgb(a), hexRgb(b)]; return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 90; };
+const pairColors = (home, away) => { const h = color(home), a = color(away); return [h, near(h, a) ? `color-mix(in srgb, ${a} 45%, #fff)` : a]; };
 // Logo du club quand il est publié (droits vérifiés), sinon pastille colorée avec le code.
 const badge = (code, size = '') => { const img = logoImg(code, 'fan-logo'); return img ? `<span class="fan-badge logo ${size}" title="${esc(code)}" aria-hidden="true">${img}</span>` : `<span class="fan-badge ${size}" style="--c:${color(code)}" aria-hidden="true">${esc(String(code).slice(0, 4))}</span>`; };
 
@@ -191,7 +197,8 @@ function teamPanel(data, season, round, games, res, my) {
 function duel(f, forms) {
   const a = forms.get(f.home_team), b = forms.get(f.away_team);
   if (!a || !b) return '';
-  const row = (label, va, vb, fa, fb) => { const m = Math.max(va, vb, 1e-9), wa = Math.round(100 * va / m), wb = Math.round(100 * vb / m); return `<div class="fan-duel-row"><b class="${va > vb ? 'up' : ''}">${esc(fa)}</b><span class="fan-duel-bar l"><i style="width:${wa}%;background:${color(f.home_team)}"></i></span><span class="fan-duel-label">${esc(label)}</span><span class="fan-duel-bar r"><i style="width:${wb}%;background:${color(f.away_team)}"></i></span><b class="${vb > va ? 'up' : ''}">${esc(fb)}</b></div>`; };
+  const [ch, ca] = pairColors(f.home_team, f.away_team);
+  const row = (label, va, vb, fa, fb) => { const m = Math.max(va, vb, 1e-9), wa = Math.round(100 * va / m), wb = Math.round(100 * vb / m); return `<div class="fan-duel-row"><b class="${va > vb ? 'up' : ''}">${esc(fa)}</b><span class="fan-duel-bar l"><i style="width:${wa}%;background:${ch}"></i></span><span class="fan-duel-label">${esc(label)}</span><span class="fan-duel-bar r"><i style="width:${wb}%;background:${ca}"></i></span><b class="${vb > va ? 'up' : ''}">${esc(fb)}</b></div>`; };
   const ppg = s => s.pf / s.n, papg = s => s.pa / s.n, wp = s => s.w / s.n;
   const prev = a.games.filter(g => g.opp === f.away_team).at(-1);
   return `<div class="fan-duel"><div class="fan-duel-row fan-duel-form">${formDots(a)}<span class="fan-duel-label">${tr('Forme', 'الحالة', 'Form')}</span>${formDots(b)}</div>` +
@@ -212,7 +219,7 @@ function countdown(iso, now = clock()) {
 const MARGINS = [[3, '1–5'], [8, '6–10'], [13, '11–15'], [20, '16+']];
 function fixtureCard(season, f, my, forms) {
   const p = my?.predictions?.[String(f.id)], total = f.tally.home + f.tally.away, target = 'predict:' + f.id, hp = pct(f.tally.home, total);
-  const dist = total ? `<div class="fan-split-wrap"><div class="fan-split-l"><span>${esc(f.home_team)} <b>${hp} %</b></span><span>${esc(plural(total, tr('pronostic', 'توقّع', 'prediction'), tr('pronostics', 'توقّعات', 'predictions')))}</span><span><b>${100 - hp} %</b> ${esc(f.away_team)}</span></div><div class="fan-split" role="img" aria-label="${esc(f.home_team)} ${hp} %, ${esc(f.away_team)} ${100 - hp} %"><i style="width:${hp}%;background:${color(f.home_team)}"></i><i style="width:${100 - hp}%;background:${color(f.away_team)}"></i></div>${f.margin_avg != null ? `<p class="muted fan-count">${tr('Écart moyen prévu', 'متوسط الفارق المتوقّع', 'Average predicted margin')} : ${Math.round(f.margin_avg)} ${PTS()}</p>` : ''}</div>` : `<p class="muted">${tr('Sois le premier à pronostiquer.', 'كن أول من يتوقّع.', 'Be the first to predict.')}</p>`;
+  const dist = total ? `<div class="fan-split-wrap"><div class="fan-split-l"><span>${esc(f.home_team)} <b>${hp} %</b></span><span>${esc(plural(total, tr('pronostic', 'توقّع', 'prediction'), tr('pronostics', 'توقّعات', 'predictions')))}</span><span><b>${100 - hp} %</b> ${esc(f.away_team)}</span></div><div class="fan-split" role="img" aria-label="${esc(f.home_team)} ${hp} %, ${esc(f.away_team)} ${100 - hp} %"><i style="width:${hp}%;background:${pairColors(f.home_team, f.away_team)[0]}"></i><i style="width:${100 - hp}%;background:${pairColors(f.home_team, f.away_team)[1]}"></i></div>${f.margin_avg != null ? `<p class="muted fan-count">${tr('Écart moyen prévu', 'متوسط الفارق المتوقّع', 'Average predicted margin')} : ${Math.round(f.margin_avg)} ${PTS()}</p>` : ''}</div>` : `<p class="muted">${tr('Sois le premier à pronostiquer.', 'كن أول من يتوقّع.', 'Be the first to predict.')}</p>`;
   if (f.result) {
     const w = f.result.home_score > f.result.away_score ? 'home' : 'away', m = Math.abs(f.result.home_score - f.result.away_score);
     const pts = p ? (p.winner !== w ? 0 : 3 + (p.margin != null && Math.abs(p.margin - m) <= 5 ? 2 : 0)) : null;
