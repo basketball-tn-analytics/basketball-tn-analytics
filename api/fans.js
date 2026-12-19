@@ -38,7 +38,7 @@ async function handle(store, salt, req, level, now = Date.now()) {
 
 module.exports = async function handler(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  const a = access(req, ['GET', 'POST']);
+  const a = await access(req, ['GET', 'POST']);
   if (a.error) { cacheHeaders(res, 'private'); return res.status(a.error[0]).json({error: a.error[1]}); }
   const salt = process.env.FAN_SALT || process.env.SUPABASE_SERVICE_ROLE_KEY;
   try {

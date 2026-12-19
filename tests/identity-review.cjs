@@ -19,7 +19,7 @@ async function run(){
  assert.equal(run([yes('a|z')])[0],400);assert.equal(run([yes('a|b'),no('a|b')])[0],400);assert.equal(api.simulate(ctx,data,{revision:'old',decisions:[]})[0],409);
  const invalid={...data,sources:data.sources.filter(s=>s.drive_file_id!=='src0')},bad=await api.context(invalid);
  assert.equal(api.simulate(bad,invalid,{revision:bad.revision,decisions:[yes('a|b')]})[1].ok,false);
- assert.equal(guard({method:'PUT',headers:{}},['GET','POST'])[0],405);
+ assert.equal((await guard({method:'PUT',headers:{}},['GET','POST']))[0],405);
  console.log('Identity review: report, sources, revision, valid/blocked decisions, rejected chain, input validation and method guard OK');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

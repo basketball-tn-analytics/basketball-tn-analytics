@@ -587,7 +587,8 @@ test('facteurs de victoire : trop peu de matchs signalé', () => {
   assert.equal(r.status, 'insufficient');
 });
 
-test('accès : public seulement si PUBLIC_ACCESS=1 et sans en-tête ; pro avec le bon mot de passe', () => {
+{
+  // accès : public seulement si PUBLIC_ACCESS=1 et sans en-tête ; pro avec le bon mot de passe ; jeton club refusé si invalide.
   const sb = require('../api/_lib/supabase.js');
   const keep = {...process.env};
   const basic = pw => 'Basic ' + Buffer.from('basketball:' + pw).toString('base64');
@@ -595,20 +596,22 @@ test('accès : public seulement si PUBLIC_ACCESS=1 et sans en-tête ; pro avec l
   try {
     Object.assign(process.env, {SUPABASE_URL: 'https://exemple.invalid', SUPABASE_SERVICE_ROLE_KEY: 'k', DASHBOARD_PASSWORD: 'secret'});
     delete process.env.PUBLIC_ACCESS;
-    assert.deepEqual(sb.access(req()).error, [401, 'Mot de passe incorrect']);
-    assert.equal(sb.access(req(basic('secret'))).level, 'pro');
-    assert.equal(sb.access(req(basic('faux'))).error[0], 401);
+    assert.deepEqual((await sb.access(req())).error, [401, 'Mot de passe incorrect']);
+    assert.equal((await sb.access(req(basic('secret')))).level, 'pro');
+    assert.equal((await sb.access(req(basic('faux')))).error[0], 401);
+    assert.equal((await sb.access(req('Bearer court'))).error[0], 401, 'jeton trop court refusé sans appel réseau');
     process.env.PUBLIC_ACCESS = '1';
-    assert.equal(sb.access(req()).level, 'public');
-    assert.equal(sb.access(req(basic('faux'))).error[0], 401, 'un mauvais mot de passe ne retombe pas en public');
-    assert.equal(sb.access(req(null, 'POST')).error[0], 405);
-    assert.deepEqual(sb.guard(req()), [401, 'Mot de passe incorrect'], 'guard reste réservé au pro');
-    assert.equal(sb.guard(req(basic('secret'))), null);
+    assert.equal((await sb.access(req())).level, 'public');
+    assert.equal((await sb.access(req(basic('faux')))).error[0], 401, 'un mauvais mot de passe ne retombe pas en public');
+    assert.equal((await sb.access(req(null, 'POST'))).error[0], 405);
+    assert.deepEqual(await sb.guard(req()), [401, 'Mot de passe incorrect'], 'guard reste réservé au pro');
+    assert.equal(await sb.guard(req(basic('secret'))), null);
     delete process.env.DASHBOARD_PASSWORD;
-    assert.equal(sb.access(req()).level, 'public', 'le public fonctionne sans mot de passe configuré');
-    assert.equal(sb.access(req(basic('secret'))).error[0], 503);
+    assert.equal((await sb.access(req())).level, 'public', 'le public fonctionne sans mot de passe configuré');
+    assert.equal((await sb.access(req(basic('secret')))).error[0], 503);
   } finally { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'DASHBOARD_PASSWORD', 'PUBLIC_ACCESS']) { if (k in keep) process.env[k] = keep[k]; else delete process.env[k]; } }
-});
+  n++;
+}
 
 test('méthode : couverture calculée depuis les données, lien de signalement prérempli', () => {
   const d = {matches: [{id: 1, season_code: 'S', round_no: 2, played_on: '2026-12-15', verified: true}, {id: 2, season_code: 'S', round_no: 3, played_on: '2026-12-20', verified: false}, {id: 3, season_code: 'T', round_no: 9}],
@@ -906,6 +909,60 @@ test('langues : modèles de l’interface complets et textes construits traduits
   const {SEASON_RE} = require('../api/_lib/supabase.js');
   for (const ok of ['2026-2027', 'LBN-D1-2026-2027', 'BAL-2027', 'AFR-RTB-2026-2027']) assert.ok(SEASON_RE.test(ok), ok);
   for (const ko of ['2026', 'lbn-2026-2027', "2026-2027'", 'A-B-C-D-2026-2027']) assert.ok(!SEASON_RE.test(ko), ko);
+  n++;
+}
+{
+  // Comptes de l'espace pro : connexion, abonnement actif, formule, places, gestion administrateur.
+  const acc = require('../api/_lib/accounts.js'); acc._reset();
+  const store = memoryStore({matches: [], playerStats: [], teams: []});
+  const users = [], pw = new Map(), tokens = new Map();
+  const auth = {
+    async signIn(email, password) { const u = users.find(x => x.email === email); if (!u || pw.get(u.id) !== password) return null; const tk = 'tok-' + u.id + '-' + 'x'.repeat(24); tokens.set(tk, u); return {access_token: tk, refresh_token: 'ref-' + u.id, expires_at: 9e9, user: u}; },
+    async refresh(r) { const u = users.find(x => 'ref-' + x.id === r); return u ? {access_token: 'tok-' + u.id + '-' + 'y'.repeat(24), refresh_token: r, user: u} : null; },
+    async getUser(tk) { return tokens.get(tk) ?? null; },
+    async updateOwnPassword(tk, p) { pw.set(tokens.get(tk).id, p); },
+    async signOut() {},
+    async listUsers() { return users; },
+    async createUser(email, password) { const u = {id: '00000000-0000-4000-8000-' + String(users.length + 1).padStart(12, '0'), email}; users.push(u); pw.set(u.id, password); return u; },
+    async setPassword(id, p) { pw.set(id, p); },
+  };
+  const deps = {store, auth}, NOW = Date.parse('2027-01-15T10:00:00Z');
+  let [st, out] = await acc.adminAction(deps, {action: 'org-save', name: 'Club fictif', kind: 'club', plan: 'essentiel', seats: 1, starts_on: '2027-01-01', ends_on: '2027-06-30'}, NOW);
+  assert.equal(st, 200); const org = out.id;
+  assert.equal((await acc.adminAction(deps, {action: 'org-save', name: 'X', kind: 'club', plan: 'gratuit'}, NOW))[0], 400, 'formule inconnue');
+  assert.equal((await acc.adminAction(deps, {action: 'member-add', org_id: org, email: 'coach@exemple.org', role: 'entraineur', password: 'court'}, NOW))[0], 400, 'mot de passe trop court');
+  [st, out] = await acc.adminAction(deps, {action: 'member-add', org_id: org, email: 'Coach@Exemple.org', role: 'entraineur', password: 'provisoire-123'}, NOW);
+  assert.equal(st, 200); assert.equal(out.created, true);
+  assert.equal((await acc.adminAction(deps, {action: 'member-add', org_id: org, email: 'autre@exemple.org', role: 'analyste', password: 'provisoire-456'}, NOW))[0], 409, 'places de la formule');
+  assert.equal((await acc.adminAction(deps, {action: 'member-add', org_id: org, email: 'coach@exemple.org', role: 'responsable'}, NOW))[0], 200, 'changement de rôle sans place en plus');
+  // Connexion.
+  assert.equal((await acc.authAction(deps, {body: {action: 'login', email: 'coach@exemple.org', password: 'faux-mot-de-passe'}, ip: '1'}, NOW))[0], 401);
+  [st, out] = await acc.authAction(deps, {body: {action: 'login', email: 'coach@exemple.org', password: 'provisoire-123'}, ip: '1'}, NOW);
+  assert.equal(st, 200); assert.equal(out.account.plan, 'essentiel'); assert.equal(out.account.perf, false); assert.equal(out.account.role, 'responsable');
+  const v = await acc.verify(deps, out.access_token, NOW);
+  assert.equal(v.org.name, 'Club fictif'); assert.equal(await acc.verify(deps, 'inconnu-' + 'z'.repeat(30), NOW), null);
+  assert.equal((await acc.authAction(deps, {body: {action: 'refresh', refresh_token: out.refresh_token}}, NOW))[0], 200);
+  assert.equal((await acc.authAction(deps, {body: {action: 'password', password: 'nouveau-mot-2027'}, token: out.access_token}, NOW))[0], 200);
+  assert.equal((await acc.authAction(deps, {body: {action: 'login', email: 'coach@exemple.org', password: 'nouveau-mot-2027'}, ip: '1'}, NOW))[0], 200);
+  // Abonnement échu ou désactivé : connexion refusée.
+  assert.equal((await acc.authAction(deps, {body: {action: 'login', email: 'coach@exemple.org', password: 'nouveau-mot-2027'}, ip: '2'}, Date.parse('2027-07-01T10:00:00Z')))[0], 403);
+  assert.equal(acc.isActive({active: false, starts_on: '2027-01-01'}, NOW), false);
+  assert.equal(acc.isActive({active: true, starts_on: '2027-02-01'}, NOW), false, 'pas encore commencé');
+  assert.equal(acc.isActive({active: true, starts_on: '2027-01-01', ends_on: null}, NOW), true, 'sans fin');
+  // Deux organisations : la formule Performance l'emporte.
+  [st, out] = await acc.adminAction(deps, {action: 'org-save', name: 'Média fictif', kind: 'media', plan: 'performance', starts_on: '2027-01-01'}, NOW);
+  await acc.adminAction(deps, {action: 'member-add', org_id: out.id, email: 'coach@exemple.org', role: 'analyste'}, NOW);
+  assert.equal((await acc.membershipOf(store, users[0].id, NOW)).perf, true);
+  // Retrait.
+  await acc.adminAction(deps, {action: 'member-remove', org_id: out.id, user_id: users[0].id}, NOW);
+  await acc.adminAction(deps, {action: 'member-remove', org_id: org, user_id: users[0].id}, NOW);
+  assert.equal(await acc.membershipOf(store, users[0].id, NOW), null);
+  // Limite des tentatives par IP.
+  let last; for (let i = 0; i < 12; i++) last = await acc.authAction(deps, {body: {action: 'login', email: 'x@exemple.org', password: 'y'}, ip: '9'}, NOW);
+  assert.equal(last[0], 429);
+  const list = await acc.listAccounts(deps, NOW);
+  assert.equal(list.organizations.length, 2); assert.ok(list.plans.performance.perf);
+  acc._reset();
   n++;
 }
 console.log(`${n} tests unitaires OK`);
