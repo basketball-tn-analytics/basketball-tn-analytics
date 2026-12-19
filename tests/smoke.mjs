@@ -116,6 +116,10 @@ try {
     await page.click('[data-tab="standings"]');
     if (!(await page.$('table.standings img.team-logo[src*="logo-ok"]'))) fail(`${viewport.width}px · classement : logo JSK absent`);
     if (await page.$('img[src*="logo-cache"]')) fail(`${viewport.width}px · classement : logo non vérifié affiché`);
+    // Fiche du club : logo sans légende de crédit (choix de l'utilisateur).
+    await page.click('[data-tab="team"]');
+    await page.waitForSelector('.profile-panel', {timeout: 5000}).catch(() => {});
+    if (await page.$('.profile-panel figcaption')) fail(`${viewport.width}px · fiche club : crédit du logo affiché`);
     // Le panneau ACP/clusters est servi par /api/models et ne doit pas tomber en erreur.
     await page.click('[data-tab="team"]');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Profils de jeu') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`${viewport.width}px · ACP : calcul jamais terminé`));
