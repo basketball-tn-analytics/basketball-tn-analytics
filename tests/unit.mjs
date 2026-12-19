@@ -855,4 +855,27 @@ test('langues : modèles de l’interface complets et textes construits traduits
     assert.equal(fanProfile({mvp: {}, team: {}, predictions: {}}, res, []).level, 1);
   });
 }
+{
+  const {recap, preview, records, teamRecords} = await import('../public/insights.js');
+  const g = {id: 9, round_no: 3, home_team: 'AAA', away_team: 'BBB', home_score: 80, away_score: 70, periods: [[15, 20], [15, 18], [28, 12], [22, 20]]};
+  const row = (t, o) => ({team_code: t, fg2_made: 20, fg2_attempted: 40, fg3_made: 5, fg3_attempted: 20, ft_made: 10, off_rebounds: 8, turnovers: 10, ...o});
+  const lines = recap(g, {teamRows: [row('AAA', {turnovers: 6}), row('BBB', {turnovers: 18})], playerRows: [{team_code: 'AAA', source_name: 'Joueur Fictif', efficiency: 25, points: 20, off_rebounds: 2, def_rebounds: 6, assists: 3}],
+    history: [{home_team: 'AAA', away_team: 'CCC', home_score: 70, away_score: 60}, {home_team: 'DDD', away_team: 'AAA', home_score: 60, away_score: 70}, g]});
+  assert.match(lines[0], /^AAA bat BBB 80–70/);
+  assert.ok(lines.some(x => /Mené de 8 points à la pause/.test(x)), lines.join('|'));
+  assert.ok(lines.some(x => /moins de balles perdues \(6 contre 18\)/.test(x)));
+  assert.ok(lines.some(x => /Joueur Fictif \(AAA\)/.test(x)));
+  assert.ok(lines.some(x => /3e victoire de suite pour AAA/.test(x)));
+  assert.deepEqual(recap({...g, away_score: 80}), []);
+  const fa = {w: 4, l: 1, n: 5, games: [1, 1, 1, 1, 0].map((w, i) => ({opp: i === 2 ? 'BBB' : 'X', pf: w ? 80 : 60, pa: 70, round: i + 1}))};
+  const fb = {w: 1, l: 4, n: 5, games: [0, 0, 0, 0, 1].map(w => ({opp: 'Y', pf: w ? 80 : 60, pa: 70, round: 1}))};
+  assert.match(preview('AAA', 'BBB', fa, fb), /AAA \(4-1\) reçoit BBB \(1-4\).*AAA arrive en forme : 4 victoires.*Dernier duel \(J3\) : victoire de AAA de 10 points/);
+  const rec = records([{points: 30, match_id: 1}, {points: 12, match_id: 2, blocks: 4}, {points: null}]);
+  assert.equal(rec.find(r => r.key === 'points').v, 30);
+  assert.equal(rec.find(r => r.key === 'blocks').v, 4);
+  assert.ok(!rec.find(r => r.key === 'steals'));
+  const tr = teamRecords([g, {...g, id: 10, home_score: 60, away_score: 95}], 'BBB');
+  assert.equal(tr.find(r => r.key === 'win').v, 35);
+  n++;
+}
 console.log(`${n} tests unitaires OK`);
