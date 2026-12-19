@@ -113,7 +113,8 @@ function templ(s, l) {
   let i = 0, j = 0;
   return tr.replace(/[#@]/g, c => c === '#' ? vals[i++] ?? '' : codes[j++] ?? '');
 }
-const SEP = /(\s*[·|;—]\s*|\s+–\s+|\s*:\s+|\s+\/\s+|\s*[()]\s*)/;
+// Découpage en deux temps : séparateurs forts (· | ; — : /), puis parenthèses pour les morceaux encore inconnus.
+const SEPS = [/(\s*[·|;—]\s*|\s+–\s+|\s*:\s+|\s+\/\s+)/, /(\s*[()]\s*)/];
 function piece(s, l) {
   const [, a, core, z] = s.match(/^([\s.,;:·]*)([\s\S]*?)([\s.:…,]*)$/);
   if (!core || !/\p{L}/u.test(core)) return null;
@@ -123,13 +124,19 @@ function piece(s, l) {
 // Textes déjà traduits par t() au rendu : ne pas les retraduire (ex. 'Bilan' → 'Record', qui est aussi une clé française).
 const done = {};
 const isDone = (s, l) => (done[l] ??= new Set([...Object.values(l === 'ar' ? AR : EN), ...Object.values(UI).map(v => v[l === 'ar' ? 0 : 1])])).has(s.trim());
+function split(s, l, level) {
+  if (level >= SEPS.length) return null;
+  const parts = s.split(SEPS[level]); if (parts.length < 2) return split(s, l, level + 1);
+  let changed = false;
+  const out = parts.map((p, i) => {
+    if (i % 2) return /^\s+:\s+$/.test(p) ? ': ' : p;
+    const r = piece(p, l) ?? split(p, l, level + 1); if (r == null) return p; changed = true; return r;
+  });
+  return changed ? out.join('') : null;
+}
 export function translateText(s, l = lang) {
   if (l === 'fr' || !s || !/\p{L}{2,}/u.test(s) || isDone(s, l)) return s;
-  const whole = piece(s, l); if (whole != null) return whole;
-  const parts = s.split(SEP); if (parts.length < 2) return s;
-  let changed = false;
-  const out = parts.map((p, i) => { if (i % 2) return /^\s+:\s+$/.test(p) ? ': ' : p; const r = piece(p, l); if (r == null) return p; changed = true; return r; });
-  return changed ? out.join('') : s;
+  return piece(s, l) ?? split(s, l, 0) ?? s;
 }
 // Applique la langue à tout le document, y compris ce que les onglets ajoutent ensuite.
 const ATTRS = ['placeholder', 'aria-label', 'title', 'data-tip', 'alt'];
