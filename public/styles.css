@@ -674,3 +674,7 @@ th button,.lang-switch button,.chip-btn{min-height:0}
 .rs-v{font-variant-numeric:tabular-nums;white-space:nowrap}.rs-v small{color:var(--muted);font-weight:400}
 .rs-rank{font-weight:800;color:var(--muted);text-align:center}
 @media (max-width:760px){.ms-row{grid-template-columns:48px 1fr minmax(78px,auto) 1fr 48px;gap:6px}.ms-lab{font-size:var(--fs-xs)}.ms-scorers{grid-template-columns:1fr}.ms-block{padding:12px}}
+
+/* Lien vers le diffuseur officiel sur les matchs à venir */
+.watch-link{display:inline-flex;align-items:center;gap:4px;min-height:var(--tap);margin-top:6px;font-weight:800;font-size:var(--fs-sm);color:var(--red);text-decoration:none}
+.watch-link:hover,.watch-link:focus-visible{text-decoration:underline}

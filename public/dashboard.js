@@ -1161,7 +1161,7 @@ function scoreboard(m){
   const pv=preview(c.home_team,c.away_team,a,b);
   return '<article class="sb-card upcoming">'+head+side(c.home_team,null,false,a.w+'-'+a.l)+side(c.away_team,null,false,b.w+'-'+b.l)+
    '<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs de la saison'))+'</small><ul>'+leader(c.home_team,seasonLeader(m,c.home_team))+leader(c.away_team,seasonLeader(m,c.away_team))+'</ul></div>'+(pv?'<p class="sb-recap">'+esc(pv)+'</p>':'')+flags(c)+
-   (c.predict?'<button type="button" class="secondary sb-open" data-goto-fans="1" data-fixture-id="'+esc(c.fixture_id)+'">'+esc(t('Pronostiquer'))+' '+arrow+'</button>':note('Pronostics clos.'))+'</article>';
+   (c.predict?'<button type="button" class="secondary sb-open" data-goto-fans="1" data-fixture-id="'+esc(c.fixture_id)+'">'+esc(t('Pronostiquer'))+' '+arrow+'</button>':note('Pronostics clos.'))+watchLink()+'</article>';
  });
  const ad=adSlot('feed');if(ad&&cards.length>4)cards.splice(4,0,ad);
  return strip+tools+calNote+'<div class="sb-grid">'+(cards.join('')||'<p class="muted">'+esc(t('Aucun match pour cette journée.'))+'</p>')+'</div>';
@@ -1273,7 +1273,7 @@ function clubOverview(code,m){
    '<p>'+esc(t('5 derniers'))+' '+formDots(rows[i])+'</p></section>'}
  const fs=fixturesState(state.season),day=matchday();
  const next=day.cards.filter(c=>c.status==='scheduled'&&(c.home_team===code||c.away_team===code)&&(!c.tipoff_at||Date.parse(c.tipoff_at)>fs.now)).sort((a,b)=>Date.parse(a.tipoff_at??'9999')-Date.parse(b.tipoff_at??'9999'))[0];
- const nx=next?'<section class="panel next-game"><h2>'+esc(t('Prochain match'))+'</h2><p class="nx-line">'+crest(next.home_team,'sm')+'<b>'+esc(next.home_team)+'</b><span>–</span><b>'+esc(next.away_team)+'</b>'+crest(next.away_team,'sm')+'</p><p class="muted">'+esc(t('Journée'))+' '+esc(next.round_no??'—')+(next.tipoff_at?' · '+esc(fixtureWhen(next.tipoff_at)):'')+'</p>'+(next.predict?'<button type="button" data-goto-fans="1" data-fixture-id="'+esc(next.fixture_id)+'">'+esc(t('Pronostiquer'))+'</button>':'')+'</section>':fs.status==='ok'?'<section class="panel next-game"><h2>'+esc(t('Prochain match'))+'</h2><p class="muted">'+esc(t('Aucun match à venir dans le calendrier publié.'))+'</p></section>':'';
+ const nx=next?'<section class="panel next-game"><h2>'+esc(t('Prochain match'))+'</h2><p class="nx-line">'+crest(next.home_team,'sm')+'<b>'+esc(next.home_team)+'</b><span>–</span><b>'+esc(next.away_team)+'</b>'+crest(next.away_team,'sm')+'</p><p class="muted">'+esc(t('Journée'))+' '+esc(next.round_no??'—')+(next.tipoff_at?' · '+esc(fixtureWhen(next.tipoff_at)):'')+'</p>'+(next.predict?'<button type="button" data-goto-fans="1" data-fixture-id="'+esc(next.fixture_id)+'">'+esc(t('Pronostiquer'))+'</button>':'')+watchLink()+'</section>':fs.status==='ok'?'<section class="panel next-game"><h2>'+esc(t('Prochain match'))+'</h2><p class="muted">'+esc(t('Aucun match à venir dans le calendrier publié.'))+'</p></section>':'';
  return follow+'<div class="two">'+rank+nx+'</div>';
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-csec]');if(!b||!data)return;state.csec=b.dataset.csec;render()});
@@ -1327,6 +1327,9 @@ const shareBtn=k=>'<button type="button" class="secondary share-btn" data-share=
 // leaders et duel. Les cartes viennent de public/matchday.js, comme l'onglet Matchs.
 const favTeam=()=>{try{return localStorage.getItem('btn-fav-team')||null}catch{return null}};
 const DUEL_MIN=3;
+// Diffuseur officiel de la Pro A (droits numériques 2026-2027 : tous les matchs) : lien sur les matchs à venir.
+const WATCH_URL='https://diwansport.com/user/home';
+function watchLink(cls=''){return state.competition==='TUN-PROA'?'<a class="watch-link'+(cls?' '+cls:'')+'" href="'+WATCH_URL+'" target="_blank" rel="noopener">▶ '+esc(t('Regarder sur Diwan Sport'))+'</a>':''}
 function stripCard(c){
  const st={scheduled:'À venir',pending:'Résultat en attente',external:'Résultat externe',final:'Feuille non validée',verified:'Feuille validée'}[c.status];
  const fin=c.home_score!=null&&c.away_score!=null,hw=fin&&c.home_score>c.away_score;
