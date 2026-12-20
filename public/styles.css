@@ -633,3 +633,25 @@ th button,.lang-switch button,.chip-btn{min-height:0}
 @media (max-width:520px){.annex-header .brand{font-size:var(--fs-xl);gap:8px}.annex-header .brand small{letter-spacing:1px;white-space:normal}.annex-back{padding:0 10px;font-size:var(--fs-sm)}}
 /* Lot 9 : le nom arabe de la compétition n'est plus tronqué sur mobile */
 @media (max-width:760px){.filters-fold .field:has(#f-competition){flex:1 1 100%}.filters-fold .field:has(#f-competition) select{width:100%}}
+/* Analyses de matchs : graphiques des articles (fil du match, duel en chiffres, marqueurs) */
+.nw-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 14px}.nw-tools .nw-chips{margin:0}
+.nw-club{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);font-weight:700;color:var(--muted)}.nw-club select{min-width:180px}
+.nw-more{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:16px}.nw-more small{color:var(--muted)}
+.ms-spark{width:96px;height:28px;margin-inline-start:auto}
+.ms-charts{display:grid;gap:14px;margin:0 0 18px}
+.ms-block{padding:14px 16px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
+.ms-block h3{font-family:var(--display);font-size:var(--fs-xl);letter-spacing:.3px;color:var(--ink);margin:0 0 8px}
+.ms-svg{width:100%;height:auto;display:block}.ms-svg .ax{font-size:11px;fill:var(--muted);font-family:var(--font)}.ms-svg .val{font-size:12px;font-weight:800;fill:var(--ink);font-family:var(--font)}.ms-svg .val.sm{font-size:11px}
+.ms-legend{display:flex;gap:14px;margin:0 0 4px;font-size:var(--fs-sm);font-weight:800}.ms-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:6px;vertical-align:-1px}
+.ms-duel-head{display:flex;justify-content:space-between;font-family:var(--display);font-size:var(--fs-2xl);margin:0 0 6px}
+.ms-row{display:grid;grid-template-columns:62px 1fr minmax(92px,auto) 1fr 62px;align-items:center;gap:8px;min-height:36px;border-bottom:1px solid var(--border)}.ms-row:last-child{border-bottom:0}
+.ms-v{font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted);display:grid;line-height:1.1}.ms-v.on{color:var(--ink);font-weight:800}.ms-v small{font-size:var(--fs-2xs);font-weight:500;color:var(--muted)}
+.ms-row .ms-v:last-child{text-align:end}
+.ms-bar{height:10px;background:var(--surface-2);border-radius:var(--r-pill);overflow:hidden;display:flex}.ms-bar.l{justify-content:flex-end}.ms-bar i{display:block;height:100%;border-radius:var(--r-pill)}
+.ms-lab{text-align:center;font-size:var(--fs-sm);font-weight:700;color:var(--text)}
+.ms-scorers{display:grid;grid-template-columns:1fr 1fr;gap:16px}.ms-scorers h4{font-family:var(--display);font-size:var(--fs-xl);margin:0 0 6px}
+.ms-sc{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n b" "t t" "s s";gap:2px 8px;margin:0 0 10px}
+.ms-name{grid-area:n;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ms-sc b{grid-area:b;font-family:var(--display);font-size:var(--fs-2xl);line-height:1}
+.ms-track{grid-area:t;height:8px;background:var(--surface-2);border-radius:var(--r-pill);overflow:hidden}.ms-track i{display:block;height:100%;border-radius:var(--r-pill)}
+.ms-sc small{grid-area:s;color:var(--muted);font-size:var(--fs-xs)}
+@media (max-width:760px){.ms-row{grid-template-columns:48px 1fr minmax(78px,auto) 1fr 48px;gap:6px}.ms-lab{font-size:var(--fs-xs)}.ms-scorers{grid-template-columns:1fr}.ms-block{padding:12px}}

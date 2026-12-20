@@ -13,6 +13,7 @@ import {chronological, splitTeamRows} from '../public/standings.js';
 import {AR, EN, translateText, setTeamCodes} from '../public/i18n.js';
 import {UI} from '../public/i18n-ui.js';
 import {renderBody, localized} from '../public/news.js';
+import {matchFacts, storyline, keyFactor, writeAnalysis, matchCharts, sparkline} from '../public/matchstory.js';
 import {competitionOf, seasonsOf, competitionOptions, teamsOf, normalizeScope} from '../public/competitions.js';
 
 const require = createRequire(import.meta.url);
@@ -1255,6 +1256,44 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.ok(!html.includes('<script>')); assert.ok(html.includes('href="https://exemple.org/"')); assert.ok(!html.includes('javascript:'));
   assert.ok(html.includes('<ul><li>a</li>')); assert.ok(html.includes('<blockquote>citation</blockquote>'));
   assert.deepEqual(localized({title_fr: 'Bonjour', title_ar: ''}, 'title'), ['Bonjour', 'fr']);
+  n++;
+}
+
+// Analyses de matchs : faits, retournement, clé statistique, textes FR/AR/EN sans valeur inventée, graphiques.
+{
+  const ts = [
+    {match_id: 'm1', team_code: 'AAA', points: 70, fg2_made: 20, fg2_attempted: 40, fg3_made: 6, fg3_attempted: 20, ft_made: 12, ft_attempted: 15, off_rebounds: 15, def_rebounds: 25, assists: 14, steals: 6, turnovers: 10, blocks: 2},
+    {match_id: 'm1', team_code: 'BBB', points: 66, fg2_made: 21, fg2_attempted: 42, fg3_made: 4, fg3_attempted: 18, ft_made: 12, ft_attempted: 20, off_rebounds: 6, def_rebounds: 22, assists: 15, steals: 5, turnovers: 12, blocks: 1},
+  ];
+  const ps = [
+    {match_id: 'm1', team_code: 'AAA', player_id: 1, source_name: 'Joueur Un', played: true, points: 22, off_rebounds: 4, def_rebounds: 7, assists: 3, steals: 1, blocks: 0, efficiency: 24, fg2_made: 7, fg2_attempted: 12, fg3_made: 2, fg3_attempted: 5},
+    {match_id: 'm1', team_code: 'BBB', player_id: 2, source_name: 'Joueur Deux', played: true, points: 18, off_rebounds: 1, def_rebounds: 2, assists: null, steals: 0, blocks: 0, efficiency: null},
+    {match_id: 'm1', team_code: 'BBB', player_id: 3, source_name: 'Remplaçant', played: false, points: null},
+  ];
+  const g = {id: 'm1', season_code: '2026-2027', round_no: 5, home_team: 'AAA', away_team: 'BBB', home_score: 70, away_score: 66, verified: true, played_on: '2026-11-01', periods: [[12, 20], [14, 18], [22, 14], [22, 14]]};
+  const f = matchFacts(g, ts, ps, [{player_id: 1, canonical_name: 'Joueur Un'}]);
+  assert.equal(f.winner, 'AAA'); assert.equal(f.margin, 4); assert.equal(f.players.length, 2, 'non-entré exclu');
+  const st = storyline(f);
+  assert.ok(st.comeback, 'mené 26-38 à la pause'); assert.deepEqual(st.half, [26, 38]); assert.equal(st.best.i, 2);
+  assert.equal(keyFactor(f).k, 'reb', 'rebonds 40 contre 28');
+  const t = writeAnalysis(f);
+  for (const l of ['fr', 'ar', 'en']) {
+    const all = t[l].title + t[l].summary + t[l].body;
+    assert.ok(!/undefined|NaN|null|Infinity/.test(all), l + ' : valeur manquante affichée');
+    assert.ok(all.includes('Joueur Un') && all.includes('70-66'), l);
+  }
+  assert.match(t.fr.title, /AAA arrache la victoire face à BBB \(70-66\)/);
+  assert.ok(!/passes/.test(t.fr.body.split('Joueur Deux')[1]?.split('\n')[0] ?? ''), 'passes inconnues non affichées');
+  const html = matchCharts(f, {lang: 'ar'});
+  assert.ok(html.includes('<svg') && html.includes('ms-duel') && html.includes('مجريات المباراة'));
+  assert.ok(sparkline(f, () => '#000').includes('<polyline'));
+  // Quarts incohérents : pas de récit par quart, pas de courbe ; feuille non validée : aucun fait joueur.
+  const g2 = {...g, periods: [[10, 10], [10, 10], [10, 10], [10, 10]]};
+  const f2 = matchFacts(g2, ts, ps);
+  assert.equal(f2.quarters, null); assert.equal(storyline(f2), null); assert.equal(sparkline(f2, () => '#000'), '');
+  assert.ok(!/undefined|NaN/.test(Object.values(writeAnalysis(f2)).map(x => x.body).join('')));
+  assert.equal(matchFacts({...g, verified: false}, ts, ps).players.length, 0);
+  assert.equal(matchFacts({...g, away_score: 70}, ts, ps), null, 'match nul ou incomplet ignoré');
   n++;
 }
 console.log(`${n} tests unitaires OK`);
