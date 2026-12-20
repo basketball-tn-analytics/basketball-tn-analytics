@@ -29,6 +29,7 @@ const add=(a,b)=>a==null||b==null?null:a+b;
 const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['steals','Interceptions'],['fg_pct','FG %'],['tp_pct','3P %'],['ft_pct','LF %'],['blocks','Contres'],['turnovers','Balles perdues']];
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
+let networkDown=false,serverDown=false;
 let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:'',gview:'summary',lcat:'pts',lteam:'all',ssort:'points',sfull:'',qp:'',split:'all',csec:'overview',scat:'',article:'',nkind:''};
 const STATE0={...state};
 const titles={home:'La journée',news:'Actualités',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Équipes',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
@@ -1232,8 +1233,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-cmp]
  if(k==='reset'){state.opponent='';state.opponent2='';render();return}
  const note=b.parentElement.querySelector('.cmp-note');saveHash();try{await navigator.clipboard.writeText(location.href);note.textContent=t('Lien copié')}catch{note.textContent=t('Copie impossible : utilise l’adresse de la page.')}});
 // Recherche globale : clubs, joueurs et matchs publics de la saison et de la compétition affichées.
-function openSearch(){const sh=$('search-sheet');if(!sh||!data)return;sh.hidden=false;$('search-backdrop').hidden=false;$('search-btn')?.setAttribute('aria-expanded','true');const i=$('search-input');i.value='';$('search-results').innerHTML='<li class="muted">'+esc(t('Tape au moins deux lettres : sigle, nom de club ou de joueur.'))+'</li>';i.focus()}
-function closeSearch(back=true){const sh=$('search-sheet');if(!sh||sh.hidden)return;sh.hidden=true;$('search-backdrop').hidden=true;$('search-btn')?.setAttribute('aria-expanded','false');if(back)$('search-btn')?.focus()}
+function openSearch(){const sh=$('search-sheet');if(!sh||!data)return;sh.hidden=false;setInert(true);$('search-backdrop').hidden=false;$('search-btn')?.setAttribute('aria-expanded','true');const i=$('search-input');i.value='';$('search-results').innerHTML='<li class="muted">'+esc(t('Tape au moins deux lettres : sigle, nom de club ou de joueur.'))+'</li>';i.focus()}
+function closeSearch(back=true){const sh=$('search-sheet');if(!sh||sh.hidden)return;sh.hidden=true;setInert(false);$('search-backdrop').hidden=true;$('search-btn')?.setAttribute('aria-expanded','false');if(back)$('search-btn')?.focus()}
 function runSearch(){const m=model(),q=$('search-input').value;const rs=globalSearch({q,teams:data.teams.map(x=>({code:x.code,name:teamName(x.code)})),players:m.players.map(p=>({key:p.key,name:p.name,team:p.team})),matches:m.matches});
  const kind={club:'Club',player:'Joueur',match:'Match'};
  $('search-results').innerHTML=q.trim().length<2?'<li class="muted">'+esc(t('Tape au moins deux lettres : sigle, nom de club ou de joueur.'))+'</li>':rs.length?rs.map(r=>'<li><button type="button" data-sr-type="'+r.type+'" data-sr-key="'+esc(r.key)+'">'+(r.type==='match'?'':crest(r.type==='club'?r.key:r.team,'xs'))+'<span><b>'+esc(r.label)+'</b><small>'+esc(t(kind[r.type]))+(r.sub?' · '+esc(r.sub):'')+(r.homonym?' · '+esc(t('homonyme')):'')+'</small></span></button></li>').join(''):'<li class="muted">'+esc(t('Aucun résultat.'))+'</li>'}
@@ -1458,15 +1459,32 @@ function withEvaluation(json){
  if(!Array.isArray(json?.playerStats))return json;
  return {...json,playerStats:json.playerStats.map(r=>Number.isFinite(r.efficiency)?r:{...r,efficiency:evaluation(r),efficiency_computed:evaluation(r)!=null})};
 }
+// Tableaux et graphiques qui défilent horizontalement : atteignables au clavier et nommés.
+function labelScrollers(){const used=new Map();for(const w of document.querySelectorAll('#content .table-wrap,#content .viz-wrap,#content .fan-courts')){
+ const over=w.scrollWidth>w.clientWidth+2;
+ if(!over){if(w.dataset.scroll){w.removeAttribute('tabindex');w.removeAttribute('role');w.removeAttribute('aria-label');delete w.dataset.scroll}continue}
+ const h=w.closest('section,.panel')?.querySelector('h2,h3')?.textContent?.trim()||t('Tableau'),k=used.get(h)??0;used.set(h,k+1);
+ // Chaque région porte un nom distinct (titre du bloc, numéroté s'il se répète).
+ w.tabIndex=0;w.setAttribute('role','region');w.setAttribute('aria-label',h+(k?' ('+(k+1)+')':'')+' · '+t('défilement horizontal'));w.dataset.scroll='1'}}
+{let raf=0;const q=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(labelScrollers)};new MutationObserver(q).observe($('content'),{childList:true,subtree:true});addEventListener('resize',q)}
 function showLogin(){
  $('dashboard').hidden=true;$('login').hidden=false;$('login-back').hidden=!publicOpen;$('password').focus?.();
  // Accès public fermé (/api/stats demande une connexion) : état privé clair, navigation des outils masquée.
- document.body.classList.toggle('private',!publicOpen&&!data);$('private-note').hidden=!(!publicOpen&&!data);
+ // Réseau coupé ou serveur en panne : message distinct avec « Réessayer », jamais confondu avec l'accès privé.
+ const down=(networkDown||serverDown)&&!publicOpen&&!data;
+ document.body.classList.toggle('private',!publicOpen&&!data);$('private-note').hidden=!(!publicOpen&&!data)||down;
+ let n=$('offline-note');
+ if(down){if(!n){n=document.createElement('div');n.id='offline-note';n.className='notice';n.setAttribute('role','alert');$('private-note').after(n)}
+  n.innerHTML='<p>'+esc(t(networkDown?'Connexion impossible : vérifie ton réseau puis réessaie.':'Le serveur ne répond pas pour le moment. Réessaie dans un instant.'))+'</p><button type="button" id="retry-load">'+esc(t('Réessayer'))+'</button>';n.hidden=false}
+ else if(n)n.hidden=true;
 }
+document.addEventListener('click',async e=>{if(!e.target.closest('#retry-load'))return;e.target.disabled=true;networkDown=serverDown=false;if(!(await openPublic()))showLogin()});
 // Au chargement : l'espace public est essayé sans mot de passe ; sinon, écran de connexion.
 async function openPublic(){
+ let r;try{r=await fetch('/api/stats')}catch{networkDown=true;return false}
+ networkDown=false;
  try{
-  const r=await fetch('/api/stats');if(!r.ok)return false;
+  if(!r.ok)return r.status===401||r.status===403?false:(serverDown=r.status>=500,false);
   const json=await r.json();if(json?.access!=='public'||!Array.isArray(json.matches))return false;
   publicOpen=true;showDashboard(json,'public','');return true;
  }catch{return false}
@@ -1522,12 +1540,18 @@ document.addEventListener('click',e=>{if(!data)return;
 initProfiles({rerender:()=>{if(data){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
 // Navigation mobile : Journée / Matchs / Classement / Clubs / Plus (les autres onglets dans une feuille).
 function openTab(k){if(!data||!titles[k])return;if(k==='game'&&tab==='game')state.gameView='board';tab=k;state.article='';state.opponent='';state.opponent2='';state.fixture='';closeMore();render();scrollTo(0,0)}
-function closeMore(){const m=$('more-sheet');if(m&&!m.hidden){m.hidden=true;$('more-backdrop').hidden=true;document.querySelector('#bottom-nav [data-nav="more"]')?.setAttribute('aria-expanded','false')}}
+function closeMore(){const m=$('more-sheet');if(m&&!m.hidden){m.hidden=true;setInert(false);$('more-backdrop').hidden=true;document.querySelector('#bottom-nav [data-nav="more"]')?.setAttribute('aria-expanded','false')}}
 document.addEventListener('click',e=>{const n=e.target.closest('#bottom-nav [data-nav]'),mt=e.target.closest('#more-sheet [data-more]'),bd=e.target.closest('#more-backdrop');
  if(n){if(n.dataset.nav!=='more'){openTab(n.dataset.nav);return}const m=$('more-sheet'),open=m.hidden;
-  if(open){m.innerHTML='<h2>'+esc(t('Plus'))+'</h2><div class="more-grid">'+Object.keys(titles).filter(k=>!['home','game','standings','team','account'].includes(k)).map(k=>'<button type="button" data-more="'+k+'"'+(lockedTab(k)?' class="locked"':'')+'>'+esc(t(titles[k]))+(lockedTab(k)?' <small>'+esc(t(access==='club'?'Formule Performance':'Espace pro'))+'</small>':'')+'</button>').join('')+'</div>';m.hidden=false;$('more-backdrop').hidden=false;n.setAttribute('aria-expanded','true');m.querySelector('button')?.focus()}else closeMore();return}
+  if(open){m.innerHTML='<h2>'+esc(t('Plus'))+'</h2><div class="more-grid">'+Object.keys(titles).filter(k=>!['home','game','standings','team','account'].includes(k)).map(k=>'<button type="button" data-more="'+k+'"'+(lockedTab(k)?' class="locked"':'')+'>'+esc(t(titles[k]))+(lockedTab(k)?' <small>'+esc(t(access==='club'?'Formule Performance':'Espace pro'))+'</small>':'')+'</button>').join('')+'</div>';m.hidden=false;$('more-backdrop').hidden=false;n.setAttribute('aria-expanded','true');setInert(true);m.querySelector('button')?.focus()}else closeMore();return}
  if(mt){openTab(mt.dataset.more);return}
  if(bd)closeMore()});
+// Fenêtres Recherche et Plus : arrière-plan inerte et focus gardé dedans (Tab, Maj+Tab), Échap ferme.
+function setInert(on){for(const el of [document.querySelector('header'),document.querySelector('main'),$('bottom-nav')])if(el)el.inert=on}
+document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const d=[$('search-sheet'),$('more-sheet')].find(x=>x&&!x.hidden);if(!d)return;
+ const f=[...d.querySelectorAll('button,input,a[href],select,[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled&&x.offsetParent!==null);if(!f.length)return;
+ const first=f[0],last=f.at(-1);if(!d.contains(document.activeElement)){e.preventDefault();first.focus();return}
+ if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('more-sheet')?.hidden){closeMore();document.querySelector('#bottom-nav [data-nav="more"]')?.focus()}});
 // Les choix personnels peuvent arriver après le calendrier. Respecter le contrôle encore actif
 // et les choix déjà modifiés, sans ramener le focus si le visiteur a quitté le formulaire.

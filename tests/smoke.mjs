@@ -194,6 +194,16 @@ try {
       await page.keyboard.press('Escape');
       if (await page.isVisible('#more-sheet')) fail(`${viewport.width}px · « Plus » : Échap ne ferme pas`);
       if (!(await page.evaluate(() => document.activeElement?.dataset?.nav === 'more'))) fail(`${viewport.width}px · « Plus » : focus non restauré`);
+      // Lot 7 (#65) : focus gardé dans les fenêtres, arrière-plan inerte, puis rendu au déclencheur.
+      for (const [open, sheet, back] of [['#bottom-nav [data-nav="more"]', '#more-sheet', '[data-nav="more"]'], ['#search-btn', '#search-sheet', '#search-btn']]) {
+        await page.click(open);
+        for (let i = 0; i < 25; i++) await page.keyboard.press(i % 7 === 6 ? 'Shift+Tab' : 'Tab');
+        if (!(await page.evaluate(sel => document.querySelector(sel).contains(document.activeElement), sheet))) fail(`${viewport.width}px · ${sheet} : le focus sort de la fenêtre`);
+        if (!(await page.evaluate(() => document.querySelector('main').inert))) fail(`${viewport.width}px · ${sheet} : arrière-plan non inerte`);
+        await page.keyboard.press('Escape');
+        if (await page.evaluate(() => document.querySelector('main').inert)) fail(`${viewport.width}px · ${sheet} : arrière-plan resté inerte`);
+        if (!(await page.evaluate(sel => document.activeElement?.matches(sel), back))) fail(`${viewport.width}px · ${sheet} : focus non rendu au bouton`);
+      }
     } else if (await page.isVisible('#bottom-nav')) fail(`${viewport.width}px · navigation du bas visible sur grand écran`);
     if (shots) {
       await page.screenshot({path: `${shots}/accueil-${viewport.width}.png`});

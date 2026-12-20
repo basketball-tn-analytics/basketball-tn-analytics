@@ -20,8 +20,8 @@ export const adsEnabled = () => enabled;
 export function adSlot(name) {
   const slot = enabled && AD_SLOTS.includes(name) ? String(cfg.slots?.[name] ?? '') : '';
   if (!/^\d{6,20}$/.test(slot)) return '';
-  return '<aside class="ad-slot ad-' + name + '" aria-label="' + L({fr: 'Publicité', ar: 'إعلان', en: 'Advertisement'}) + '"><span class="ad-label">' + L({fr: 'Publicité', ar: 'إعلان', en: 'Advertisement'}) + '</span>' +
-    '<ins class="adsbygoogle" style="display:block" data-ad-client="' + cfg.client + '" data-ad-slot="' + slot + '" data-ad-format="auto" data-full-width-responsive="true"></ins></aside>';
+  return '<div class="ad-slot ad-' + name + '"><span class="ad-label">' + L({fr: 'Publicité', ar: 'إعلان', en: 'Advertisement'}) + '</span>' +
+    '<ins class="adsbygoogle" style="display:block" data-ad-client="' + cfg.client + '" data-ad-slot="' + slot + '" data-ad-format="auto" data-full-width-responsive="true"></ins></div>';
 }
 
 // Après chaque affichage : charge le script une fois, puis remplit les nouveaux emplacements.
