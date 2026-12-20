@@ -30,7 +30,7 @@ export const AR = {
   'MJ': 'لعب', 'Écart': 'الفارق', 'Pts': 'نقاط الترتيب', 'PF': 'له', 'PA': 'عليه', 'Diff': 'الفرق', 'Dom.': 'داخل', 'Ext.': 'خارج',
   '5 derniers': 'آخر 5', 'Série': 'السلسلة', 'Nom': 'الاسم', 'MIN': 'دقائق',
   // Projection
-  'Projection de fin de phase régulière': 'توقّعات نهاية المرحلة العادية', 'V actuelles': 'الانتصارات الحالية', 'Restants': 'المتبقية', 'V projetées': 'الانتصارات المتوقعة', 'Top 4': 'المربع الذهبي', '1er': 'الأول',
+  'Projection de fin de phase régulière': 'توقّعات نهاية المرحلة العادية', 'V actuelles': 'الانتصارات الحالية', 'Restants': 'المتبقية', 'V projetées': 'الانتصارات المتوقعة', 'Top 4': 'المربع الذهبي', 'Play-offs': 'الأدوار النهائية', 'Zone play-offs': 'منطقة التأهل للأدوار النهائية', 'Chances de finir dans les 6 premiers': 'حظوظ إنهاء المرحلة ضمن الستة الأوائل', '1er': 'الأول',
   // Espace pro et connexion
   'Se connecter à l’espace pro': 'الدخول إلى الفضاء المهني', 'Retour aux stats publiques': 'العودة إلى الإحصائيات العامة',
   'Accéder à l’espace pro': 'الدخول إلى الفضاء المهني', 'Mot de passe de l\'espace': 'كلمة المرور',
@@ -105,7 +105,7 @@ export const EN = {
   'MJ': 'GP', 'Écart': 'GB', 'Pts': 'Pts', 'PF': 'PF', 'PA': 'PA', 'Diff': 'Diff', 'Dom.': 'Home', 'Ext.': 'Away',
   '5 derniers': 'Last 5', 'Série': 'Streak', 'Nom': 'Name', 'MIN': 'MIN',
   // Projection
-  'Projection de fin de phase régulière': 'Regular season projection', 'V actuelles': 'Current W', 'Restants': 'Left', 'V projetées': 'Projected W', 'Top 4': 'Top 4', '1er': '1st',
+  'Projection de fin de phase régulière': 'Regular season projection', 'V actuelles': 'Current W', 'Restants': 'Left', 'V projetées': 'Projected W', 'Top 4': 'Top 4', '1er': '1st', 'Play-offs': 'Playoffs', 'Zone play-offs': 'Playoff spot', 'Chances de finir dans les 6 premiers': 'Chances of finishing in the top 6',
   // Espace pro et connexion
   'Se connecter à l’espace pro': 'Log in to the pro area', 'Retour aux stats publiques': 'Back to public stats',
   'Accéder à l’espace pro': 'Enter the pro area', 'Mot de passe de l\'espace': 'Password',
