@@ -163,9 +163,11 @@ function allArticles(o) {
 // Un article d'analyse lié à un match terminé révèle le résultat : masqué si le visiteur masque les scores.
 const spoils = (a, o) => o.hideScores && !revealed.has(a.slug) && ((a.match_id && (a.kind === 'analyse' || a.kind === 'interview')) || a.kind === 'bilan');
 
-function teamsLine(a, o) {
+// Clubs concernés ; sur les cartes, 4 au plus puis « +N » (liste complète dans l'article).
+function teamsLine(a, o, max = 99) {
   const codes = a.team_codes?.length ? a.team_codes : (() => { const g = o.matches?.find(x => x.id === a.match_id); return g ? [g.home_team, g.away_team] : []; })();
-  return codes.length ? '<span class="nw-teams">' + codes.map(c => o.crest(c, 'xs') + '<abbr class="team-code" title="' + esc(o.teamName(c)) + '">' + esc(c) + '</abbr>').join('') + '</span>' : '';
+  const shown = codes.length > max ? codes.slice(0, max - 1) : codes, rest = codes.length - shown.length;
+  return codes.length ? '<span class="nw-teams">' + shown.map(c => o.crest(c, 'xs') + '<abbr class="team-code" title="' + esc(o.teamName(c)) + '">' + esc(c) + '</abbr>').join('') + (rest ? '<span class="nw-more-teams" title="' + esc(codes.slice(shown.length).join(', ')) + '">+' + rest + '</span>' : '') + '</span>' : '';
 }
 function card(a, o, big = false) {
   const hide = spoils(a, o);
@@ -177,7 +179,7 @@ function card(a, o, big = false) {
   const spark = !hide && a.match_id && o.spark ? o.spark(a.match_id) : '';
   return '<article class="nw-card' + (big ? ' big' : '') + (a.status === 'draft' ? ' draft' : '') + '">' +
     (cover ? '<img class="nw-cover" src="' + esc(cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
-    '<div class="nw-meta"><span class="nw-kind k-' + esc(a.kind) + '">' + esc(kindLabel(a.kind)) + '</span>' + teamsLine(a, o) + spark + (a.status === 'draft' ? '<span class="nw-draft">' + esc(L({fr: 'Brouillon', ar: 'مسودة', en: 'Draft'})) + '</span>' : '') + '</div>' +
+    '<div class="nw-meta"><span class="nw-kind k-' + esc(a.kind) + '">' + esc(kindLabel(a.kind)) + '</span>' + teamsLine(a, o, 4) + spark + (a.status === 'draft' ? '<span class="nw-draft">' + esc(L({fr: 'Brouillon', ar: 'مسودة', en: 'Draft'})) + '</span>' : '') + '</div>' +
     '<h3 data-no-tr' + (hide ? '' : ' lang="' + tl + '" dir="' + (tl === 'ar' ? 'rtl' : 'auto') + '"') + '><button type="button" class="nw-open" data-article="' + esc(a.slug) + '">' + esc(shown) + '</button></h3>' +
     (!hide && summary && sl === tl ? '<p class="nw-sum" data-no-tr lang="' + sl + '" dir="' + (sl === 'ar' ? 'rtl' : 'auto') + '">' + esc(summary) + '</p>' : '') +
     '<p class="nw-by"><span>' + esc(day(a.published_at ?? a.updated_at)) + '</span>' + (a.author ? '<span>' + esc(w('by')) + ' <span data-no-tr>' + esc(a.author) + '</span></span>' : '') + (a.auto ? '' : '<span>' + esc(w('minutes').replace('#', readTime(a))) + '</span>') + '</p></article>';

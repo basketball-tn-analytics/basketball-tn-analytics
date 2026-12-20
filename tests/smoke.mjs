@@ -41,6 +41,7 @@ fanStore.tables.fixtures.push({id: 'fx-seed', season_code: '2026-2027', round_no
   const g = data.matches.filter(m => m.verified).at(-1);
   fanStore.tables.news_articles.push(
     {id: '00000000-0000-4000-8000-00000000a001', slug: 'analyse-fictive', status: 'published', kind: 'analyse', origin: 'synthese', title_fr: 'Analyse fictive : le tournant du match', title_ar: 'تحليل تجريبي: منعطف المباراة', summary_fr: 'Chapeau fictif de l’analyse.', body_fr: '## Le tournant\n\nTexte fictif de **test** pour la rubrique.\n\n- point un\n- point deux', body_ar: '## المنعطف\n\nنص تجريبي.', author: 'Rédaction test', season_code: g.season_code, round_no: g.round_no, match_id: g.id, team_codes: [g.home_team, g.away_team], player_keys: [], sources: ['https://exemple.org/source'], cover_rights_ok: false, published_at: '2026-12-02T10:00:00.000Z', updated_at: '2026-12-02T10:00:00.000Z', created_at: '2026-12-02T09:00:00.000Z'},
+    {id: '00000000-0000-4000-8000-00000000a003', slug: 'actualite-six-clubs', status: 'published', kind: 'actualite', origin: 'redaction', title_fr: 'Actualité fictive concernant six clubs', summary_fr: 'Chapeau fictif.', body_fr: 'Texte fictif concernant plusieurs clubs pour le test.', author: 'Rédaction test', team_codes: [...new Set([...data.matches.flatMap(m => [m.home_team, m.away_team]), 'ZZA', 'ZZB', 'ZZC', 'ZZD', 'ZZE', 'ZZF'])].slice(0, 6), player_keys: [], sources: [], cover_rights_ok: false, published_at: '2026-12-01T10:00:00.000Z', updated_at: '2026-12-01T10:00:00.000Z', created_at: '2026-12-01T09:00:00.000Z'},
     {id: '00000000-0000-4000-8000-00000000a002', slug: 'brouillon-fictif', status: 'draft', kind: 'actualite', origin: 'redaction', title_fr: 'Brouillon fictif non publié', body_fr: 'Texte du brouillon fictif pour le test.', author: 'Rédaction test', team_codes: [], player_keys: [], sources: [], cover_rights_ok: false, published_at: null, updated_at: '2026-12-03T10:00:00.000Z', created_at: '2026-12-03T09:00:00.000Z'});
 }
 // Comptes fictifs de l'espace pro : une organisation « Essentiel » et un membre (Supabase Auth simulé).
@@ -719,6 +720,11 @@ try {
       await page.waitForSelector('.nw-card [data-article="analyse-fictive"]', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · actualités : article publié absent`));
       if (!(await page.$('.nw-card [data-article^="analyse-j"]'))) fail(`public ${viewport.width}px · actualités : analyses générées des matchs absentes`);
       if ((await page.textContent('#content')).includes('Brouillon fictif')) fail(`public ${viewport.width}px · actualités : brouillon visible du public`);
+      // Carte d'un article lié à six clubs : 4 écussons au plus (+N), rien ne dépasse de la carte.
+      {
+        const c = await page.$eval('[data-article="actualite-six-clubs"]', b => { const card = b.closest('.nw-card'); return {more: card.querySelector('.nw-more-teams')?.textContent, codes: card.querySelectorAll('.nw-teams .team-code').length, over: card.scrollWidth - card.clientWidth}; }).catch(() => null);
+        if (!c || c.more !== '+3' || c.codes !== 3 || c.over > 1) fail(`public ${viewport.width}px · actualités : clubs de la carte mal affichés (${JSON.stringify(c)})`);
+      }
       await page.click('[data-article="analyse-fictive"]');
       await page.waitForSelector('.nw-article .nw-body h3', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · actualités : article non affiché`));
       if (!(await page.textContent('.nw-article')).includes('Rédaction test') || !(await page.isVisible('.nw-match'))) fail(`public ${viewport.width}px · actualités : auteur ou match lié absent`);
