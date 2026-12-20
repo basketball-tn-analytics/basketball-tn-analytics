@@ -13,6 +13,7 @@ const require = createRequire(import.meta.url);
 const {compute, PUBLIC_KINDS, PERF_KINDS} = require('../api/models.js');
 const fanApi = require('../api/fans.js');
 const profileApi = require('../api/profiles.js');
+const newsApi = require('../api/news.js');
 const authApi = require('../api/auth.js');
 const accounts = require('../api/_lib/accounts.js');
 
@@ -28,6 +29,13 @@ let publicMode = false;
 const fanStore = memoryStore(data);
 const fanNow = Date.parse(data.matches.filter(m => m.verified).at(-1).played_on + 'T12:00:00Z') + 2 * 86400000;
 fanStore.tables.fixtures.push({id: 'fx-seed', season_code: '2026-2027', round_no: 25, home_team: 'JSK', away_team: 'EST', tipoff_at: new Date(fanNow + 3 * 86400000).toISOString()});
+// Actualités fictives : une analyse publiée (français + arabe, pas d'anglais) liée à un match, un brouillon.
+{
+  const g = data.matches.filter(m => m.verified).at(-1);
+  fanStore.tables.news_articles.push(
+    {id: '00000000-0000-4000-8000-00000000a001', slug: 'analyse-fictive', status: 'published', kind: 'analyse', origin: 'synthese', title_fr: 'Analyse fictive : le tournant du match', title_ar: 'تحليل تجريبي: منعطف المباراة', summary_fr: 'Chapeau fictif de l’analyse.', body_fr: '## Le tournant\n\nTexte fictif de **test** pour la rubrique.\n\n- point un\n- point deux', body_ar: '## المنعطف\n\nنص تجريبي.', author: 'Rédaction test', season_code: g.season_code, round_no: g.round_no, match_id: g.id, team_codes: [g.home_team, g.away_team], player_keys: [], sources: ['https://exemple.org/source'], cover_rights_ok: false, published_at: '2026-12-02T10:00:00.000Z', updated_at: '2026-12-02T10:00:00.000Z', created_at: '2026-12-02T09:00:00.000Z'},
+    {id: '00000000-0000-4000-8000-00000000a002', slug: 'brouillon-fictif', status: 'draft', kind: 'actualite', origin: 'redaction', title_fr: 'Brouillon fictif non publié', body_fr: 'Texte du brouillon fictif pour le test.', author: 'Rédaction test', team_codes: [], player_keys: [], sources: [], cover_rights_ok: false, published_at: null, updated_at: '2026-12-03T10:00:00.000Z', created_at: '2026-12-03T09:00:00.000Z'});
+}
 // Comptes fictifs de l'espace pro : une organisation « Essentiel » et un membre (Supabase Auth simulé).
 const clubStore = memoryStore({matches: [], playerStats: [], teams: []});
 const clubUser = {id: '00000000-0000-4000-8000-000000000001', email: 'coach@exemple.org'};
@@ -82,6 +90,12 @@ const server = http.createServer(async (req, res) => {
     if (!pro && !pub && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
     return fanApi.handle(fanStore, 'sel-smoke', req, pro ? 'pro' : club ? 'club' : 'public', fanNow)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); });
+  }
+  if (req.url.startsWith('/api/news')) {
+    if (!pro && !pub && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
+    let raw = ''; req.on('data', c => { raw += c; });
+    return req.on('end', () => newsApi.handle(fanStore, {method: req.method, headers: req.headers, body: raw ? JSON.parse(raw) : undefined}, pro ? 'pro' : club ? 'club' : 'public')
+      .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); }));
   }
   if (req.url.startsWith('/api/profiles')) {
     if (!pro && !pub && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
@@ -633,6 +647,28 @@ try {
     if (!(await page.textContent('#content')).includes('FAN ZONE')) fail(`anglais ${viewport.width}px · fans : onglet non traduit`);
     await page.click('[data-lang="fr"]');
     if ((await page.getAttribute('html', 'dir')) !== 'ltr' || (await page.textContent('[data-tab="home"]')) !== 'La journée') fail(`public ${viewport.width}px : retour au français impossible`);
+    // Actualités : article publié seulement, lecture, repli français signalé en anglais, retour à la liste.
+    {
+      await goTab(page, 'news');
+      await page.waitForSelector('.nw-card [data-article="analyse-fictive"]', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · actualités : article publié absent`));
+      if ((await page.textContent('#content')).includes('Brouillon fictif')) fail(`public ${viewport.width}px · actualités : brouillon visible du public`);
+      await page.click('[data-article="analyse-fictive"]');
+      await page.waitForSelector('.nw-article .nw-body h3', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · actualités : article non affiché`));
+      if (!(await page.textContent('.nw-article')).includes('Rédaction test') || !(await page.isVisible('.nw-match'))) fail(`public ${viewport.width}px · actualités : auteur ou match lié absent`);
+      if (!(await page.evaluate(() => location.hash.includes('article=analyse-fictive')))) fail(`public ${viewport.width}px · actualités : lien partageable absent`);
+      await page.click('[data-lang="en"]');
+      if (!(await page.isVisible('.nw-fallback'))) fail(`public ${viewport.width}px · actualités : repli français non signalé en anglais`);
+      await page.click('[data-lang="ar"]');
+      if ((await page.textContent('.nw-article h2')) !== 'تحليل تجريبي: منعطف المباراة' || await page.isVisible('.nw-fallback')) fail(`public ${viewport.width}px · actualités : titre arabe non affiché`);
+      const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (ov > 1) fail(`public ${viewport.width}px · actualités : débordement de ${ov}px`);
+      if (shots) await page.screenshot({path: path.join(shots, `actualites-article-ar-${viewport.width}.png`), fullPage: true});
+      await page.click('[data-lang="fr"]');
+      if (shots) await page.screenshot({path: path.join(shots, `actualites-article-${viewport.width}.png`), fullPage: true});
+      await page.click('[data-news-back]');
+      await page.waitForSelector('.news .nw-card.big', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · actualités : retour à la liste impossible`));
+      if (shots) await page.screenshot({path: path.join(shots, `actualites-liste-${viewport.width}.png`), fullPage: true});
+    }
     for (const e of errors) fail(`public ${viewport.width}px · erreur JS : ${e}`);
     if (!adScript) fail(`public ${viewport.width}px : script publicitaire jamais chargé`);
     if (adScript > 1) fail(`public ${viewport.width}px : script publicitaire chargé ${adScript} fois`);
