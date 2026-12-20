@@ -57,7 +57,8 @@ export function matchdayCards({season, phase = 'all', matches = [], rounds = [],
     verified: !!m.verified, source: 'sheet', status: finite(m.home_score) && finite(m.away_score) ? (m.verified ? 'verified' : 'final') : 'pending', ...extra});
   const fromExternal = (e, extra = {}) => card(e, {home_score: e.home_score, away_score: e.away_score, source: 'external', status: 'external', ...extra});
 
-  for (const f of (fixtures ?? []).filter(keep)) {
+  // L'API des fans renvoie les affiches d'une saison sans season_code : on les rattache à la saison demandée.
+  for (const f of (fixtures ?? []).map(f => f.season_code == null ? {...f, season_code: season} : f).filter(keep)) {
     const k = unordered(f);
     if (seenFixture.has(k)) { conflicts.push({type: 'duplicate-fixture', fixture_id: f.id, round_no: f.round_no}); continue; }
     seenFixture.add(k);

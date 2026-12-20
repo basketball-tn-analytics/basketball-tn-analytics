@@ -1041,6 +1041,9 @@ test('langues : modèles de l’interface complets et textes construits traduits
   // Affiche en double dans le calendrier : une carte, conflit signalé.
   const twice = md.matchdayCards({...base, fixtures: [F('d1', 10, 'GGG', 'HHH', '2026-12-21T15:00:00Z'), F('d2', 10, 'HHH', 'GGG', '2026-12-21T18:00:00Z')]});
   assert.equal(twice.cards.filter(c => c.home_team === 'GGG' || c.home_team === 'HHH').length, 1); assert.equal(twice.conflicts[0].type, 'duplicate-fixture');
+  // Forme réelle de /api/fans : affiches sans season_code.
+  const bare = md.matchdayCards({...base, fixtures: [{id: 'b1', round_no: 11, home_team: 'AAA', away_team: 'DDD', tipoff_at: '2026-12-28T15:00:00Z', open: true, result: null}]});
+  assert.equal(bare.cards.find(c => c.fixture_id === 'b1')?.status, 'scheduled', 'affiche sans season_code conservée');
   assert.throws(() => md.matchdayCards({season: S}), /heure de référence/);
   // Accueil : la journée par défaut suit la phase, comme le classement.
   const hd = {matches, rounds, playerStats: [], links: []};
