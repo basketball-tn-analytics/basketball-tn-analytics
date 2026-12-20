@@ -14,6 +14,7 @@ import {AR, EN, translateText, setTeamCodes} from '../public/i18n.js';
 import {UI} from '../public/i18n-ui.js';
 import {renderBody, localized} from '../public/news.js';
 import {matchFacts, storyline, keyFactor, writeAnalysis, matchCharts, sparkline} from '../public/matchstory.js';
+import {roundFacts, writeRoundAnalysis, roundCharts} from '../public/roundstory.js';
 import {competitionOf, seasonsOf, competitionOptions, teamsOf, normalizeScope} from '../public/competitions.js';
 
 const require = createRequire(import.meta.url);
@@ -1294,6 +1295,73 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.ok(!/undefined|NaN/.test(Object.values(writeAnalysis(f2)).map(x => x.body).join('')));
   assert.equal(matchFacts({...g, verified: false}, ts, ps).players.length, 0);
   assert.equal(matchFacts({...g, away_score: 70}, ts, ps), null, 'match nul ou incomplet ignoré');
+  n++;
+}
+
+// Bilan de journée : deux matchs fictifs, chiffres clés, cinq de la journée, classement après la journée.
+{
+  const line = (id, c, pts, x = {}) => ({match_id: id, team_code: c, points: pts, fg2_made: 20, fg2_attempted: 40, fg3_made: 8, fg3_attempted: 24, ft_made: 10, ft_attempted: 14, off_rebounds: 10, def_rebounds: 24, assists: 14, steals: 6, turnovers: 12, blocks: 2, ...x});
+  const ts = [line('a', 'AAA', 80, {fg3_made: 12}), line('a', 'BBB', 78), line('b', 'CCC', 90, {off_rebounds: 16, turnovers: 7}), line('b', 'DDD', 60, {fg3_made: 3})];
+  const pl = (id, c, pid, name, pts, ev, x = {}) => ({match_id: id, team_code: c, player_id: pid, source_name: name, played: true, points: pts, off_rebounds: 2, def_rebounds: 5, assists: 4, steals: 1, blocks: 0, efficiency: ev, ...x});
+  const ps = [pl('a', 'AAA', 1, 'Alpha Un', 25, 28), pl('a', 'BBB', 2, 'Beta Deux', 30, 26), pl('b', 'CCC', 3, 'Gamma Trois', 18, 22), pl('b', 'DDD', 4, 'Delta Quatre', 12, 9), pl('b', 'CCC', 5, 'Epsilon Cinq', 14, 15), pl('a', 'AAA', 6, 'Zeta Six', 10, null)];
+  const gA = {id: 'a', season_code: '2026-2027', round_no: 7, home_team: 'AAA', away_team: 'BBB', home_score: 80, away_score: 78, verified: true, played_on: '2026-11-10', periods: [[15, 25], [15, 20], [25, 18], [25, 15]]};
+  const gB = {id: 'b', season_code: '2026-2027', round_no: 7, home_team: 'DDD', away_team: 'CCC', home_score: 60, away_score: 90, verified: true, played_on: '2026-11-11'};
+  const gC = {id: 'c', season_code: '2026-2027', round_no: 7, home_team: 'EEE', away_team: 'FFF', home_score: 70, away_score: 65, verified: false, played_on: '2026-11-11'};
+  const prev = {id: 'p', season_code: '2026-2027', round_no: 6, home_team: 'CCC', away_team: 'AAA', home_score: 75, away_score: 70, played_on: '2026-11-03'};
+  const later = {id: 'l', season_code: '2026-2027', round_no: 8, home_team: 'AAA', away_team: 'CCC', home_score: 99, away_score: 50, played_on: '2026-11-20'};
+  const facts = [gA, gB].map(g => matchFacts(g, ts, ps));
+  const r = roundFacts(7, facts, [gA, gB, gC], [gA, gB, gC, prev, later]);
+  assert.equal(r.games.length, 2); assert.equal(r.played, 3); assert.equal(r.points, 308); assert.equal(r.ppg, 154); assert.equal(r.margin, 16);
+  assert.equal(r.homeWins, 1); assert.equal(r.closest.id, 'a'); assert.equal(r.biggest.id, 'b');
+  assert.equal(r.comebacks.length, 1, 'AAA mené 30-45 à la pause'); assert.equal(r.bestOffense.code, 'CCC'); assert.equal(r.best3.code, 'AAA'); assert.equal(r.fewestTov.code, 'CCC');
+  assert.equal(r.mvp.name, 'Alpha Un'); assert.equal(r.scorer.name, 'Beta Deux'); assert.equal(r.five.length, 5, 'évaluation absente exclue du cinq');
+  assert.deepEqual(r.leader.map(x => x.code), ['CCC'], 'CCC 2-0, match de la journée 8 ignoré');
+  assert.ok(Math.abs(r.fg3 - 100 * 31 / 96) < 1e-9);
+  const t = writeRoundAnalysis(r);
+  for (const l of ['fr', 'ar', 'en']) {
+    const all = t[l].title + t[l].summary + t[l].body;
+    assert.ok(!/undefined|NaN|null|Infinity|\[object/.test(all), l + ' : valeur invalide');
+    assert.ok(all.includes('Alpha Un') && all.includes('CCC 90-60 DDD') && all.includes('AAA 80-78 BBB'), l);
+  }
+  assert.match(t.fr.title, /^Journée 7 : un final serré entre AAA et BBB$/);
+  assert.ok(t.fr.body.includes('154 points') && t.fr.body.includes('2 feuilles de match validées (3 matchs joués)'));
+  const html = roundCharts(r, {lang: 'en', color: () => '#123'});
+  assert.ok(html.includes('rs-tiles') && html.includes('rs-margins') && html.includes('Team of the matchday') && html.includes('+30'));
+  assert.equal(roundFacts(7, [facts[0]], [gA], []), null, 'une seule feuille : pas de bilan');
+  n++;
+}
+
+// Annonces officielles FTBB : flux RSS fictif, seuls titre/date/catégorie/lien sont gardés.
+{
+  const off = require('../api/_lib/official.js');
+  const item = (title, link, date, cat, extra = '') => '<item><title>' + title + '</title><link>' + link + '</link><pubDate>' + date + '</pubDate><category><![CDATA[' + cat + ']]></category>' + extra + '</item>';
+  const a = item('Stage fictif &#038; détection', 'https://www.ftbb.org.tn/2026/12/01/stage-fictif/', 'Tue, 01 Dec 2026 10:00:00 +0000', 'Actualités', '<description><![CDATA[<p>Liste des convoqués</p>]]></description><content:encoded><![CDATA[<p>Joueur Fictif</p>]]></content:encoded>');
+  const b = item('<![CDATA[بلاغ تجريبي]]>', 'https://www.ftbb.org.tn/2026/12/05/balagh/', 'Sat, 05 Dec 2026 21:00:00 +0000', 'Communiqués');
+  const bad = item('Lien externe', 'https://exemple.org/x/', 'Sat, 05 Dec 2026 21:00:00 +0000', 'Actualités') + item('Sans date', 'https://www.ftbb.org.tn/x/', 'pas une date', 'Actualités') + item('Http', 'http://www.ftbb.org.tn/y/', 'Sat, 05 Dec 2026 21:00:00 +0000', 'Actualités');
+  const xs = off.parseRss('<rss><channel>' + a + b + bad + '</channel></rss>');
+  assert.equal(xs.length, 2, 'liens hors FTBB, non https ou sans date ignorés');
+  assert.deepEqual(xs[0], {url: 'https://www.ftbb.org.tn/2026/12/01/stage-fictif/', title: 'Stage fictif & détection', lang: 'fr', date: '2026-12-01T10:00:00.000Z', category: 'actualites'});
+  assert.equal(xs[1].lang, 'ar'); assert.equal(xs[1].category, 'communiques');
+  assert.ok(!JSON.stringify(xs).includes('convoqués') && !JSON.stringify(xs).includes('Joueur Fictif'), 'aucun texte d’article repris');
+  const m = off.merge([xs, [xs[0]], xs]);
+  assert.equal(m.length, 2, 'dédoublonnage par lien'); assert.equal(m[0].lang, 'ar', 'plus récent en premier');
+  assert.equal(off.decode('<b>x</b> &lt;y&gt; &#1576;'), 'x <y> ب');
+  // Cache 30 min, flux en panne : les éléments connus restent ; idempotent.
+  off.resetOfficial();
+  let calls = 0;
+  const rss = '<rss>' + a + b + '</rss>';
+  const fetchOk = async () => { calls++; return rss; };
+  const r1 = await off.officialNews(fetchOk, 1e12);
+  assert.equal(r1.items.length, 2); assert.equal(calls, 2, 'deux flux lus');
+  await off.officialNews(fetchOk, 1e12 + 60000); assert.equal(calls, 2, 'cache');
+  const r3 = await off.officialNews(fetchOk, 1e12 + 3600000); assert.deepEqual(r3.items, r1.items, 'relecture identique');
+  const r4 = await off.officialNews(async () => { throw Error('panne'); }, 1e12 + 7200000); assert.equal(r4.items.length, 2); assert.ok(r4.stale);
+  off.resetOfficial();
+  await assert.rejects(off.officialNews(async () => { throw Error('panne'); }, 1));
+  const api = require('../api/news.js');
+  const [st, body, cache] = await api.handle(null, {method: 'GET', url: '/api/news?official=1'}, 'public', 5, fetchOk);
+  assert.equal(st, 200); assert.equal(cache, 'official'); assert.equal(body.items.length, 2);
+  off.resetOfficial();
   n++;
 }
 console.log(`${n} tests unitaires OK`);

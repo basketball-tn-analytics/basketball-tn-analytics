@@ -14,7 +14,8 @@ import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel,logoImg} 
 import {hero,crest,medal,clubColor,against,CLUB_COLORS} from './visual.js';
 import {recap,records,teamRecords,preview} from './insights.js';
 import {adsConfig,adSlot,fillAds,loadAnalytics} from './ads.js';
-import {initNews,resetNews,newsScreen,newsPanel,newsClick,newsChange} from './news.js';
+import {roundFacts,writeRoundAnalysis,roundCharts} from './roundstory.js';
+import {initNews,resetNews,newsScreen,newsPanel,officialPanel,newsClick,newsChange} from './news.js';
 import {matchFacts,writeAnalysis,matchCharts,sparkline} from './matchstory.js';
 import {savedAdmin,adminLogout} from './admin-session.js';
 import {DEFAULT_COMPETITION,seasonsOf,competitionOptions,teamsOf,normalizeScope} from './competitions.js';
@@ -1394,7 +1395,7 @@ function homeScreen(m){
   '<section class="panel"><div class="panel-head"><h2>'+t('Top 5 de la journée')+'</h2>'+(sm.top.length?shareBtn('top'):'')+'</div>'+leaders+top+'<p class="muted">'+t('Classés par évaluation FIBA (points + rebonds + passes + interceptions + contres − tirs manqués − pertes).')+'</p></section></div>'+
   highlightBlock(sm)+duelBlock(featured,m)+
   (sm.games.length?'<section class="panel"><div class="panel-head"><h2>'+t('Résultats')+'</h2>'+shareBtn('results')+'</div><div class="res-grid">':'')+sm.games.map(g=>'<article class="res-card"><small>'+esc(frDay(g.played_on))+'</small><div class="res-side'+(!hideScores&&g.home_score>g.away_score?' win':'')+'"><span>'+teamTag(g.home_team)+'</span><strong>'+esc(hideScores?'•••':g.home_score??'—')+'</strong></div><div class="res-side'+(!hideScores&&g.away_score>g.home_score?' win':'')+'"><span>'+teamTag(g.away_team)+'</span><strong>'+esc(hideScores?'•••':g.away_score??'—')+'</strong></div><button type="button" class="link-btn" data-game="'+esc(g.id)+'">'+t('Fiche du match')+'</button></article>').join('')+(sm.games.length?'</div></section>':'')+
-  newsPanel(newsCtx(),()=>true,'latest')+
+  newsPanel(newsCtx(),()=>true,'latest')+officialPanel(newsCtx(),3)+
   '<a class="fan-cta" href="#tab=fans" data-goto="fans"><strong>'+t('Espace fans')+'</strong><span>'+t('Vote pour le MVP de chaque match et l’équipe type de la journée, pronostique les prochains matchs.')+'</span><b>'+t('Voter →')+'</b></a>';
 }
 // Carte joueur : moyennes de la saison et rang en Pro A (joueurs avec au moins 3 matchs).
@@ -1573,7 +1574,7 @@ $('login-back').addEventListener('click',()=>{if(data&&access==='public'){$('log
 document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g&&data){e.preventDefault();tab=g.dataset.goto;state.article='';render();scrollTo(0,0)}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login],[data-nav-login]')){closeMenus();$('login-error').textContent='';showLogin()}});
 // Actualités : contexte de rendu (matchs, blasons, scores masqués) et clics propres à la rubrique.
-function newsCtx(){return {state,matches:data?.matches??[],teamName,crest,hideScores,charts:id=>{const f=factsOf(id);return f?matchCharts(f,{color:pairColor,lang}):''},spark:id=>sparkline(factsOf(id),pairColor)}}
+function newsCtx(){return {state,matches:data?.matches??[],teamName,crest,hideScores,charts:id=>{const f=factsOf(id);return f?matchCharts(f,{color:pairColor,lang}):''},spark:id=>sparkline(factsOf(id),pairColor),recapCharts:no=>roundCharts(roundRecap(no),{color:c=>clubColor(c),lang})}}
 // Analyses de matchs : faits et textes calculés une fois par jeu de données (feuilles validées uniquement).
 const pairColor=(c,o)=>o&&clubColor(c)===clubColor(o)?against(o):clubColor(c);
 let storyData=null,storyFacts=new Map(),storyText=new Map();
@@ -1592,11 +1593,27 @@ function generatedAnalyses(){
  }
  return out;
 }
-window.NewsFeed?.register(()=>generatedAnalyses());
+// Un bilan par journée de la saison affichée (au moins deux feuilles validées), publié après le dernier match.
+let roundData=null,roundCache=new Map();
+function roundRecap(no){if(roundData!==data){roundData=data;roundCache=new Map()}
+ if(!roundCache.has(no)){const games=data.matches.filter(g=>g.season_code===state.season&&g.round_no===no);
+  const facts=games.filter(g=>g.verified&&(!g.status||g.status==='final')).map(g=>factsOf(g.id));
+  // Classement : feuilles importées + résultats externes des matchs sans feuille (comme la page Classement).
+  const known=new Set(data.matches.map(gameKey)),ext=(data.externalResults??[]).filter(e=>e.season_code===state.season&&!known.has(gameKey(e)));
+  roundCache.set(no,roundFacts(no,facts,[...games,...ext.filter(e=>e.round_no===no)],[...data.matches.filter(g=>g.season_code===state.season),...ext]))}
+ return roundCache.get(no)}
+function generatedRecaps(){
+ if(!data)return [];const rounds=[...new Set(data.matches.filter(g=>g.season_code===state.season&&g.verified&&Number.isInteger(g.round_no)).map(g=>g.round_no))],out=[];
+ for(const no of rounds){const r=roundRecap(no);if(!r)continue;const x=writeRoundAnalysis(r),at=(r.date||'2000-01-01')+'T22:30:00.000Z';
+  out.push({slug:('bilan-j'+no+'-'+state.season).toLowerCase().replace(/[^a-z0-9-]/g,''),kind:'bilan',origin:'feuille',author:'',recap:no,round_no:no,season_code:state.season,team_codes:[],published_at:at,updated_at:at,sources:[],
+   title_fr:x.fr.title,summary_fr:x.fr.summary,body_fr:x.fr.body,title_ar:x.ar.title,summary_ar:x.ar.summary,body_ar:x.ar.body,title_en:x.en.title,summary_en:x.en.summary,body_en:x.en.body})}
+ return out}
+window.NewsFeed?.register(()=>[...generatedRecaps(),...generatedAnalyses()]);
 initNews({rerender:()=>{if(data&&!$('dashboard').hidden){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
 document.addEventListener('click',e=>{if(!data)return;
  const a=e.target.closest('[data-article]');if(a){e.preventDefault();tab='news';state.article=a.dataset.article;render();scrollTo(0,0);$('page-title').focus?.({preventScroll:true});return}
  if(e.target.closest('[data-news-back]')){state.article='';render();scrollTo(0,0);return}
+ if(e.target.closest('[data-goto-official]')){e.preventDefault();tab='news';state.article='';state.nteam='';state.nkind='officiel';render();scrollTo(0,0);return}
  if(newsClick(e,newsCtx()))render()});
 initProfiles({rerender:()=>{if(data){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
 // Navigation mobile : Journée / Matchs / Classement / Clubs / Plus (les autres onglets dans une feuille).
