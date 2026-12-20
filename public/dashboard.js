@@ -1,7 +1,8 @@
 import {glossary,glossaryCats} from './glossary.js';
 import {phaseLabel,comparePhases} from './phases.js';
 import {methodScreen,reportUrl} from './method.js';
-import {fansScreen,fanRounds,initFans,resetFans,upcomingFixtures,fixtureWhen} from './fans.js';
+import {fansScreen,fanRounds,initFans,resetFans,fixturesState,fixtureWhen} from './fans.js';
+import {matchdayCards,pickRound,roundCounts} from './matchday.js';
 import {roundSummary} from './home.js';
 import {project} from './projection.js';
 import {shareCard} from './share.js';
@@ -24,7 +25,8 @@ const add=(a,b)=>a==null||b==null?null:a+b;
 const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['steals','Interceptions'],['fg_pct','FG %'],['tp_pct','3P %'],['ft_pct','LF %'],['blocks','Contres'],['turnovers','Balles perdues']];
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
-let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:''};
+let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:''};
+const STATE0={...state};
 const titles={home:'La journée',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Équipes',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
 function stats(rs){
  const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
@@ -843,9 +845,17 @@ function statsScreen(m){
  const modes=Object.entries(statModes).filter(([v])=>statCols[state.entity][v]).map(([v,l])=>'<button class="seg'+(state.statMode===v?' on':'')+'" data-mode="'+v+'">'+l+'</button>').join('');
  return panel((isTeam?'Équipes':'Joueurs')+' · '+statModes[state.statMode],'<div class="stats-bar"><div class="segs" role="group" aria-label="Type de statistiques">'+modes+'</div><input id="stats-search" type="search" placeholder="Rechercher '+(isTeam?'une équipe':'un joueur')+'…" aria-label="Rechercher"></div>'+(rows.length&&dir<0?'<h3 class="viz-title">Top 10 · '+esc((cols.find(c=>c[0]===k)?.[1]??k))+'</h3>'+rankBars(rows,k,(cols.find(c=>c[0]===k)?.[1]??k),p=>cell(p,cols.find(c=>c[0]===k)),isTeam):'')+(rows.length?'<div class="table-wrap stats-table"><table class="stats"><thead>'+head+'</thead><tbody>'+body+'</tbody></table></div>':'<p class="muted">Aucune ligne pour ces filtres.</p>')+'<p class="muted">'+rows.length+' '+(isTeam?'équipes':'joueurs')+' · minimum '+Number(state.min)+' matchs. Clique sur une colonne pour trier. '+(isTeam?'Lignes d’équipe disponibles, ratings par 100 possessions estimées.':'Box scores vérifiés uniquement ; * identité non rapprochée. Par 40 = total × 40 / minutes jouées. Pourcentages sur tirs cumulés. AST%, REB% et USG% sont des estimations box score.')+'</p>');
 }
-const hashKeys=['competition','round','season','phase','team','player','scoutOpp','entity','statMode','fanRound','gameView','gameRound','game'];
-function saveHash(){try{const q=new URLSearchParams({tab});for(const k of hashKeys)if(state[k])q.set(k,state[k]);history.replaceState(null,'','#'+q)}catch{}}
-function loadHash(){try{const q=new URLSearchParams(location.hash.slice(1));if(q.get('tab')&&titles[q.get('tab')])tab=q.get('tab');for(const k of hashKeys)if(q.has(k))state[k]=q.get(k)}catch{}}
+// Liens partagés : l'adresse garde l'écran et ses réglages (comparateur, seuil, affiche visée).
+// Un changement d'écran (onglet, match, joueur, vue) crée une entrée d'historique ; un réglage local la remplace.
+const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fixture','gameView','gameRound','game'];
+const screenKey=()=>[tab,state.gameView,state.game,state.player,state.fixture].join('|');
+let lastScreen=null,fromHistory=false;
+function saveHash(){try{const q=new URLSearchParams({tab});for(const k of hashKeys)if(state[k])q.set(k,state[k]);const url='#'+q,sk=screenKey();
+ if(url===location.hash){lastScreen=sk;return}
+ if(lastScreen!==null&&sk!==lastScreen&&!fromHistory)history.pushState(null,'',url);else history.replaceState(null,'',url);lastScreen=sk}catch{}}
+function loadHash(reset=false){try{const q=new URLSearchParams(location.hash.slice(1));if(q.get('tab')&&titles[q.get('tab')])tab=q.get('tab');else if(reset)tab='home';for(const k of hashKeys)if(q.has(k))state[k]=q.get(k);else if(reset)state[k]=STATE0[k]}catch{}}
+// Retour / avance du navigateur : on relit l'adresse sans créer de nouvelle entrée.
+addEventListener('popstate',()=>{if(!data)return;loadHash(true);fromHistory=true;try{render()}finally{fromHistory=false}});
 function render(){
  const m=model(),teamList=(teamsOf(data,state.competition).length?teamsOf(data,state.competition):data.teams).map(t=>opt(t.code,t.code+(t.name&&t.name!==t.code?' · '+t.name:'')));
  $('page-title').textContent=t(titles[tab]);
@@ -874,7 +884,7 @@ function render(){
    const rs=fanRounds(data,state.season);filters+=field('fanRound','Journée',choose('fanRound',rs.map(r=>opt(r,'J'+r))));
    $('filters').innerHTML=filters;saveHash();$('content').innerHTML=adSlot('top')+fansScreen(data,state.season,state.fanRound,access);return;
  }else if(tab==='home'){
-   const rs=roundSummary(data,state.season)?.rounds??[];
+   const rs=roundSummary(data,state.season,null,state.phase)?.rounds??[];
    filters+=field('round','Journée',choose('round',[opt('','Dernière journée'),...rs.map(r=>opt(r,t('Journée')+' '+r))]));
    body=homeScreen(m);
  }else if(tab==='method'){
@@ -968,7 +978,7 @@ function render(){
  $('filters').innerHTML=filters;$('content').innerHTML=adSlot('top')+lead+(tab==='collective'?proScreen(m)+body:body+proScreen(m))+advancedScreen(m);
  const rs=document.querySelector('.round-strip'),on=rs?.querySelector('.on');if(rs&&on)rs.scrollLeft=on.offsetLeft-(rs.clientWidth-on.offsetWidth)/2-rs.offsetLeft;
 }
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(data){if(b.dataset.tab==='game'&&tab==='game')state.gameView='board';tab=b.dataset.tab;state.opponent='';render()}}));
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(data){if(b.dataset.tab==='game'&&tab==='game')state.gameView='board';tab=b.dataset.tab;state.opponent='';state.opponent2='';state.fixture='';render()}}));
 const tipEl=document.createElement('div');tipEl.id='viz-tip';tipEl.setAttribute('role','tooltip');tipEl.hidden=true;document.body.append(tipEl);
 document.addEventListener('pointermove',e=>{const t=e.target.closest?.('[data-tip]');if(!t){tipEl.hidden=true;return}tipEl.textContent=t.dataset.tip;tipEl.hidden=false;const w=tipEl.offsetWidth,h=tipEl.offsetHeight;tipEl.style.left=Math.min(innerWidth-w-8,Math.max(8,e.clientX-w/2))+'px';tipEl.style.top=(e.clientY-h-14<8?e.clientY+18:e.clientY-h-14)+'px'});
 document.addEventListener('click',e=>{if(e.target.closest('[data-print]')){window.print();return}});
@@ -981,39 +991,63 @@ function recordAt(m,code,round){let w=0,l=0;for(const g of m.matches){if((g.roun
 function formOf(m,code){const games=m.matches.filter(g=>(g.home_team===code||g.away_team===code)&&Number.isFinite(g.home_score)&&g.home_score!==g.away_score).sort((a,b)=>(a.round_no??0)-(b.round_no??0)).map(g=>{const h=g.home_team===code;return {opp:h?g.away_team:g.home_team,pf:h?g.home_score:g.away_score,pa:h?g.away_score:g.home_score,round:g.round_no}});const w=games.filter(x=>x.pf>x.pa).length;return {w,l:games.length-w,n:games.length,games}}
 function topScorer(m,g,code){const r=m.prs.filter(r=>r.match_id===g.id&&r.team_code===code).sort((a,b)=>(b.points??-1)-(a.points??-1)||(b.efficiency??-99)-(a.efficiency??-99))[0];return r?{name:r.name,line:(r.points??0)+' '+t('pts')+' · '+(add(r.off_rebounds,r.def_rebounds)??0)+' '+t('reb')+' · '+(r.assists??0)+' '+t('pd')}:null}
 function seasonLeader(m,code){const p=m.players.filter(p=>p.team===code&&p.games>=3).sort((a,b)=>(b.points??0)-(a.points??0))[0];return p?{name:p.name,line:fmt(p.points)+' '+t('pts')+' · '+fmt(p.reb)+' '+t('reb')+' · '+fmt(p.assists)+' '+t('pd')}:null}
+// Journée : cartes réunies par public/matchday.js (feuilles, résultats externes, calendrier), filtrées par la phase active.
+function matchday(){const fs=fixturesState(state.season);return {...matchdayCards({season:state.season,phase:state.phase,matches:data.matches,rounds:data.rounds,fixtures:fs.fixtures??[],externalResults:data.externalResults??[],now:fs.now}),calendar:fs.status}}
 function scoreboard(m){
- const fx=(upcomingFixtures(state.season)??[]).filter(f=>f.season_code===undefined||f.season_code===state.season);
- const rounds=[...new Set([...m.matches.map(g=>g.round_no),...fx.map(f=>f.round_no)].filter(Number.isFinite))].sort((a,b)=>a-b);
- if(!rounds.length)return panel('Matchs','<p class="muted">'+esc(t('Aucun match pour cette saison.'))+'</p>');
- const played=m.matches.map(g=>g.round_no).filter(Number.isFinite),last=played.length?Math.max(...played):rounds[0];
- let r=Number(state.gameRound);if(!rounds.includes(r))r=last;state.gameRound=String(r);
- const count=k=>m.matches.filter(g=>g.round_no===k).length+fx.filter(f=>f.round_no===k&&!m.matches.some(g=>g.round_no===k&&g.home_team===f.home_team&&g.away_team===f.away_team)).length;
- const strip='<nav class="round-strip" aria-label="'+esc(t('Journée'))+'">'+rounds.map(k=>'<button type="button" data-round-pick="'+k+'" class="'+(k===r?'on':'')+(k>last?' next':'')+'"'+(k===r?' aria-current="true"':'')+'><b>J'+k+'</b><small>'+count(k)+' '+esc(t(count(k)>1?'matchs':'match'))+'</small></button>').join('')+'</nav>';
+ const day=matchday();
+ if(!day.rounds.length)return panel('Matchs','<p class="muted">'+esc(t(day.calendar==='loading'?'Chargement du calendrier…':'Aucun match pour cette saison.'))+'</p>');
+ const r=pickRound(day,state.gameRound);state.gameRound=String(r);
+ const strip='<nav class="round-strip" aria-label="'+esc(t('Journée'))+'">'+day.rounds.map(k=>{const c=roundCounts(day,k);return '<button type="button" data-round-pick="'+k+'" class="'+(k===r?'on':'')+(!c.scored?' next':'')+'"'+(k===r?' aria-current="true"':'')+'><b>J'+k+'</b><small>'+c.cards+' '+esc(t(c.cards>1?'matchs':'match'))+'</small></button>'}).join('')+'</nav>';
  const tools='<div class="board-tools"><label class="switch"><input type="checkbox" data-hide-scores'+(hideScores?' checked':'')+'> '+esc(t('Masquer les scores'))+'</label></div>';
- const side=(code,score,win,rec)=>'<div class="sb-team'+(win?' win':'')+'">'+crest(code,'xs')+'<abbr class="team-code" title="'+esc(teamName(code))+'">'+esc(code)+'</abbr><small dir="ltr">'+esc(rec)+'</small><strong dir="ltr">'+(score==null?'':hideScores?'•••':esc(score))+'</strong></div>';
+ const calNote=day.calendar==='error'?'<p class="muted sb-note">'+esc(t('Calendrier indisponible : seuls les résultats sont affichés.'))+'</p>':'';
+ const side=(code,score,win,rec)=>'<div class="sb-team'+(win&&!hideScores?' win':'')+'">'+crest(code,'xs')+'<abbr class="team-code" title="'+esc(teamName(code))+'">'+esc(code)+'</abbr><small dir="ltr">'+esc(rec)+'</small><strong dir="ltr">'+(score==null?'':hideScores?'•••':esc(score))+'</strong></div>';
  const leader=(code,x)=>x?'<li style="--club:'+clubColor(code)+'"><b>'+esc(code)+'</b><span>'+esc(x.name)+'</span><em dir="ltr">'+esc(x.line)+'</em></li>':'';
- const games=m.matches.filter(g=>g.round_no===r).sort((a,b)=>String(a.played_on).localeCompare(String(b.played_on))||a.id-b.id);
- const cards=games.map(g=>{
-  const fin=Number.isFinite(g.home_score)&&Number.isFinite(g.away_score),hw=fin&&g.home_score>g.away_score;
-  const lines=fin?recap(g,{teamRows:m.trs.filter(x=>x.match_id===g.id),playerRows:g.verified?m.prs.filter(x=>x.match_id===g.id):[],history:m.matches.filter(x=>(x.round_no??0)<=r)}):[];
-  const lh=g.verified?topScorer(m,g,g.home_team):null,la=g.verified?topScorer(m,g,g.away_team):null;
-  return '<article class="sb-card"><p class="sb-status"><span>'+esc(frDay(g.played_on))+'</span><b>'+esc(fin?t('Terminé'):t('À venir'))+'</b></p>'+side(g.home_team,fin?g.home_score:null,fin&&hw,recordAt(m,g.home_team,r))+side(g.away_team,fin?g.away_score:null,fin&&!hw,recordAt(m,g.away_team,r))+
-   (hideScores?'':(lh||la?'<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs du match'))+'</small><ul>'+leader(g.home_team,lh)+leader(g.away_team,la)+'</ul></div>':(fin?'<p class="muted sb-note">'+esc(t('Feuille individuelle non validée.'))+'</p>':''))+(lines[0]?'<p class="sb-recap">'+esc(lines[0])+'</p>':''))+
-   '<button type="button" class="secondary sb-open" data-game="'+esc(g.id)+'">'+esc(t('Fiche du match'))+' '+(lang==='ar'?'←':'→')+'</button></article>';
+ const note=x=>'<p class="muted sb-note">'+esc(t(x))+'</p>';
+ const flags=c=>(c.conflict==='reversed'?note('Domicile et extérieur inversés par rapport au calendrier : à vérifier, pronostics non réattribués.'):'')+(c.phaseKnown?'':note('Phase de la journée non renseignée.'));
+ const status={scheduled:'À venir',pending:'Résultat en attente',external:'Résultat externe',final:'Terminé',verified:'Terminé'};
+ const arrow=lang==='ar'?'←':'→',matches=new Map(m.matches.map(g=>[g.id,g]));
+ const cards=day.cards.filter(c=>c.round_no===r).map(c=>{
+  const head='<p class="sb-status"><span>'+esc(c.played_on?frDay(c.played_on):c.tipoff_at?fixtureWhen(c.tipoff_at):'')+'</span><b>'+esc(t(status[c.status]))+'</b></p>';
+  const g=c.match_id!=null?matches.get(c.match_id):null;
+  if(g&&(c.status==='final'||c.status==='verified')){
+   const hw=g.home_score>g.away_score;
+   const lines=recap(g,{teamRows:m.trs.filter(x=>x.match_id===g.id),playerRows:g.verified?m.prs.filter(x=>x.match_id===g.id):[],history:m.matches.filter(x=>(x.round_no??0)<=r)});
+   const lh=g.verified?topScorer(m,g,g.home_team):null,la=g.verified?topScorer(m,g,g.away_team):null;
+   return '<article class="sb-card">'+head+side(g.home_team,g.home_score,hw,recordAt(m,g.home_team,r))+side(g.away_team,g.away_score,!hw,recordAt(m,g.away_team,r))+
+    (hideScores?'':(lh||la?'<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs du match'))+'</small><ul>'+leader(g.home_team,lh)+leader(g.away_team,la)+'</ul></div>':note('Feuille individuelle non validée.'))+(lines[0]?'<p class="sb-recap">'+esc(lines[0])+'</p>':''))+flags(c)+
+    '<button type="button" class="secondary sb-open" data-game="'+esc(g.id)+'">'+esc(t('Fiche du match'))+' '+arrow+'</button></article>';
+  }
+  if(c.status==='external'){
+   const hw=c.home_score>c.away_score;
+   return '<article class="sb-card external">'+head+side(c.home_team,c.home_score,hw,recordAt(m,c.home_team,r))+side(c.away_team,c.away_score,!hw,recordAt(m,c.away_team,r))+note('Score provisoire relevé sur une source externe, sans feuille de match.')+flags(c)+'</article>';
+  }
+  const a=formOf(m,c.home_team),b=formOf(m,c.away_team);
+  if(c.status==='pending')return '<article class="sb-card upcoming pending">'+head+side(c.home_team,null,false,a.w+'-'+a.l)+side(c.away_team,null,false,b.w+'-'+b.l)+note('Heure du match passée, score pas encore importé. Pronostics clos.')+flags(c)+'</article>';
+  const pv=preview(c.home_team,c.away_team,a,b);
+  return '<article class="sb-card upcoming">'+head+side(c.home_team,null,false,a.w+'-'+a.l)+side(c.away_team,null,false,b.w+'-'+b.l)+
+   '<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs de la saison'))+'</small><ul>'+leader(c.home_team,seasonLeader(m,c.home_team))+leader(c.away_team,seasonLeader(m,c.away_team))+'</ul></div>'+(pv?'<p class="sb-recap">'+esc(pv)+'</p>':'')+flags(c)+
+   (c.predict?'<button type="button" class="secondary sb-open" data-goto-fans="1" data-fixture-id="'+esc(c.fixture_id)+'">'+esc(t('Pronostiquer'))+' '+arrow+'</button>':note('Pronostics clos.'))+'</article>';
  });
- for(const f of fx.filter(f=>f.round_no===r&&!games.some(g=>g.home_team===f.home_team&&g.away_team===f.away_team))){
-  const a=formOf(m,f.home_team),b=formOf(m,f.away_team),pv=preview(f.home_team,f.away_team,a,b);
-  cards.push('<article class="sb-card upcoming"><p class="sb-status"><span>'+esc(fixtureWhen(f.tipoff_at))+'</span><b>'+esc(t('À venir'))+'</b></p>'+side(f.home_team,null,false,a.w+'-'+a.l)+side(f.away_team,null,false,b.w+'-'+b.l)+
-   '<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs de la saison'))+'</small><ul>'+leader(f.home_team,seasonLeader(m,f.home_team))+leader(f.away_team,seasonLeader(m,f.away_team))+'</ul></div>'+(pv?'<p class="sb-recap">'+esc(pv)+'</p>':'')+
-   '<button type="button" class="secondary sb-open" data-goto-fans="1">'+esc(t('Pronostiquer'))+' '+(lang==='ar'?'←':'→')+'</button></article>');
- }
  const ad=adSlot('feed');if(ad&&cards.length>4)cards.splice(4,0,ad);
- return strip+tools+'<div class="sb-grid">'+(cards.join('')||'<p class="muted">'+esc(t('Aucun match pour cette journée.'))+'</p>')+'</div>';
+ return strip+tools+calNote+'<div class="sb-grid">'+(cards.join('')||'<p class="muted">'+esc(t('Aucun match pour cette journée.'))+'</p>')+'</div>';
 }
 document.addEventListener('click',e=>{if(!data)return;const r=e.target.closest('[data-round-pick]'),bd=e.target.closest('[data-board]'),fz=e.target.closest('[data-goto-fans]');
  if(r){state.gameRound=r.dataset.roundPick;render();return}
  if(bd){state.gameView='board';state.gameRound=bd.dataset.board;render();scrollTo(0,0);return}
- if(fz){tab='fans';render();scrollTo(0,0)}});
+ if(fz){tab='fans';state.fixture=fz.dataset.fixtureId||'';render();if(state.fixture)focusFixture(state.fixture);else scrollTo(0,0)}});
+// Place le focus sur l'affiche visée dans l'Espace fans, une fois le calendrier chargé. Si l'affiche a déjà
+// son résultat importé, ouvre la fiche du match ; si elle est introuvable, l'explique.
+function focusFixture(id,tries=0){
+ if(tab!=='fans'||state.fixture!==String(id))return;
+ const fs=fixturesState(state.season);
+ if(fs.status==='loading'){if(tries<40)setTimeout(()=>focusFixture(id,tries+1),150);return}
+ const f=(fs.fixtures??[]).find(x=>String(x.id)===String(id));
+ if(f?.result?.match_id!=null&&data.matches.some(x=>String(x.id)===String(f.result.match_id))){tab='game';state.game=String(f.result.match_id);state.gameView='detail';state.fixture='';render();scrollTo(0,0);return}
+ const el=document.getElementById('fx-'+id);
+ if(!el){if(fs.status==='ok'&&tries<40&&f){setTimeout(()=>focusFixture(id,tries+1),150);return}
+  const n=document.createElement('p');n.className='notice';n.setAttribute('role','status');n.textContent=t('Cette affiche n’est plus disponible : voici l’espace fans de la saison.');$('content').prepend(n);scrollTo(0,0);return}
+ el.scrollIntoView({block:'center'});const target=el.querySelector('input:not([disabled]),button:not([disabled])')??el;if(target===el)el.setAttribute('tabindex','-1');target.focus({preventScroll:true});
+}
 document.addEventListener('change',e=>{if(!e.target.matches?.('[data-hide-scores]'))return;hideScores=e.target.checked;try{localStorage.setItem('btn-hide-scores',hideScores?'1':'0')}catch{}if(data)render()});
 // ---- Récits et records (inspirés des pages match NBA et records de club ACB) ----
 function recapBlock(g,m){
@@ -1071,7 +1105,7 @@ const teamTag=code=>{const n=teamName(code);return logoImg(code,'team-logo')+'<a
 const frDay=d=>d?new Date(d+'T12:00:00Z').toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}):'';
 const shareBtn=k=>'<button type="button" class="secondary share-btn" data-share="'+k+'">'+t('Partager l’image')+'</button>';
 function homeScreen(m){
- const sm=roundSummary(data,state.season,state.round?Number(state.round):null);
+ const sm=roundSummary(data,state.season,state.round?Number(state.round):null,state.phase);
  if(!sm)return panel('La journée','<p class="muted">Aucun match pour cette saison.</p>');
  const table_=standings(m);homeCache={sm,table:table_,season:state.season};
  const when=sm.first&&sm.last&&sm.first!==sm.last?frDay(sm.first)+' – '+frDay(sm.last):frDay(sm.first);
@@ -1204,5 +1238,5 @@ $('login-back').addEventListener('click',()=>{if(data&&access==='public'){$('log
 document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g&&data){e.preventDefault();tab=g.dataset.goto;render();scrollTo(0,0)}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login]')){$('login-error').textContent='';showLogin()}});
 initProfiles({rerender:()=>{if(data){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
-initFans({rerender:()=>{if(data&&tab==='fans'){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
+initFans({rerender:()=>{if(data&&(tab==='fans'||(tab==='game'&&state.gameView==='board'))){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
 start();

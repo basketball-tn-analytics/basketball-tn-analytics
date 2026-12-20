@@ -1,5 +1,6 @@
 // Accueil public « La journée » : résultats de la dernière journée importée et meilleurs joueurs.
 // Fonctions pures (testées dans tests/unit.mjs), sans accès au DOM.
+import {phaseMap, inPhase} from './matchday.js';
 
 // Évaluation FIBA : colonne de la feuille si présente, sinon PTS + REB + AST + STL + BLK − tirs manqués − LF manqués − pertes.
 export function evaluation(r) {
@@ -10,11 +11,13 @@ export function evaluation(r) {
     - (r.fg2_attempted - r.fg2_made) - (r.fg3_attempted - r.fg3_made) - (r.ft_attempted - r.ft_made) - r.turnovers;
 }
 
-// Résumé d'une journée (la dernière de la saison par défaut).
-export function roundSummary(data, season, round = null) {
-  const pool = data.matches.filter(m => m.season_code === season && Number.isFinite(m.round_no));
+// Résumé d'une journée (la dernière de la phase par défaut). La phase filtre les journées comme le classement,
+// pour ne jamais juxtaposer une journée retour et un classement aller ; une journée sans phase connue reste dans « Toutes ».
+export function roundSummary(data, season, round = null, phase = 'all') {
+  const phases = phaseMap(data.rounds ?? []);
+  const pool = data.matches.filter(m => m.season_code === season && Number.isFinite(m.round_no) && inPhase(phases, season, m.round_no, phase));
   if (!pool.length) return null;
-  const r = round ?? Math.max(...pool.map(m => m.round_no));
+  const r = round != null && pool.some(m => m.round_no === round) ? round : Math.max(...pool.map(m => m.round_no));
   const games = pool.filter(m => m.round_no === r).sort((a, b) => String(a.played_on).localeCompare(String(b.played_on)) || a.id - b.id);
   const ids = new Map(games.map(g => [g.id, g]));
   const names = new Map(data.links.map(l => [l.player_id, l.canonical_name]));

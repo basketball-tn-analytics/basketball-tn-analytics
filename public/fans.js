@@ -225,11 +225,11 @@ function fixtureCard(season, f, my, forms) {
   if (f.result) {
     const w = f.result.home_score > f.result.away_score ? 'home' : 'away', m = Math.abs(f.result.home_score - f.result.away_score);
     const pts = p ? (p.winner !== w ? 0 : 3 + (p.margin != null && Math.abs(p.margin - m) <= 5 ? 2 : 0)) : null;
-    return `<article class="fan-card done"><p class="fan-when">J${esc(f.round_no)}</p>${scoreHead(f.home_team, f.away_team, esc(f.result.home_score) + '<em>–</em>' + esc(f.result.away_score), tr('Terminé', 'انتهت', 'Final'), w)}${dist}${p ? `<p class="fan-mine">${tr('Ton pronostic', 'توقّعك', 'Your prediction')} : <b>${esc(p.winner === 'home' ? f.home_team : f.away_team)}</b> · <b class="fan-gain ${pts ? 'pos' : 'neg'}">+${pts} ${PTS()}</b></p>` : ''}</article>`;
+    return `<article class="fan-card done" id="fx-${esc(f.id)}"><p class="fan-when">J${esc(f.round_no)}</p>${scoreHead(f.home_team, f.away_team, esc(f.result.home_score) + '<em>–</em>' + esc(f.result.away_score), tr('Terminé', 'انتهت', 'Final'), w)}${dist}${p ? `<p class="fan-mine">${tr('Ton pronostic', 'توقّعك', 'Your prediction')} : <b>${esc(p.winner === 'home' ? f.home_team : f.away_team)}</b> · <b class="fan-gain ${pts ? 'pos' : 'neg'}">+${pts} ${PTS()}</b></p>` : ''}</article>`;
   }
   const chips = `<div class="fan-chips"><label><input type="radio" name="margin" value=""${p?.margin == null ? ' checked' : ''}><span>${tr('Sans écart', 'بدون فارق', 'No margin')}</span></label>${MARGINS.map(([v, l]) => `<label><input type="radio" name="margin" value="${v}"${p?.margin === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
   const form = f.open ? `<form class="fan-form" data-fan-form="predict" data-fixture="${esc(f.id)}" data-season="${esc(season)}"><fieldset class="fan-winner"><legend>${tr('Qui gagne ?', 'من سيفوز؟', 'Who wins?')}</legend>${['home', 'away'].map(s => { const code = s === 'home' ? f.home_team : f.away_team; return `<label><input type="radio" name="winner" value="${s}" required${p?.winner === s ? ' checked' : ''}><span style="--c:${color(code)}">${esc(code)}</span></label>`; }).join('')}</fieldset><fieldset class="fan-margin"><legend>${tr('Avec quel écart ? (bonus +2)', 'بأيّ فارق؟ (مكافأة +2)', 'By how much? (+2 bonus)')}</legend>${chips}</fieldset><button type="submit"${busy ? ' disabled' : ''}>${p ? tr('Modifier mon pronostic', 'عدّل توقّعي', 'Update my prediction') : tr('Valider mon pronostic', 'أكّد توقّعي', 'Submit my prediction')}</button>${note(target)}</form>` : `<p class="muted">${tr('Pronostics clos : match en cours ou résultat pas encore importé.', 'التوقّعات مغلقة: المباراة جارية أو النتيجة لم تُضف بعد.', 'Predictions closed: game in progress or result not imported yet.')}</p>`;
-  return `<article class="fan-card${p ? ' picked' : ''}"><p class="fan-when">J${esc(f.round_no)} · ${esc(when(f.tipoff_at))}${p ? ` <span class="fan-tag">✓ ${tr('pronostiqué', 'تم التوقّع', 'predicted')}</span>` : ''}</p>${scoreHead(f.home_team, f.away_team, tr('VS', 'ضد', 'VS'), countdown(f.tipoff_at), null)}${duel(f, forms)}${form}${dist}</article>`;
+  return `<article class="fan-card${p ? ' picked' : ''}" id="fx-${esc(f.id)}"><p class="fan-when">J${esc(f.round_no)} · ${esc(when(f.tipoff_at))}${p ? ` <span class="fan-tag">✓ ${tr('pronostiqué', 'تم التوقّع', 'predicted')}</span>` : ''}</p>${scoreHead(f.home_team, f.away_team, tr('VS', 'ضد', 'VS'), countdown(f.tipoff_at), null)}${duel(f, forms)}${form}${dist}</article>`;
 }
 
 function podium(board, my) {
@@ -245,8 +245,14 @@ function calendarAdmin(data, season, res) {
   return section('fan-admin', 'ESPACE PRO', 'Calendrier des matchs à venir · espace pro', `<form class="fan-form fan-admin" data-fan-form="fixture" data-season="${esc(season)}"><div class="field"><label for="fx-round">Journée</label><input id="fx-round" name="round" type="number" min="1" max="99" value="${next}" required></div><div class="field"><label for="fx-home">Domicile</label><select id="fx-home" name="home" required>${teams}</select></div><div class="field"><label for="fx-away">Extérieur</label><select id="fx-away" name="away" required>${teams}</select></div><div class="field"><label for="fx-time">Coup d’envoi (heure de Tunis)</label><input id="fx-time" name="tipoff" type="datetime-local" required></div><button type="submit"${busy ? ' disabled' : ''}>Ajouter ou corriger</button></form>${note('fixture')}${rows ? `<div class="table-wrap"><table><thead><tr><th>Journée</th><th>Match</th><th>Coup d’envoi</th><th>Pronostics</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Aucun match à venir saisi.</p>'}<p class="muted">Pour corriger une heure : ressaisir le même match (même journée, domicile, extérieur) avec la bonne heure. Les pronostics ferment automatiquement au coup d’envoi. Un match qui a déjà des pronostics ne peut plus être retiré. Le résultat est lu dans les matchs importés.</p>`);
 }
 
-// Matchs à venir (calendrier saisi), partagés avec le tableau des scores de l'onglet Matchs. null pendant le chargement.
-export function upcomingFixtures(season) { const c = loadResults(season); return c.status === 'ok' ? c.data.fixtures.filter(f => !f.result) : c.status === 'error' ? [] : null; }
+// Toutes les affiches de la saison (avec ou sans résultat) et l'heure du serveur, pour public/matchday.js.
+// status : loading | ok | error. Une indisponibilité du calendrier laisse les résultats consultables.
+export function fixturesState(season) {
+  const c = loadResults(season);
+  if (c.status !== 'ok') return {status: c.status, fixtures: c.status === 'error' ? [] : null, now: Date.now()};
+  const skew = c.data.now ? Date.parse(c.data.now) - (c.at ??= Date.now()) : 0;
+  return {status: 'ok', fixtures: c.data.fixtures ?? [], now: Date.now() + (Number.isFinite(skew) ? skew : 0)};
+}
 export const fixtureWhen = iso => when(iso);
 export function fansScreen(data, season, roundNo, access) {
   teamNames = new Map(data.teams.map(t => [t.code, t.name || t.code]));

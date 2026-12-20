@@ -1,0 +1,109 @@
+// Cartes d'une journée (accueil, onglet Matchs, fans) : une seule source pour réunir feuilles de match,
+// résultats externes et calendrier saisi. Fonctions pures (testées dans tests/unit.mjs), sans DOM ni horloge :
+// l'heure de référence est injectée (horloge du serveur des fans quand elle est connue).
+//
+// Statuts d'une carte :
+//   scheduled : affiche future (calendrier), pronostic possible si le serveur l'a ouvert ;
+//   pending   : heure dépassée sans score connu (« Résultat en attente »), pronostic fermé ;
+//   external  : score relevé sur une source externe, sans feuille de match (aucun lien vers une fiche, aucun leader) ;
+//   final     : feuille importée, non validée (score seul, pas de performances individuelles) ;
+//   verified  : feuille validée (résumé, leaders, vote MVP selon la fenêtre du serveur).
+// Un conflit (domicile/extérieur inversés entre calendrier et résultat) est signalé, jamais résolu en silence :
+// les pronostics de l'affiche ne sont pas réattribués au match inversé.
+
+export const STATUSES = ['scheduled', 'pending', 'external', 'final', 'verified'];
+const SCORED = new Set(['external', 'final', 'verified']);
+const finite = x => Number.isFinite(x);
+const ordered = g => [g.season_code, g.round_no, g.home_team, g.away_team].join('|');
+const unordered = g => [g.season_code, g.round_no, ...[g.home_team, g.away_team].sort()].join('|');
+
+// Phase de chaque journée (clé saison:journée).
+export function phaseMap(rounds = []) { return new Map(rounds.map(r => [r.season_code + ':' + r.round_no, r.phase])); }
+
+// Une journée entre dans le filtre si sa phase correspond ; une phase inconnue reste seulement dans « Toutes ».
+export function inPhase(phases, season, round, phase) {
+  if (!phase || phase === 'all') return true;
+  return phases.get(season + ':' + round) === phase;
+}
+
+/**
+ * @param {object} o
+ * @param {string} o.season
+ * @param {string} [o.phase] 'all' par défaut
+ * @param {Array} o.matches feuilles importées (status final)
+ * @param {Array} [o.rounds] phases des journées
+ * @param {Array|null} [o.fixtures] calendrier des fans (toutes les affiches, avec ou sans result) ; null = indisponible
+ * @param {Array} [o.externalResults]
+ * @param {number} o.now heure de référence (ms)
+ * @returns {{cards: Array, rounds: number[], lastPlayed: number|null, nextScheduled: number|null, conflicts: Array}}
+ */
+export function matchdayCards({season, phase = 'all', matches = [], rounds = [], fixtures = [], externalResults = [], now}) {
+  if (!finite(now)) throw new Error('matchdayCards : heure de référence requise');
+  const phases = phaseMap(rounds);
+  const keep = g => g.season_code === season && finite(g.round_no) && inPhase(phases, season, g.round_no, phase);
+  const card = (g, extra) => {
+    const ph = phases.get(season + ':' + g.round_no);
+    return {season_code: season, round_no: g.round_no, phase: ph ?? null, phaseKnown: ph != null, home_team: g.home_team, away_team: g.away_team,
+      match_id: null, fixture_id: null, tipoff_at: null, played_on: null, home_score: null, away_score: null, verified: false,
+      source: null, predict: false, conflict: null, ...extra};
+  };
+
+  const ms = matches.filter(m => keep(m) && m.home_team && m.away_team);
+  const byId = new Map(ms.map(m => [String(m.id), m])), byOrdered = new Map(ms.map(m => [ordered(m), m])), byUnordered = new Map(ms.map(m => [unordered(m), m]));
+  const exts = externalResults.filter(e => keep(e) && finite(e.home_score) && finite(e.away_score));
+  const extByUnordered = new Map(exts.map(e => [unordered(e), e]));
+  const used = new Set(), usedExt = new Set(), seenFixture = new Set(), cards = [], conflicts = [];
+  const fromMatch = (m, extra = {}) => card(m, {match_id: m.id, played_on: m.played_on ?? null, home_score: finite(m.home_score) ? m.home_score : null, away_score: finite(m.away_score) ? m.away_score : null,
+    verified: !!m.verified, source: 'sheet', status: finite(m.home_score) && finite(m.away_score) ? (m.verified ? 'verified' : 'final') : 'pending', ...extra});
+  const fromExternal = (e, extra = {}) => card(e, {home_score: e.home_score, away_score: e.away_score, source: 'external', status: 'external', ...extra});
+
+  // L'API des fans renvoie les affiches d'une saison sans season_code : on les rattache à la saison demandée.
+  for (const f of (fixtures ?? []).map(f => f.season_code == null ? {...f, season_code: season} : f).filter(keep)) {
+    const k = unordered(f);
+    if (seenFixture.has(k)) { conflicts.push({type: 'duplicate-fixture', fixture_id: f.id, round_no: f.round_no}); continue; }
+    seenFixture.add(k);
+    const fx = {fixture_id: f.id ?? null, tipoff_at: f.tipoff_at ?? null};
+    // 1. Lien explicite donné par le serveur, 2. même journée et même paire ordonnée.
+    let m = f.result?.match_id != null ? byId.get(String(f.result.match_id)) : null;
+    m ??= byOrdered.get(ordered(f));
+    if (m && !used.has(m.id)) { used.add(m.id); cards.push(fromMatch(m, fx)); continue; }
+    // 3. Paire inversée : on montre le match importé, on signale, on ne rattache pas les pronostics.
+    const rev = byUnordered.get(k);
+    if (rev && !used.has(rev.id)) {
+      used.add(rev.id); conflicts.push({type: 'reversed', fixture_id: f.id, match_id: rev.id, round_no: f.round_no});
+      cards.push(fromMatch(rev, {tipoff_at: fx.tipoff_at, conflict: 'reversed'})); continue;
+    }
+    // 4. Score externe concordant : il remplace l'affiche, sans créer de seconde carte.
+    const e = extByUnordered.get(k);
+    if (e && !byUnordered.has(k)) {
+      usedExt.add(e); const rv = e.home_team !== f.home_team;
+      if (rv) conflicts.push({type: 'reversed-external', fixture_id: f.id, round_no: f.round_no});
+      cards.push(fromExternal(e, {...fx, conflict: rv ? 'reversed' : null, ...(rv ? {fixture_id: null} : {})})); continue;
+    }
+    // 5. Affiche seule : future ou en attente de résultat. Le serveur décide de l'ouverture du pronostic.
+    const t = Date.parse(f.tipoff_at), future = finite(t) ? now < t : false;
+    cards.push(card(f, {...fx, source: 'fixture', status: future ? 'scheduled' : 'pending', predict: future && f.open !== false && !f.result}));
+  }
+  for (const m of ms) if (!used.has(m.id)) cards.push(fromMatch(m));
+  for (const e of exts) if (!usedExt.has(e) && !byUnordered.has(unordered(e))) cards.push(fromExternal(e));
+
+  const order = c => c.played_on ?? (c.tipoff_at ? c.tipoff_at.slice(0, 10) : '9999');
+  cards.sort((a, b) => a.round_no - b.round_no || String(order(a)).localeCompare(String(order(b))) || String(a.tipoff_at ?? '').localeCompare(String(b.tipoff_at ?? '')) || String(a.home_team).localeCompare(b.home_team));
+  const rs = [...new Set(cards.map(c => c.round_no))].sort((a, b) => a - b);
+  const scored = cards.filter(c => SCORED.has(c.status)).map(c => c.round_no), sched = cards.filter(c => c.status === 'scheduled').map(c => c.round_no);
+  return {cards, rounds: rs, lastPlayed: scored.length ? Math.max(...scored) : null, nextScheduled: sched.length ? Math.min(...sched) : null, conflicts};
+}
+
+// Journée affichée : lien explicite valide, sinon dernière journée avec résultats dans la phase, sinon première programmée.
+export function pickRound(day, requested) {
+  const r = Number(requested);
+  if (requested !== '' && requested != null && day.rounds.includes(r)) return r;
+  return day.lastPlayed ?? day.nextScheduled ?? day.rounds[0] ?? null;
+}
+
+// Compteurs d'une journée : cartes connues, scores, feuilles validées (aucun dénominateur inventé).
+export function roundCounts(day, round) {
+  const cs = day.cards.filter(c => c.round_no === round);
+  return {cards: cs.length, scored: cs.filter(c => SCORED.has(c.status)).length, verified: cs.filter(c => c.status === 'verified').length,
+    pending: cs.filter(c => c.status === 'pending').length, scheduled: cs.filter(c => c.status === 'scheduled').length};
+}

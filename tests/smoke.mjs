@@ -165,6 +165,19 @@ try {
     if (!(await page.$('.match-hero .crest'))) fail(`${viewport.width}px · matchs : fiche du match non ouverte`);
     await page.click('[data-board]');
     if (!(await page.$('.sb-card'))) fail(`${viewport.width}px · matchs : retour au tableau inopérant`);
+    // Lot 2 (#56) : affiche à venir → « Pronostiquer » → formulaire visé ; retour et avance du navigateur ; lien collé.
+    await page.evaluate(() => { location.hash = '#tab=game&phase=all&gameView=board&gameRound=25'; });
+    await page.waitForSelector('.sb-card.upcoming [data-goto-fans]', {timeout: 5000}).catch(() => fail(`${viewport.width}px · matchs : affiche à venir absente (J25)`));
+    if (await page.$('.sb-card.upcoming [data-goto-fans]')) {
+      await page.click('.sb-card.upcoming [data-goto-fans]');
+      await page.waitForFunction(() => document.activeElement?.closest?.('#fx-fx-seed'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · pronostic : le formulaire visé n'a pas le focus`));
+      if (!(await page.evaluate(() => location.hash.includes('fixture=fx-seed')))) fail(`${viewport.width}px · pronostic : affiche absente du lien`);
+      await page.goBack();
+      await page.waitForSelector('.sb-card.upcoming', {timeout: 5000}).catch(() => fail(`${viewport.width}px · historique : retour au tableau des scores inopérant`));
+      await page.goForward();
+      await page.waitForSelector('#fx-fx-seed', {timeout: 5000}).catch(() => fail(`${viewport.width}px · historique : avance vers l'espace fans inopérante`));
+      await page.click('[data-tab="game"]');
+    }
     { const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (ov > 1) fail(`${viewport.width}px · matchs : débordement horizontal de ${ov}px`); }
     // Logo devant le code dans le classement.
     await page.click('[data-tab="standings"]');
