@@ -9,7 +9,7 @@ import {roundSummary,evaluation,fixtureRoundSummary} from './home.js';
 import {chronological,splitTeamRows} from './standings.js';
 import {project} from './projection.js';
 import {shareCard} from './share.js';
-import {t,L as pick,lang,initLang,setLang,locale,setTeamCodes,translateDocument} from './i18n.js';
+import {t,L as pick,lang,initLang,setLang,locale,setTeamCodes,translateDocument,translateText} from './i18n.js';
 import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel,logoImg} from './profiles.js';
 import {hero,crest,medal,clubColor,against,CLUB_COLORS} from './visual.js';
 import {recap,records,teamRecords,preview} from './insights.js';
@@ -217,7 +217,7 @@ function collectiveScreen(m,p){
  const d=(a,b)=>calc((a,b)=>a-b,a,b);
  const summaryRow=(label,x)=>[label,x.n,x.wins,display(pct(x.wins,x.n),'win_pct'),val(x.usg),val(x.ts),val(x.pts),val(x.otherPts),val(x.otherAst),val(x.otherTS),val(x.otherAstRate),val(x.ortg),val(x.net),val(x.margin),val(x.onoff)];
  const corMetrics=[['otherPts','Points coéquipiers'],['otherAst','Passes coéquipiers'],['otherTS','TS% coéquipiers'],['otherAstRate','AST / FGM coéquipiers (proxy)'],['ortg','ORtg équipe'],['net','Net Rating équipe'],['margin','Différentiel équipe'],['ts','TS% joueur']];
- const cr=corMetrics.map(([k,label])=>{const c=ciCorr(rows,'usg',k),w=ciCorr(wins,'usg',k),l=ciCorr(loss,'usg',k);return [label,c.n,fmt(c.r,2),c.lo==null?'—':fmt(c.lo,2)+' à '+fmt(c.hi,2),fmt(w.r,2)+' (n='+w.n+')',fmt(l.r,2)+' (n='+l.n+')']});
+ const cr=corMetrics.map(([k,label])=>{const c=ciCorr(rows,'usg',k),w=ciCorr(wins,'usg',k),l=ciCorr(loss,'usg',k);return [label,c.n,fmt(c.r,2),c.lo==null?'—':fmt(c.lo,2)+' '+t('à')+' '+fmt(c.hi,2),fmt(w.r,2)+' (n='+w.n+')',fmt(l.r,2)+' (n='+l.n+')']});
  const con=ciConcentration(m,p.team),cn=con.filter(x=>Number.isFinite(x.hhi));
  const squad=m.players.filter(x=>x.team===p.team).map(x=>{const rr=ciGames(x,m),ad=advancedPlayer(rr.map(r=>r.r),m),c=ciCorr(rr,'usg','otherAst'),s=ciSummary(rr,m);return {x,ad,c,s}}).sort((a,b)=>a.x.name.localeCompare(b.x.name));
  const same=paired.pairs.map(({opp,lo,hi})=>[opp,'J'+lo.j+(lo.home?' D':' E'),'J'+hi.j+(hi.home?' D':' E'),val(lo.usg)+' → '+val(hi.usg),sign(d(hi.otherAst,lo.otherAst)),sign(d(hi.otherTS,lo.otherTS)),sign(d(hi.ortg,lo.ortg)),sign(d(hi.margin,lo.margin))]);
@@ -383,7 +383,7 @@ function raceChart(m){
   svg+='<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+(on?3:1.5)+'" stroke-linejoin="round" stroke-linecap="round" opacity="'+(on?1:.75)+'"/>';
   for(const p of s.pts){
    if(on)svg+='<circle cx="'+x(p.r)+'" cy="'+y(p.net)+'" r="4.5" fill="'+(p.win?VZ.blue:'#fff')+'" stroke="'+VZ.blue+'" stroke-width="2"/>';
-   svg+='<circle class="hit" cx="'+x(p.r)+'" cy="'+y(p.net)+'" r="9" fill="transparent"'+tip(s.team+' · J'+p.r+' · '+(p.win?'V ':'D ')+p.score+(p.home?' vs ':' à ')+p.opp+' · bilan '+p.w+'-'+p.l)+'/>';
+   svg+='<circle class="hit" cx="'+x(p.r)+'" cy="'+y(p.net)+'" r="9" fill="transparent"'+tip(s.team+' · J'+p.r+' · '+(p.win?'V ':'D ')+p.score+(p.home?' vs ':' '+t('à')+' ')+p.opp+' · bilan '+p.w+'-'+p.l)+'/>';
   }
   const e=s.pts.at(-1);if(on||s===all.reduce((a,b)=>b.net>a.net?b:a))svg+='<text class="'+(on?'lbl-on':'lbl')+'" x="'+(x(e.r)+8)+'" y="'+(y(e.net)+4)+'">'+esc(s.team)+' '+(e.net>0?'+':'')+e.net+'</text>';
  }
@@ -763,7 +763,7 @@ function predictionValidationPanel(){
 
 // ---- Facteurs de victoire (/api/models?kind=win-factors) ----
 const pp=v=>Number.isFinite(v)?(v>=0?'+':'−')+fmt(Math.abs(v*100),1)+' pts':'—';
-const ivp=i=>i?fmt(i.low*100,1)+' à '+fmt(i.high*100,1):'—';
+const ivp=i=>i?fmt(i.low*100,1)+' '+t('à')+' '+fmt(i.high*100,1):'—';
 const WF_SIDE={attaque:'Attaque',défense:'Défense'},WF_FEAT={efg:'Adresse (eFG%)',tov:'Pertes de balle (TOV%)',orb:'Rebond offensif (OREB%)',ftr:'Lancers francs (FTA/FGA)'};
 function wfForest(models,keys){
  const rows=[];for(const k of keys){const m=models[k];for(const c of m.coefficients)rows.push({m:k,c})}
@@ -773,7 +773,7 @@ function wfForest(models,keys){
  const step=ext>6?2:1;for(let v=-Math.floor(ext/step)*step;v<=ext;v+=step)s+='<text x="'+x(v)+'" y="'+(H-6)+'" text-anchor="middle">'+(v>0?'+':v<0?'−':'')+Math.abs(v)+'</text>';
  rows.forEach((r,i)=>{const y0=4+i*rh,c=r.c,col=c.robust?(c.std>=0?VZ.pos:VZ.neg):VZ.ctx,iv=c.std_interval;const first=i===0||rows[i-1].m!==r.m;
   if(first&&i)s+='<line x1="0" x2="'+W+'" y1="'+(y0-2)+'" y2="'+(y0-2)+'" stroke="var(--chart-grid)"/>';
-  s+='<g'+tip(models[r.m].label+' · '+c.label+' : '+fmt(c.std,2)+' (90 % : '+(iv?fmt(iv.low,2)+' à '+fmt(iv.high,2):'—')+') · VIF '+fmt(c.vif,1)+(c.robust?'':' · intervalle qui contient 0'))+'><rect x="0" y="'+y0+'" width="'+W+'" height="'+rh+'" fill="transparent"/>'+
+  s+='<g'+tip(models[r.m].label+' · '+c.label+' : '+fmt(c.std,2)+' (90 % : '+(iv?fmt(iv.low,2)+' '+t('à')+' '+fmt(iv.high,2):'—')+') · VIF '+fmt(c.vif,1)+(c.robust?'':' · intervalle qui contient 0'))+'><rect x="0" y="'+y0+'" width="'+W+'" height="'+rh+'" fill="transparent"/>'+
    '<text x="'+(L-12)+'" y="'+(y0+18)+'" text-anchor="end" class="lbl">'+(first?'<tspan class="lbl-on">'+(r.m==='four'?'FF':'FF+KPI')+'</tspan> · ':'')+esc(c.label.replace('Écart ',''))+'</text>'+
    (iv?'<line x1="'+x(iv.low)+'" x2="'+x(iv.high)+'" y1="'+(y0+14)+'" y2="'+(y0+14)+'" stroke="'+col+'" stroke-width="3" stroke-linecap="round"/>':'')+
    '<circle cx="'+x(c.std)+'" cy="'+(y0+14)+'" r="6" fill="'+col+'"/><text x="'+(W-R+8)+'" y="'+(y0+18)+'" class="val">'+(c.std>=0?'+':'−')+fmt(Math.abs(c.std),1)+'</text></g>'});
@@ -952,7 +952,7 @@ function statCenter(rows,cols,cell,isTeam){
  const pickCols=all?usable:(def.length?def.map(k=>usable.find(c=>c[0]===k)):usable.slice(0,3));
  const card=c=>{const [k,label]=c,top=rows.filter(p=>Number.isFinite(p[k])).sort((a,b)=>b[k]-a[k]||a.name.localeCompare(b.name)).slice(0,5);if(!top.length)return '';
   return '<section class="panel stat-card"><h3>'+esc(t(label))+'</h3><ol>'+top.map((p,i)=>'<li'+(i===0?' class="lead"':'')+'><span class="rk">'+(i+1)+'</span>'+(isTeam?teamTag(p.team):'<button type="button" class="link-btn" data-open-player="'+esc(p.key)+'">'+esc(p.name)+'</button><small>'+esc(p.team)+'</small>')+'<b><bdi>'+esc(cell(p,c))+'</bdi>'+(PCT_VOL[k]&&Number.isFinite(p[PCT_VOL[k]])?'<small> · '+esc(fmt(p[PCT_VOL[k]],0))+' '+esc(t('tirs'))+'</small>':'')+'</b></li>').join('')+'</ol><button type="button" class="secondary" data-stat-sort="'+esc(k)+'">'+esc(t('Voir le classement'))+'</button></section>'};
- return '<section class="stat-center" aria-label="'+esc(t('Centre des statistiques'))+'"><div class="panel-head"><h2>'+esc(t(all?'Toutes les catégories':'Catégories phares'))+'</h2><button type="button" class="secondary" data-scat="'+(all?'':'all')+'">'+esc(t(all?'Revenir aux 3 catégories':'Toutes les catégories'))+'</button></div><p class="muted">'+esc(t('Mêmes filtres, même seuil de matchs et même mode que le tableau ci-dessous'))+' ('+esc(t(statModes[state.statMode]))+', '+esc(t('minimum'))+' '+esc(state.min)+' '+esc(t('matchs'))+').</p><div class="stat-cards">'+pickCols.map(card).join('')+'</div></section>';
+ return '<section class="stat-center" aria-label="'+esc(t('Centre des statistiques'))+'"><div class="panel-head"><h2>'+esc(t(all?'Toutes les catégories':'Catégories phares'))+'</h2><button type="button" class="secondary" data-scat="'+(all?'':'all')+'">'+esc(t(all?'Revenir aux 3 catégories':'Toutes les catégories'))+'</button></div><p class="muted">'+esc(t('Mêmes filtres, même seuil de matchs et même mode que le tableau ci-dessous'))+' ('+esc(translateText(statModes[state.statMode]))+', '+esc(t('minimum'))+' '+esc(state.min)+' '+esc(t('matchs'))+').</p><div class="stat-cards">'+pickCols.map(card).join('')+'</div></section>';
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-scat]');if(!b||!data)return;state.scat=b.dataset.scat;render()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-stat-sort]');if(!b||!data)return;state.sortKey=b.dataset.statSort;state.sortDir='desc';render();document.querySelector('.stats-table')?.scrollIntoView({block:'start'});document.querySelector('.stats-table th button.sort.on')?.focus({preventScroll:true})});

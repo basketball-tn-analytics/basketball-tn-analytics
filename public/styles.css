@@ -628,3 +628,5 @@ th button,.lang-switch button,.chip-btn{min-height:0}
 .annex-back{flex:0 0 auto;min-height:var(--tap);display:inline-flex;align-items:center;white-space:nowrap}
 .annex-header .lang-switch{flex:0 0 auto}
 @media (max-width:520px){.annex-header .brand{font-size:var(--fs-xl);gap:8px}.annex-header .brand small{letter-spacing:1px;white-space:normal}.annex-back{padding:0 10px;font-size:var(--fs-sm)}}
+/* Lot 9 : le nom arabe de la compétition n'est plus tronqué sur mobile */
+@media (max-width:760px){.filters-fold .field:has(#f-competition){flex:1 1 100%}.filters-fold .field:has(#f-competition) select{width:100%}}

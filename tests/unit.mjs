@@ -827,6 +827,35 @@ test('jeton fan haché, code public court sans texte libre', () => {
   };
   await run(); n++;
 }
+test('langues : notes de méthode, légendes et formulaires entièrement traduits (lot 9)', () => {
+  const notes = [
+    "Estimations box score : USG mesure les actions terminées (tirs, LF × 0,44, pertes), pas le temps de possession de balle. +/- ON/OFF par 40 minutes, non ajusté aux adversaires, rotations et contexte ; ce n’est pas un Net Rating par 100 possessions. Aucun tracking ni play-by-play. Les valeurs manquantes restent indisponibles.",
+    "Tri par pourcentage de victoires puis différentiel moyen. Pts = 2 par victoire, 1 par défaite (barème FIBA, forfaits non distingués). Départages officiels (confrontations directes) non appliqués : classement indicatif. Trait épais : limite du Top 4 (référence des comparaisons « vs Top 4 »). Scores finaux de tous les matchs importés ; ORtg/DRtg sur les lignes d’équipe disponibles.",
+    "Mêmes filtres, même seuil de matchs et même mode que le tableau ci-dessous (Par match, minimum 3 matchs).",
+    "Classements provisoires : données collectives disponibles pour les équipes, box scores complets uniquement pour les joueurs. Pourcentages calculés sur les tirs cumulés ; minimum 3 matchs. Les pertes de balle sont classées par volume décroissant.",
+    "Référence : championnat, saison et phase sélectionnées, indépendamment du filtre équipe. Minimum 5 matchs et 100 minutes. Seuils : TS/eFG 40 tentatives équivalentes/FGA, 2P/3P/LF 20 tentatives, AST/TOV 5 pertes, ON/OFF 100 min de chaque côté. P = part des joueurs éligibles à valeur inférieure ou égale (inversée pour TOV%). Les identités non rapprochées restent signalées. USG mesure le volume, pas la qualité ; les percentiles ne sont pas des notes globales.",
+    ": écart d’au moins 15 % avec la moyenne de la saison (pertes : moins = vert ; minutes et +/- non colorés en écart). Non coloré sous 3 matchs. Petits échantillons : lire avec la colonne MJ.",
+    "Grain : joueur-saison · 36 joueurs retenus sur 36 (0 sous 100 min), 4 équipes, 46 matchs validés · variance expliquée PC1+PC2 : 69 % · k = 2 retenu par silhouette (silhouette k=2 : 0,46 · k=3 : 0,32 · k=4 : 0,25 · k=5 : 0,24 · k=6 : 0,19) · données jusqu’au 2026-12-09 · player-dna-1.1.0",
+    "Seuil : 100 minutes sur box scores validés ; les petits volumes restent bruités (TS%, 3PA/FGA).",
+    "Profils non exclusifs : P75 sur deux indicateurs du rôle. BH = 2×AST−TOV ; /40 par minutes cumulées. Rebonds % estimés à partir des minutes et opportunités équipe/adversaire. Activité défensive = interceptions + contres + rebonds défensifs ; ne mesure pas la défense globale.",
+    "Indicateurs de saison (ratings pour 100 possessions estimées) ; moyenne Top 4 = moyenne simple des équipes de référence. Le Top 4 suit le classement actuel des filtres, pas le classement au moment de chaque match. Échantillons courts : lire avec les bilans.",
+    "Points par match ; ratings pour 100 possessions estimées. Petits échantillons : lire avec la colonne MJ.",
+    "Grain : équipe-match · 96 observations, 4 équipes, 0 exclues · variance expliquée PC1+PC2 : 41 % · k = 2 retenu par silhouette (k=2 : 0,14 · k=3 : 0,12 · k=4 : 0,12 · k=5 : 0,12 · k=6 : 0,12) · données jusqu’au 2026-12-12 · team-dna-1.2.0",
+    "Calendrier des matchs à venir · espace pro",
+    "Pour corriger une heure : ressaisir le même match (même journée, domicile, extérieur) avec la bonne heure. Les pronostics ferment automatiquement au coup d’envoi. Un match qui a déjà des pronostics ne peut plus être retiré. Le résultat est lu dans les matchs importés.",
+    "Seuil de classement percentile : 100 minutes ON et 100 minutes OFF ; affichage brut possible sous ce seuil. Non ajusté aux coéquipiers et adversaires ; ce n’est pas un Net Rating par 100 possessions.",
+    "((V du 1er − V) + (D − D du 1er)) ÷ 2.",
+    "Lecture : compare l’attaque d’une équipe à ce que l’adversaire concède, chacun par rapport à la moyenne de la ligue. Indication descriptive, pas une prédiction.",
+    "Intervalle à 90 % : 2,2 à 11,3 pts · soit ≈ 1,8 victoire(s) de plus sur ses 24 matchs · dans un match à 50/50 : +9,4 pts.",
+    "Gain des KPIs avancés sur les mêmes plis : 0,025 ± 0,079 de log loss (meilleurs sur 36/50 plis). λ retenu : 3 (Four Factors), 3 (avec KPIs). Four Factors par défaut ; KPIs avancés retenus seulement si leur gain de log loss en validation croisée imbriquée (mêmes 10 × 5 plis) dépasse 0.005 et 1,645 erreur type corrigée.",
+    "Indicateur : l’équipe qui fait mieux…",
+    "Grain : match (point de vue domicile) · 48 matchs (28 victoires à domicile), 0 exclus · validation croisée stratifiée répétée (10 × 5 plis), imbriquée : λ choisi dans chaque pli d’entraînement · bootstrap des matchs (300 tirages, λ fixé), intervalles 5 %–95 % · données jusqu’au 2026-12-12 · win-factors-1.0.0",
+    "Toute la ligue · 96 matchs",
+    "Seuil : 15,73 % (médiane descriptive, recalculée sur les filtres). Haut : strictement supérieur ; bas : inférieur ou égal. 0 sans USG exclu(s) du split, pas du tableau d’historique. Taux calculés sur sommes, autres indicateurs par match."
+    ];
+  const FR = /[éèêàùç]|\b(les|des|par|sur|avec|pour|matchs|équipes?|joueurs|tirs|seuil|plis)\b/i;
+  for (const n of notes) for (const l of ['en', 'ar']) assert.ok(!FR.test(translateText(n, l)), l + ' : ' + translateText(n, l));
+});
 test('langues : chaque texte traduit en arabe l’est aussi en anglais, et inversement', () => {
   assert.deepEqual(Object.keys(AR).filter(k => !(k in EN)), []);
   assert.deepEqual(Object.keys(EN).filter(k => !(k in AR)), []);
