@@ -1,6 +1,6 @@
 // Dernières apparitions d'un joueur, à partir des feuilles validées de son équipe.
 // Distingue : joué (minutes > 0), non entré (sur la feuille, 0 seconde), minutes inconnues
-// (sur la feuille, temps absent) et absent de la feuille (match validé de l'équipe sans ligne
+// (sur la feuille, sans statut ni temps) et absent de la feuille (match validé de l'équipe sans ligne
 // pour ce joueur, après sa première apparition). Un absent ne reçoit jamais une ligne de zéros.
 export function appearances({team, matches = [], rows = [], limit = 8}) {
   const order = g => [g.played_on ?? '', g.round_no ?? 0, String(g.id)];
@@ -11,7 +11,8 @@ export function appearances({team, matches = [], rows = [], limit = 8}) {
   if (first < 0) return [];
   return games.slice(first).map(g => {
     const r = byMatch.get(String(g.id)) ?? null, home = g.home_team === team;
-    const kind = !r ? 'absent' : r.seconds_played == null ? 'unknown' : r.seconds_played > 0 ? 'played' : 'dnp';
+    // Statut explicite de la feuille d'abord (non entré), puis les secondes, puis temps inconnu.
+    const kind = !r ? 'absent' : r.played === false ? 'dnp' : r.played === true || r.seconds_played > 0 ? 'played' : r.seconds_played === 0 ? 'dnp' : 'unknown';
     const pf = home ? g.home_score : g.away_score, pa = home ? g.away_score : g.home_score;
     return {match: g, row: r, kind, home, opp: home ? g.away_team : g.home_team, win: Number.isFinite(pf) && Number.isFinite(pa) ? pf > pa : null, pf, pa};
   }).slice(-limit).reverse();
