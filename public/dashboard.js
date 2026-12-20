@@ -982,7 +982,7 @@ function loadHash(reset=false){try{const q=new URLSearchParams(location.hash.sli
 addEventListener('popstate',()=>{if(!data)return;loadHash(true);fromHistory=true;try{render()}finally{fromHistory=false}});
 function render(){
  const m=model(),teamList=(teamsOf(data,state.competition).length?teamsOf(data,state.competition):data.teams).map(t=>opt(t.code,t.code+(t.name&&t.name!==t.code?' · '+t.name:'')));
- $('page-title').textContent=t(titles[tab]);document.body.dataset.screen=tab;document.querySelectorAll('#bottom-nav [data-nav]').forEach(b=>{const on=b.dataset.nav===tab||(b.dataset.nav==='more'&&!['home','game','standings','team'].includes(tab));b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+ $('page-title').textContent=t(titles[tab]);document.title=t(titles[tab])+' · Basketball TN';document.body.dataset.screen=tab;document.querySelectorAll('#bottom-nav [data-nav]').forEach(b=>{const on=b.dataset.nav===tab||(b.dataset.nav==='more'&&!['home','game','standings','team'].includes(tab));b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  syncAccess();
  queueMicrotask(()=>fillAds());
  queueMicrotask(()=>{const a=$('report-error');if(a)a.href=reportUrl(titles[tab],location.href)});
