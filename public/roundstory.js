@@ -47,13 +47,32 @@ const line = (p, l) => [[p.pts, {fr: 'pts', ar: 'نقطة', en: 'pts'}], [p.reb,
   .filter(([v]) => fin(v)).map(([v, u]) => v + ' ' + u[l]).join(l === 'ar' ? ' و' : ', ');
 const sc = f => f.winner + ' ' + f.ws + '-' + f.ls + ' ' + f.loser;
 
+// Accroche du titre : plusieurs angles possibles selon la journée (final serré, large victoire, joueur, leader, retournement),
+// choisis de façon stable par journée pour que deux bilans successifs ne se ressemblent pas.
+export function roundHeadline(r) {
+  const c = [], lead = r.leader, mvp = r.mvp, cb = r.comebacks?.[0];
+  const and = {fr: ' et ', ar: ' و', en: ' and '};
+  if (r.closest.margin <= 3) c.push({t: 'closest', fr: 'un final serré entre ' + r.closest.winner + ' et ' + r.closest.loser, ar: 'نهاية مثيرة بين ' + r.closest.winner + ' و' + r.closest.loser, en: 'a tight finish between ' + r.closest.winner + ' and ' + r.closest.loser});
+  if (r.biggest.margin >= 20) c.push({t: 'biggest', fr: r.biggest.winner + ' frappe fort', ar: 'فوز عريض لـ' + r.biggest.winner, en: r.biggest.winner + ' make a statement'});
+  if (mvp) c.push({t: 'mvp', fr: mvp.name + ' brille', ar: 'تألّق ' + mvp.name, en: mvp.name + ' shines'});
+  if (r.scorer && r.scorer !== mvp && r.scorer.pts >= 25) c.push({t: 'scorer', fr: r.scorer.name + ' et ses ' + r.scorer.pts + ' points', ar: r.scorer.pts + ' نقطة لـ' + r.scorer.name, en: r.scorer.pts + ' points for ' + r.scorer.name});
+  if (cb) c.push({t: 'comeback', fr: 'le retour gagnant de ' + cb.winner, ar: 'عودة ' + cb.winner + ' الرابحة', en: cb.winner + ' come back to win'});
+  if (lead?.length === 1) c.push({t: 'leader', fr: lead[0].code + ' garde la main', ar: lead[0].code + ' يحافظ على الصدارة', en: lead[0].code + ' stay on top'});
+  if (lead?.length > 1) c.push({t: 'leader', fr: 'la tête partagée entre ' + lead.map(x => x.code).join(and.fr), ar: 'صدارة مشتركة بين ' + lead.map(x => x.code).join(and.ar), en: 'a shared lead for ' + lead.map(x => x.code).join(and.en)});
+  if (fin(r.ppg) && r.ppg >= 160) c.push({t: 'offense', fr: 'une journée offensive', ar: 'جولة هجومية', en: 'an offensive matchday'});
+  // Rotation par numéro de journée sur un ordre fixe d'angles : deux bilans consécutifs changent d'angle quand c'est possible.
+  const order = ['closest', 'biggest', 'mvp', 'scorer', 'comeback', 'leader', 'offense'];
+  for (let i = 0; i < order.length; i++) { const x = c.find(y => y.t === order[(Number(r.round) + i) % order.length]); if (x) return x; }
+  return {fr: 'le bilan', ar: 'الحصيلة', en: 'the review'};
+}
+
 // Article du bilan en trois langues (Markdown simple rendu par news.js).
 export function writeRoundAnalysis(r) {
   const out = {}, n = r.games.length, mvp = r.mvp, lead = r.leader;
   const leadTxt = l => lead ? lead.map(x => x.code).join(l === 'ar' ? ' و' : l === 'en' ? ' and ' : ' et ') : '';
   // Français
   {
-    const head = r.closest.margin <= 3 ? 'un final serré entre ' + r.closest.winner + ' et ' + r.closest.loser : r.biggest.margin >= 20 ? r.biggest.winner + ' frappe fort' : mvp ? mvp.name + ' brille' : 'le bilan';
+    const head = roundHeadline(r).fr;
     const b = ['## Les résultats', '', ...r.games.map(f => '- **' + sc(f) + '**' + (f.margin <= 5 ? ' (match serré)' : '')), ''];
     b.push('## Les chiffres clés', '');
     b.push('- **' + n1(r.ppg, 'fr') + ' points** par match en moyenne (' + r.points + ' au total sur ' + n + ' matchs).');
@@ -78,7 +97,7 @@ export function writeRoundAnalysis(r) {
   }
   // Arabe
   {
-    const head = r.closest.margin <= 3 ? 'نهاية مثيرة بين ' + r.closest.winner + ' و' + r.closest.loser : r.biggest.margin >= 20 ? 'فوز عريض لـ' + r.biggest.winner : mvp ? 'تألّق ' + mvp.name : 'الحصيلة';
+    const head = roundHeadline(r).ar;
     const b = ['## النتائج', '', ...r.games.map(f => '- **' + sc(f) + '**' + (f.margin <= 5 ? ' (مباراة متقاربة)' : '')), ''];
     b.push('## أرقام الجولة', '');
     b.push('- **' + n1(r.ppg, 'ar') + ' نقطة** في المباراة كمعدّل (' + r.points + ' نقطة في ' + n + ' مباريات).');
@@ -103,7 +122,7 @@ export function writeRoundAnalysis(r) {
   }
   // Anglais
   {
-    const head = r.closest.margin <= 3 ? 'a tight finish between ' + r.closest.winner + ' and ' + r.closest.loser : r.biggest.margin >= 20 ? r.biggest.winner + ' make a statement' : mvp ? mvp.name + ' shines' : 'the review';
+    const head = roundHeadline(r).en;
     const b = ['## Results', '', ...r.games.map(f => '- **' + sc(f) + '**' + (f.margin <= 5 ? ' (close game)' : '')), ''];
     b.push('## Key numbers', '');
     b.push('- **' + n1(r.ppg, 'en') + ' points** per game on average (' + r.points + ' in ' + n + ' games).');

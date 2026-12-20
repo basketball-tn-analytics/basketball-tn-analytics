@@ -13,8 +13,8 @@ import {chronological, splitTeamRows} from '../public/standings.js';
 import {AR, EN, translateText, setTeamCodes} from '../public/i18n.js';
 import {UI} from '../public/i18n-ui.js';
 import {renderBody, localized} from '../public/news.js';
-import {matchFacts, storyline, keyFactor, writeAnalysis, matchCharts, sparkline} from '../public/matchstory.js';
-import {roundFacts, writeRoundAnalysis, roundCharts} from '../public/roundstory.js';
+import {matchFacts, storyline, keyFactor, storyAngle, writeAnalysis, matchCharts, sparkline} from '../public/matchstory.js';
+import {roundFacts, writeRoundAnalysis, roundCharts, roundHeadline} from '../public/roundstory.js';
 import {competitionOf, seasonsOf, competitionOptions, teamsOf, normalizeScope} from '../public/competitions.js';
 
 const require = createRequire(import.meta.url);
@@ -1287,7 +1287,14 @@ test('langues : modèles de l’interface complets et textes construits traduits
     assert.ok(!/undefined|NaN|null|Infinity/.test(all), l + ' : valeur manquante affichée');
     assert.ok(all.includes('Joueur Un') && all.includes('70-66'), l);
   }
-  assert.match(t.fr.title, /AAA arrache la victoire face à BBB \(70-66\)/);
+  assert.equal(storyAngle(f), 'comeback', 'retournement prioritaire');
+  assert.match(t.fr.title, /^(AAA renverse BBB|Mené à la pause, AAA retourne le match contre BBB|Le retour gagnant de AAA face à BBB) \(70-66\)$/);
+  assert.deepEqual(writeAnalysis(f), t, 'texte stable pour un même match');
+  // Variété : sur des matchs différents, titres et intertitres ne sont pas tous identiques.
+  const many = Array.from({length: 12}, (_, i) => writeAnalysis(matchFacts({...g, id: 'v' + i, periods: null}, ts.map(r => ({...r, match_id: 'v' + i})), ps.map(r => ({...r, match_id: 'v' + i})))));
+  assert.ok(new Set(many.map(x => x.fr.title)).size >= 3, 'titres variés');
+  assert.ok(new Set(many.map(x => x.en.body.split('\n')[0])).size >= 2, 'intertitres variés');
+  for (const x of many) for (const l of ['fr', 'ar', 'en']) assert.ok(!/undefined|NaN|\{\w+\}/.test(x[l].title + x[l].summary + x[l].body), l + ' : gabarit incomplet');
   assert.ok(!/passes/.test(t.fr.body.split('Joueur Deux')[1]?.split('\n')[0] ?? ''), 'passes inconnues non affichées');
   const html = matchCharts(f, {lang: 'ar'});
   assert.ok(html.includes('<svg') && html.includes('ms-duel') && html.includes('مجريات المباراة'));
@@ -1327,7 +1334,8 @@ test('langues : modèles de l’interface complets et textes construits traduits
     assert.ok(!/undefined|NaN|null|Infinity|\[object/.test(all), l + ' : valeur invalide');
     assert.ok(all.includes('Alpha Un') && all.includes('CCC 90-60 DDD') && all.includes('AAA 80-78 BBB'), l);
   }
-  assert.match(t.fr.title, /^Journée 7 : un final serré entre AAA et BBB$/);
+  assert.equal(t.fr.title, 'Journée 7 : ' + roundHeadline(r).fr);
+  assert.ok(new Set([5, 6, 7, 8, 9, 10, 11, 12].map(n => roundHeadline({...r, round: n}).fr)).size >= 3, 'accroches variées selon la journée');
   assert.ok(t.fr.body.includes('154 points') && t.fr.body.includes('Bilan provisoire : 2 matchs analysés sur 3 joués dans la journée'));
   const html = roundCharts(r, {lang: 'en', color: () => '#123'});
   assert.ok(html.includes('rs-tiles') && html.includes('rs-margins') && html.includes('Team of the matchday') && html.includes('+30'));
