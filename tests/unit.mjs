@@ -11,6 +11,7 @@ import {appearances, toggleFavorite, search as globalSearch, fold} from '../publ
 import {project, phi} from '../public/projection.js';
 import {AR, EN, translateText, setTeamCodes} from '../public/i18n.js';
 import {UI} from '../public/i18n-ui.js';
+import {renderBody, localized} from '../public/news.js';
 import {competitionOf, seasonsOf, competitionOptions, teamsOf, normalizeScope} from '../public/competitions.js';
 
 const require = createRequire(import.meta.url);
@@ -1145,6 +1146,49 @@ test('langues : modèles de l’interface complets et textes construits traduits
   const ab = globalSearch({q: 'aaa bbb', teams, players, matches: ms});
   assert.deepEqual(ab.map(x => x.key), ['5', '1'], 'match par sigles, le plus récent d’abord');
   assert.equal(globalSearch({q: 'a', teams, players, matches: ms}).length, 0, 'au moins deux caractères');
+  n++;
+}
+
+// Actualités : validation des articles, brouillons invisibles du public, date de publication conservée.
+{
+  const news = require('../api/_lib/news.js');
+  const data = mockData(), store = memoryStore(data), g = data.matches[0];
+  assert.equal(news.slugify('Analyse : l’Étoile s’impose à Radès !'), 'analyse-letoile-simpose-a-rades');
+  let [st, out] = await news.save(store, 'public', {action: 'save', article: {}});
+  assert.equal(st, 401, 'écriture réservée à l’administrateur');
+  [st, out] = await news.save(store, 'pro', {action: 'save', article: {kind: 'analyse', title_fr: 'Ok', body_fr: 'court', author: ''}});
+  assert.equal(st, 400);
+  assert.match(out.error, /Titre \(français\)/); assert.match(out.error, /Auteur : obligatoire/);
+  const base = {kind: 'analyse', origin: 'synthese', title_fr: 'Analyse fictive du match', body_fr: '## Le tournant\n\nUn texte assez long pour passer la validation.', author: 'Rédaction test', match_id: g.id};
+  [st, out] = await news.save(store, 'pro', {action: 'save', article: {...base, team_codes: ['xyz']}});
+  assert.equal(st, 400); assert.match(out.error, /Club inconnu : XYZ/);
+  [st, out] = await news.save(store, 'pro', {action: 'save', article: {...base, team_codes: [g.home_team]}}, Date.parse('2026-12-01T10:00:00Z'));
+  assert.equal(st, 200); assert.equal(out.slug, 'analyse-fictive-du-match');
+  const row = store.tables.news_articles[0];
+  assert.equal(row.status, 'draft'); assert.equal(row.published_at, null); assert.equal(row.round_no, g.round_no, 'journée reprise du match');
+  assert.equal(row.cover_rights_ok, false);
+  assert.equal((await news.list(store, 'public')).articles.length, 0, 'brouillon invisible du public');
+  assert.equal((await news.list(store, 'pro')).articles.length, 1);
+  [st] = await news.save(store, 'pro', {action: 'save', article: {...base, title_fr: 'Autre titre fictif', slug: 'analyse-fictive-du-match'}});
+  assert.equal(st, 400, 'adresse déjà prise par un autre article');
+  [st] = await news.save(store, 'pro', {action: 'save', article: {...base, id: row.id, status: 'published', cover_url: 'https://exemple.org/a.jpg', cover_credit: 'Test'}}, Date.parse('2026-12-02T10:00:00Z'));
+  assert.equal(st, 200);
+  const pub = store.tables.news_articles[0].published_at;
+  assert.equal(pub, '2026-12-02T10:00:00.000Z');
+  [st] = await news.save(store, 'pro', {action: 'save', article: {...base, id: row.id, status: 'published', correction: 'Score corrigé.'}}, Date.parse('2026-12-03T10:00:00Z'));
+  assert.equal(store.tables.news_articles[0].published_at, pub, 'une correction ne change pas la date de publication');
+  const [p0] = (await news.list(store, 'public')).articles;
+  assert.equal(p0.cover_url, null, 'image sans droits vérifiés masquée au public');
+  [st, out] = await news.save(store, 'pro', {action: 'save', article: {...base, id: row.id, status: 'published', cover_url: 'https://exemple.org/a.jpg', cover_rights_ok: true}});
+  assert.equal(st, 400); assert.match(out.error, /Crédit obligatoire/);
+  [st] = await news.save(store, 'pro', {action: 'delete', id: row.id});
+  assert.equal(st, 200); assert.equal(store.tables.news_articles.length, 0);
+  // Mise en forme : HTML saisi échappé, liens https/http seulement.
+  const html = renderBody('## Titre <b>\n\nPara **gras** et *ital* <script>x</script>\n\n- a\n- [lien](https://exemple.org) [js](javascript:alert(1))\n\n> citation');
+  assert.ok(html.includes('<h3>Titre &lt;b&gt;</h3>')); assert.ok(html.includes('<strong>gras</strong>')); assert.ok(html.includes('<em>ital</em>'));
+  assert.ok(!html.includes('<script>')); assert.ok(html.includes('href="https://exemple.org/"')); assert.ok(!html.includes('javascript:'));
+  assert.ok(html.includes('<ul><li>a</li>')); assert.ok(html.includes('<blockquote>citation</blockquote>'));
+  assert.deepEqual(localized({title_fr: 'Bonjour', title_ar: ''}, 'title'), ['Bonjour', 'fr']);
   n++;
 }
 console.log(`${n} tests unitaires OK`);

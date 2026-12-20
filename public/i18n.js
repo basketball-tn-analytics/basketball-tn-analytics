@@ -10,7 +10,7 @@ export const AR = {
   // En-têtes visuels
   'victoires de suite': 'انتصارات متتالية', 'Meilleure attaque': 'أفضل هجوم', 'Meilleure défense': 'أفضل دفاع', 'Rang': 'المركز', 'Bilan': 'الحصيلة', 'PTS marqués': 'النقاط المسجّلة', 'PTS encaissés': 'النقاط المقبولة', 'Différentiel': 'الفارق', 'Meilleur marqueur de l’équipe': 'أفضل مسجّل في الفريق', 'Top 10 marqueurs': 'أفضل 10 مسجّلين', 'Double-double': 'دبل-دبل', 'Record': 'الرقم القياسي', 'Terminé': 'انتهت',
   // Navigation et en-tête
-  'La journée': 'الجولة', 'Classement': 'الترتيب', 'Stats': 'الإحصائيات', 'Leaders': 'المتصدرون', 'Joueurs': 'اللاعبون',
+  'La journée': 'الجولة', 'Actualités': 'الأخبار', 'Classement': 'الترتيب', 'Stats': 'الإحصائيات', 'Leaders': 'المتصدرون', 'Joueurs': 'اللاعبون',
   'Équipes': 'الفرق', 'Matchs': 'المباريات', 'Scouting': 'تحليل المنافس', 'Coaching': 'التدريب', 'Impact collectif': 'التأثير الجماعي',
   'Lexique': 'المعجم', 'Méthode': 'المنهجية', 'Accès public': 'دخول عام', 'Espace pro': 'الفضاء المهني', 'Déconnexion': 'خروج',
   'Validation joueurs': 'التحقق من اللاعبين', 'Fans': 'المشجعون', 'Espace fans': 'فضاء المشجعين',
@@ -35,7 +35,7 @@ export const AR = {
   'Se connecter à l’espace pro': 'الدخول إلى الفضاء المهني', 'Retour aux stats publiques': 'العودة إلى الإحصائيات العامة',
   'Accéder à l’espace pro': 'الدخول إلى الفضاء المهني', 'Mot de passe de l\'espace': 'كلمة المرور',
   // Fiches joueurs et équipes
-  'Administration': 'الإدارة', 'Fiche du club': 'بطاقة النادي', 'Fiche du joueur': 'بطاقة اللاعب', 'Ville': 'المدينة', 'Fondation': 'التأسيس', 'Salle': 'القاعة', 'Couleurs': 'الألوان',
+  'Administration': 'الإدارة', 'Rédaction': 'التحرير', 'Fiche du club': 'بطاقة النادي', 'Fiche du joueur': 'بطاقة اللاعب', 'Ville': 'المدينة', 'Fondation': 'التأسيس', 'Salle': 'القاعة', 'Couleurs': 'الألوان',
   'Site officiel': 'الموقع الرسمي', 'Wikipédia': 'ويكيبيديا', 'Logo': 'شعار', 'Poste': 'المركز', 'Taille': 'الطول', 'Poids': 'الوزن', 'Naissance': 'الولادة',
   'Nationalité': 'الجنسية', 'Main': 'اليد', 'droitier': 'أيمن', 'gaucher': 'أعسر', 'ans': 'سنة', 'Sources': 'المصادر',
   'Transferts': 'الانتقالات', 'International': 'دولي', 'Palmarès': 'الألقاب', 'Carrière': 'المسيرة', 'Autres faits': 'معلومات أخرى',
@@ -85,7 +85,7 @@ export const EN = {
   // En-têtes visuels
   'victoires de suite': 'wins in a row', 'Meilleure attaque': 'Best offense', 'Meilleure défense': 'Best defense', 'Rang': 'Rank', 'Bilan': 'Record', 'PTS marqués': 'PTS scored', 'PTS encaissés': 'PTS allowed', 'Différentiel': 'Differential', 'Meilleur marqueur de l’équipe': 'Team top scorer', 'Top 10 marqueurs': 'Top 10 scorers', 'Double-double': 'Double-double', 'Record': 'Season high', 'Terminé': 'Final',
   // Navigation et en-tête
-  'La journée': 'Matchday', 'Classement': 'Standings', 'Stats': 'Stats', 'Leaders': 'Leaders', 'Joueurs': 'Players',
+  'La journée': 'Matchday', 'Actualités': 'News', 'Classement': 'Standings', 'Stats': 'Stats', 'Leaders': 'Leaders', 'Joueurs': 'Players',
   'Équipes': 'Teams', 'Matchs': 'Games', 'Scouting': 'Scouting', 'Coaching': 'Coaching', 'Impact collectif': 'Team impact',
   'Lexique': 'Glossary', 'Méthode': 'Methodology', 'Accès public': 'Public access', 'Espace pro': 'Pro area', 'Déconnexion': 'Log out',
   'Validation joueurs': 'Player validation', 'Fans': 'Fans', 'Espace fans': 'Fan zone',
@@ -110,7 +110,7 @@ export const EN = {
   'Se connecter à l’espace pro': 'Log in to the pro area', 'Retour aux stats publiques': 'Back to public stats',
   'Accéder à l’espace pro': 'Enter the pro area', 'Mot de passe de l\'espace': 'Password',
   // Fiches joueurs et équipes
-  'Administration': 'Admin', 'Fiche du club': 'Club profile', 'Fiche du joueur': 'Player profile', 'Ville': 'City', 'Fondation': 'Founded', 'Salle': 'Arena', 'Couleurs': 'Colours',
+  'Administration': 'Admin', 'Rédaction': 'Newsroom', 'Fiche du club': 'Club profile', 'Fiche du joueur': 'Player profile', 'Ville': 'City', 'Fondation': 'Founded', 'Salle': 'Arena', 'Couleurs': 'Colours',
   'Site officiel': 'Official website', 'Wikipédia': 'Wikipedia', 'Logo': 'Logo', 'Poste': 'Position', 'Taille': 'Height', 'Poids': 'Weight', 'Naissance': 'Born',
   'Nationalité': 'Nationality', 'Main': 'Hand', 'droitier': 'right-handed', 'gaucher': 'left-handed', 'ans': 'years old', 'Sources': 'Sources',
   'Transferts': 'Transfers', 'International': 'International', 'Palmarès': 'Honours', 'Carrière': 'Career', 'Autres faits': 'Other facts',
