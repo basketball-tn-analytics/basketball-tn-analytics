@@ -107,3 +107,24 @@ export function roundCounts(day, round) {
   return {cards: cs.length, scored: cs.filter(c => SCORED.has(c.status)).length, verified: cs.filter(c => c.status === 'verified').length,
     pending: cs.filter(c => c.status === 'pending').length, scheduled: cs.filter(c => c.status === 'scheduled').length};
 }
+
+// Affiche mise en avant d'une journée (plan #56, validé par ChatGPT) : club suivi présent dans la journée,
+// sinon prochaine affiche ouverte (la plus proche), sinon plus petit écart final sur une feuille validée
+// (égalité : date puis identifiant). Retourne la carte et la raison du choix, ou null.
+export function pickFeatured(cards, {fav = null, now} = {}) {
+  if (!cards?.length) return null;
+  const when = c => Date.parse(c.tipoff_at ?? (c.played_on ? c.played_on + 'T12:00:00Z' : '')) || Infinity;
+  if (fav) {
+    const f = cards.filter(c => c.home_team === fav || c.away_team === fav).sort((a, b) => when(a) - when(b))[0];
+    if (f) return {card: f, reason: 'fav'};
+  }
+  const open = cards.filter(c => c.status === 'scheduled' && (!Number.isFinite(now) || when(c) > now)).sort((a, b) => when(a) - when(b))[0];
+  if (open) return {card: open, reason: 'next'};
+  // Plus petit écart : feuilles validées d'abord, sinon feuilles importées non encore validées.
+  const closest = status => cards.filter(c => c.status === status && Number.isFinite(c.home_score) && Number.isFinite(c.away_score))
+    .sort((a, b) => Math.abs(a.home_score - a.away_score) - Math.abs(b.home_score - b.away_score) || when(a) - when(b) || String(a.match_id).localeCompare(String(b.match_id), undefined, {numeric: true}))[0];
+  const v = closest('verified');
+  if (v) return {card: v, reason: 'closest'};
+  const f = closest('final');
+  return f ? {card: f, reason: 'closest-final'} : null;
+}

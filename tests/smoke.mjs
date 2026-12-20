@@ -43,6 +43,18 @@ const clubDeps = {store: clubStore, auth: {
 }};
 clubStore.tables.organizations.push({id: '00000000-0000-4000-8000-0000000000aa', name: 'Club fictif', kind: 'club', team_code: 'JSK', plan: 'essentiel', seats: 3, starts_on: '2020-01-01', ends_on: null, active: true});
 clubStore.tables.memberships.push({org_id: '00000000-0000-4000-8000-0000000000aa', user_id: clubUser.id, role: 'entraineur'});
+// Filtres de l'accueil repliés dans <details> : on les ouvre avant de choisir.
+async function pick(page, sel, v) {
+  await page.$$eval('details.filters-fold', d => d.forEach(x => { x.open = true; }));
+  return page.selectOption(sel, v);
+}
+// Onglet par la navigation visible : en-tête sur grand écran, barre du bas puis « Plus » sur téléphone.
+async function goTab(page, k) {
+  if (await page.isVisible(`#tabs [data-tab="${k}"]`)) return page.click(`#tabs [data-tab="${k}"]`);
+  if (await page.isVisible(`#bottom-nav [data-nav="${k}"]`)) return page.click(`#bottom-nav [data-nav="${k}"]`);
+  await page.click('#bottom-nav [data-nav="more"]');
+  await page.click(`#more-sheet [data-more="${k}"]`);
+}
 const types = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'};
 const server = http.createServer(async (req, res) => {
   const pro = req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
@@ -122,17 +134,52 @@ try {
     // Le 401 du test « mauvais mot de passe » est attendu.
     page.on('console', m => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });
     await page.goto(base);
+    // Accès public fermé (401) : état privé explicite, aucun outil de navigation affiché.
+    await page.waitForSelector('#private-note:not([hidden])', {timeout: 5000}).catch(() => fail(`${viewport.width}px · état privé : message absent`));
+    if (await page.isVisible('#bottom-nav') || await page.isVisible('#tabs')) fail(`${viewport.width}px · état privé : navigation visible`);
     await page.fill('#password', 'faux');
     await page.click('#login-form button');
     await page.waitForFunction(() => document.querySelector('#login-error').textContent.includes('incorrect'));
     await page.fill('#password', PASSWORD);
     await page.click('#login-form button');
     await page.waitForSelector('#dashboard:not([hidden])');
-    const tabs = await page.$$eval('[data-tab]', b => b.map(x => x.dataset.tab));
+    // Accueil supporters (lot 3) : bandeau + « À la une » d'abord, filtres repliés.
+    if (await page.isVisible('#private-note')) fail(`${viewport.width}px · état privé resté affiché après connexion`);
+    if (!(await page.$('.home-strip .hs-card'))) fail(`${viewport.width}px · accueil : bandeau de la journée absent`);
+    if (!(await page.$('.featured .ft-acts button, .featured .ft-acts a'))) fail(`${viewport.width}px · accueil : « À la une » sans action`);
+    if (await page.$eval('details.filters-fold', d => d.open).catch(() => true)) fail(`${viewport.width}px · accueil : filtres non repliés`);
+    if (viewport.width === 390) {
+      const box = await page.$eval('.home-strip .hs-card', c => { const r = c.getBoundingClientRect(); return r.bottom + scrollY; });
+      const nav = await page.$eval('#bottom-nav', n => n.getBoundingClientRect().height);
+      if (box > 844 - nav) fail(`${viewport.width}px · accueil : première carte sous la ligne de flottaison (${Math.round(box)}px)`);
+      if (!(await page.isVisible('#bottom-nav')) || await page.isVisible('#tabs')) fail(`${viewport.width}px · navigation du bas absente`);
+      if (!(await page.$('#bottom-nav [data-nav="home"].on'))) fail(`${viewport.width}px · navigation du bas : onglet actif absent`);
+      await page.click('#bottom-nav [data-nav="more"]');
+      if (!(await page.isVisible('#more-sheet [data-more="stats"]'))) fail(`${viewport.width}px · « Plus » : feuille non ouverte`);
+      await page.keyboard.press('Escape');
+      if (await page.isVisible('#more-sheet')) fail(`${viewport.width}px · « Plus » : Échap ne ferme pas`);
+      if (!(await page.evaluate(() => document.activeElement?.dataset?.nav === 'more'))) fail(`${viewport.width}px · « Plus » : focus non restauré`);
+    } else if (await page.isVisible('#bottom-nav')) fail(`${viewport.width}px · navigation du bas visible sur grand écran`);
+    if (shots) {
+      await page.screenshot({path: `${shots}/accueil-${viewport.width}.png`});
+      await page.screenshot({path: `${shots}/accueil-${viewport.width}-complet.png`, fullPage: true});
+      await page.click('[data-lang="ar"]'); await page.waitForTimeout(150);
+      await page.screenshot({path: `${shots}/accueil-${viewport.width}-ar.png`});
+      await page.screenshot({path: `${shots}/accueil-${viewport.width}-ar-complet.png`, fullPage: true});
+      await page.click('[data-lang="fr"]');
+    }
+    // Journée archivée : le classement affiché est celui d'aujourd'hui, et le titre le dit.
+    const rounds = await page.$$eval('#f-round option', o => o.map(x => x.value).filter(Boolean)).catch(() => []);
+    if (rounds.length > 1) {
+      await pick(page, '#f-round', String(Math.min(...rounds.map(Number))));
+      if (!/Classement actuel/.test(await page.textContent('#content'))) fail(`${viewport.width}px · accueil : « Classement actuel » absent sur une journée archivée`);
+      await pick(page, '#f-round', '');
+    }
+    const tabs = await page.$$eval('#tabs [data-tab]', b => b.map(x => x.dataset.tab));
     const navLinks = await page.$$eval('.validation-link', l => l.map(x => x.textContent));
     if (new Set(navLinks).size !== navLinks.length) fail(`${viewport.width}px · liens d'en-tête en double : ${navLinks.join(', ')}`);
     for (const tab of tabs) {
-      await page.click(`[data-tab="${tab}"]`);
+      await goTab(page, tab);
       await page.waitForTimeout(120);
       const text = await page.textContent('#content');
       if (/NaN|undefined|Infinity|\[object/.test(text)) fail(`${viewport.width}px · ${tab} : valeur invalide affichée`);
@@ -140,7 +187,7 @@ try {
       // Parcourt les premières options de chaque filtre.
       for (const id of await page.$$eval('#filters select', s => s.map(x => x.id))) {
         const values = await page.$$eval(`#${id} option`, o => o.filter(x => !x.disabled).map(x => x.value)).catch(() => []);
-        for (const v of values.slice(0, 3)) { if (await page.$(`#${id}`)) await page.selectOption(`#${id}`, v); }
+        for (const v of values.slice(0, 3)) { if (await page.$(`#${id}`)) { await pick(page, `#${id}`, v); } }
       }
       const t2 = await page.textContent('#content');
       if (/NaN|undefined|Infinity|\[object/.test(t2)) fail(`${viewport.width}px · ${tab} (après filtres) : valeur invalide affichée`);
@@ -149,13 +196,13 @@ try {
     }
     // Habillage visuel : en-tête héros (équipe, joueur), blason du match, médailles des leaders.
     for (const [tabName, sel] of [['team', '.hero-card .crest'], ['player', '.hero-card .crest'], ['game', '.sb-card .crest'], ['leader', '.rank .medal'], ['standings', 'table.standings .medal']]) {
-      await page.click(`[data-tab="${tabName}"]`);
+      await goTab(page, tabName);
       if (!(await page.$(sel))) fail(`${viewport.width}px · ${tabName} : habillage visuel absent (${sel})`);
       const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (ov > 1) fail(`${viewport.width}px · ${tabName} : débordement horizontal de ${ov}px`);
     }
     // Tableau des scores façon NBA : bandeau des journées, cartes, masquer les scores, fiche puis retour.
-    await page.click('[data-tab="game"]');
+    await goTab(page, 'game');
     if ((await page.$$('.round-strip button')).length < 2) fail(`${viewport.width}px · matchs : bandeau des journées absent`);
     await page.click('.round-strip button:first-child');
     if (!(await page.$eval('.round-strip button:first-child', b => b.classList.contains('on')))) fail(`${viewport.width}px · matchs : changement de journée inopérant`);
@@ -216,36 +263,36 @@ try {
       await page.waitForSelector('.sb-card.upcoming', {timeout: 5000}).catch(() => fail(`${viewport.width}px · historique : retour au tableau des scores inopérant`));
       await page.goForward();
       await page.waitForSelector('#fx-fx-seed', {timeout: 5000}).catch(() => fail(`${viewport.width}px · historique : avance vers l'espace fans inopérante`));
-      await page.click('[data-tab="game"]');
+      await goTab(page, 'game');
     }
     { const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (ov > 1) fail(`${viewport.width}px · matchs : débordement horizontal de ${ov}px`); }
     // Logo devant le code dans le classement.
-    await page.click('[data-tab="standings"]');
+    await goTab(page, 'standings');
     if (!(await page.$('table.standings img.team-logo[src*="logo-ok"]'))) fail(`${viewport.width}px · classement : logo JSK absent`);
     if (await page.$('img[src*="logo-cache"]')) fail(`${viewport.width}px · classement : logo non vérifié affiché`);
     // Fiche du club : logo sans légende de crédit (choix de l'utilisateur).
-    await page.click('[data-tab="team"]');
+    await goTab(page, 'team');
     await page.waitForSelector('.profile-panel', {timeout: 5000}).catch(() => {});
     if (await page.$('.profile-panel figcaption')) fail(`${viewport.width}px · fiche club : crédit du logo affiché`);
     // Le panneau ACP/clusters est servi par /api/models et ne doit pas tomber en erreur.
-    await page.click('[data-tab="team"]');
+    await goTab(page, 'team');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Profils de jeu') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`${viewport.width}px · ACP : calcul jamais terminé`));
     const dnaText = await page.textContent('#content');
     if (dnaText.includes('n’a pas abouti')) fail(`${viewport.width}px · ACP : erreur de l'endpoint`);
     if (!/Clusters de matchs|Données insuffisantes/.test(dnaText)) fail(`${viewport.width}px · ACP : résultat absent`);
     // Profils joueurs (ACP/clusters) : même contrat, puis k imposé via le filtre.
-    await page.click('[data-tab="player"]');
+    await goTab(page, 'player');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Profils joueurs') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`${viewport.width}px · ACP joueurs : calcul jamais terminé`));
     const pText = await page.textContent('#content');
     if (pText.includes('n’a pas abouti')) fail(`${viewport.width}px · ACP joueurs : erreur de l'endpoint`);
     if (!/Clusters de joueurs|Données insuffisantes/.test(pText)) fail(`${viewport.width}px · ACP joueurs : résultat absent`);
     if (/NaN|undefined|Infinity/.test(pText)) fail(`${viewport.width}px · ACP joueurs : valeur invalide`);
-    await page.selectOption('#f-pdnaK', '4');
+    await pick(page, '#f-pdnaK', '4');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('k = 4') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`${viewport.width}px · ACP joueurs : k imposé non appliqué`));
-    await page.selectOption('#f-pdnaK', '');
+    await pick(page, '#f-pdnaK', '');
     // Probabilité avant match : validation (Coaching) et duel (Scouting) servis par /api/models.
     for (const [tabName, needle] of [['coach', 'validation'], ['scout', 'hypothèse']]) {
-      await page.click(`[data-tab="${tabName}"]`);
+      await goTab(page, tabName);
       await page.waitForFunction(() => !document.querySelector('#content').textContent.includes('Calcul en cours'), null, {timeout: 10000}).catch(() => fail(`${viewport.width}px · ${tabName} : prédiction jamais calculée`));
       const t = await page.textContent('#content');
       if (!t.includes('Probabilité avant match · ' + needle)) fail(`${viewport.width}px · ${tabName} : panneau de probabilité absent`);
@@ -253,15 +300,15 @@ try {
       if (/NaN|undefined|Infinity/.test(t)) fail(`${viewport.width}px · ${tabName} : valeur invalide dans la prédiction`);
     }
     // Facteurs de victoire (Coaching) : modèle servi par /api/models, leviers de l'équipe choisie.
-    await page.click('[data-tab="coach"]');
+    await goTab(page, 'coach');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Facteurs de victoire') && !t.includes('Calcul en cours'); }, null, {timeout: 15000}).catch(() => fail(`${viewport.width}px · facteurs de victoire : calcul jamais terminé`));
     const wfText = await page.textContent('#content');
     if (wfText.includes('n’a pas abouti')) fail(`${viewport.width}px · facteurs de victoire : erreur de l'endpoint`);
     if (!/Ton plus gros levier|Données insuffisantes/.test(wfText)) fail(`${viewport.width}px · facteurs de victoire : résultat absent`);
     if (/NaN|undefined|Infinity/.test(wfText)) fail(`${viewport.width}px · facteurs de victoire : valeur invalide`);
     // Espace fans : vote MVP, équipe type (5 joueurs), pronostic, puis ajout d'un match au calendrier (pro).
-    await page.click('[data-tab="fans"]');
-    await page.selectOption('#f-fanRound', {index: 0}).catch(() => fail(`${viewport.width}px · fans : filtre Journée absent`));
+    await goTab(page, 'fans');
+    await pick(page, '#f-fanRound', {index: 0}).catch(() => fail(`${viewport.width}px · fans : filtre Journée absent`));
     await page.waitForSelector('form[data-fan-form="mvp"]', {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : formulaire MVP absent`));
     if (await page.$('form[data-fan-form="mvp"]')) {
       await page.click('form[data-fan-form="mvp"] .fan-cand');
@@ -299,7 +346,7 @@ try {
     if (/NaN|undefined|Infinity|\[object/.test(fansText)) fail(`${viewport.width}px · fans : valeur invalide affichée`);
     if (viewport.width > 1000) {
       await page.fill('#fx-round', '26');
-      await page.selectOption('#fx-home', 'USM'); await page.selectOption('#fx-away', 'CA');
+      await pick(page, '#fx-home', 'USM'); await pick(page, '#fx-away', 'CA');
       await page.fill('#fx-time', '2027-01-09T18:00');
       await page.click('form[data-fan-form="fixture"] button[type=submit]');
       await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Match ajouté'), null, {timeout: 5000}).catch(() => fail('fans : ajout au calendrier impossible'));
@@ -340,12 +387,12 @@ try {
       if (aw > 1) fail(`${viewport.width}px · admin : débordement horizontal de ${aw}px`);
       await admin.close();
       await page.reload(); await page.fill('#password', PASSWORD); await page.click('#login-form button'); await page.waitForSelector('#dashboard:not([hidden])');
-      await page.click('[data-tab="team"]'); await page.selectOption('#f-team', 'JSK');
+      await goTab(page, 'team'); await pick(page, '#f-team', 'JSK');
       await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Fait de test'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fiche club absente de l'onglet Équipes`));
       if (!(await page.$('.profile-panel img'))) fail(`${viewport.width}px · logo absent en pro`);
     }
     // L'état est conservé dans l'URL.
-    await page.click('[data-tab="stats"]');
+    await goTab(page, 'stats');
     if (!(await page.evaluate(() => location.hash)).includes('tab=stats')) fail('état non conservé dans l’URL');
     // Sélecteur de compétition : Pro A active, compétition sans match proposée « bientôt » mais désactivée.
     const comp = await page.evaluate(() => [...document.querySelectorAll('#f-competition option')].map(o => [o.value, o.disabled]));
@@ -372,7 +419,7 @@ try {
     if (locked !== 'coach,collective,scout') fail(`public ${viewport.width}px : onglets verrouillés inattendus (${locked})`);
     // Première visite de l’espace fans, avant la mise en cache des choix.
     {
-      await page.click('[data-tab="game"]');
+      await goTab(page, 'game');
       await page.click('[data-round-pick="25"]', {timeout: 5000});
       // Faire arriver la réponse personnelle après le premier choix pour reproduire le second rendu.
       let release;
@@ -391,7 +438,7 @@ try {
       } finally { release(); }
     }
     for (const tab of await page.$$eval('[data-tab]', b => b.map(x => x.dataset.tab))) {
-      await page.click(`[data-tab="${tab}"]`);
+      await goTab(page, tab);
       await page.waitForTimeout(120);
       const text = await page.textContent('#content');
       const isLocked = ['coach', 'collective', 'scout'].includes(tab);
@@ -408,32 +455,32 @@ try {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (overflow > 1) fail(`public ${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
     }
-    await page.click('[data-tab="team"]'); await page.selectOption('#f-team', 'JSK');
+    await goTab(page, 'team'); await pick(page, '#f-team', 'JSK');
     await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Fait de test'), null, {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · fiche club absente`));
     if (await page.$('.profile-panel img')) fail(`public ${viewport.width}px · logo sans droits vérifiés affiché`);
-    await page.click('[data-tab="fans"]');
+    await goTab(page, 'fans');
     await page.waitForSelector('form[data-fan-form="predict"]', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · fans : pronostics absents`));
     if ((await page.textContent('#content')).includes('Calendrier des matchs à venir')) fail(`public ${viewport.width}px · fans : calendrier pro visible en public`);
     const fxStatus = await page.evaluate(() => fetch('/api/fans', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Fan-Id': 'f'.repeat(32)}, body: JSON.stringify({action: 'fixture', season: '2026-2027', round_no: 40, home_team: 'JSK', away_team: 'CA', tipoff_at: '2027-02-01T18:00:00+01:00'})}).then(r => r.status));
     if (fxStatus !== 401) fail(`public ${viewport.width}px : calendrier modifiable sans mot de passe (${fxStatus})`);
-    await page.click('[data-tab="team"]');
+    await goTab(page, 'team');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Profils de jeu') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`public ${viewport.width}px · ACP : calcul jamais terminé`));
     // Accueil : carte partageable (téléchargée en headless) et lien vers la fiche du match.
-    await page.click('[data-tab="home"]');
+    await goTab(page, 'home');
     if (await page.$('[data-share="top"]')) fail(`public ${viewport.width}px : partage proposé pour un Top 5 vide`);
-    await page.selectOption('#f-round', '23');
+    await pick(page, '#f-round', '23');
     const [dl] = await Promise.all([page.waitForEvent('download', {timeout: 8000}).catch(() => null), page.click('[data-share="top"]')]);
     if (!dl || !/\.png$/.test(dl.suggestedFilename())) fail(`public ${viewport.width}px : carte « Top 5 » non générée`);
     else { const size = (await fs.promises.stat(await dl.path())).size; if (size < 20000) fail(`public ${viewport.width}px : carte « Top 5 » vide (${size} o)`); }
-    await page.click('[data-tab="player"]');
+    await goTab(page, 'player');
     const [pdl] = await Promise.all([page.waitForEvent('download', {timeout: 8000}).catch(() => null), page.click('[data-share="player"]')]);
     if (!pdl) fail(`public ${viewport.width}px : carte joueur non générée`);
-    await page.click('[data-tab="home"]');
+    await goTab(page, 'home');
     await page.click('[data-game]');
     if (!(await page.evaluate(() => location.hash)).includes('tab=game')) fail(`public ${viewport.width}px : lien « Fiche du match » inopérant`);
     const status = await page.evaluate(() => fetch('/api/models?kind=win-factors&season=2026-2027').then(r => r.status));
     if (status !== 401) fail(`public ${viewport.width}px : facteurs de victoire servis sans mot de passe (${status})`);
-    await page.click('[data-tab="coach"]');
+    await goTab(page, 'coach');
     await page.click('[data-pro-login]');
     await page.waitForSelector('#login:not([hidden])');
     if (!(await page.isVisible('#login-back'))) fail(`public ${viewport.width}px : bouton retour absent`);
@@ -443,7 +490,7 @@ try {
     await page.fill('#password', PASSWORD);
     await page.click('#login-form button[type=submit]');
     await page.waitForFunction(() => document.querySelector('#access-badge').textContent === 'Espace pro', null, {timeout: 5000}).catch(() => fail(`public ${viewport.width}px : connexion pro impossible`));
-    await page.click('[data-tab="coach"]');
+    await goTab(page, 'coach');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Facteurs de victoire') && !t.includes('Calcul en cours'); }, null, {timeout: 15000}).catch(() => fail(`public ${viewport.width}px : Coaching indisponible après connexion`));
     await page.click('#logout');
     await page.waitForFunction(() => document.querySelector('#access-badge').textContent === 'Accès public', null, {timeout: 5000}).catch(() => fail(`public ${viewport.width}px : pas de retour à l'espace public après déconnexion`));
@@ -452,21 +499,21 @@ try {
     if ((await page.getAttribute('html', 'dir')) !== 'rtl') fail(`public ${viewport.width}px : arabe sans sens droite à gauche`);
     if ((await page.textContent('[data-tab="home"]')) !== 'الجولة') fail(`public ${viewport.width}px : navigation non traduite`);
     for (const tab of ['home', 'standings', 'method', 'coach', 'fans']) {
-      await page.click(`[data-tab="${tab}"]`);
+      await goTab(page, tab);
       await page.waitForTimeout(120);
       const text = await page.textContent('#content');
       if (/NaN|undefined|Infinity|\[object/.test(text)) fail(`arabe ${viewport.width}px · ${tab} : valeur invalide affichée`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (overflow > 1) fail(`arabe ${viewport.width}px · ${tab} : débordement horizontal de ${overflow}px`);
     }
-    await page.click('[data-tab="fans"]');
+    await goTab(page, 'fans');
     await page.waitForSelector('.fan-hero', {timeout: 5000}).catch(() => {});
     if (!(await page.textContent('#content')).includes('فضاء المشجعين')) fail(`arabe ${viewport.width}px · fans : onglet non traduit`);
     // Anglais : sens gauche à droite, navigation traduite, pas de débordement.
     await page.click('[data-lang="en"]');
     if ((await page.getAttribute('html', 'dir')) !== 'ltr' || (await page.textContent('[data-tab="home"]')) !== 'Matchday') fail(`public ${viewport.width}px : anglais non appliqué`);
     for (const tab of ['home', 'standings', 'method', 'coach', 'fans']) {
-      await page.click(`[data-tab="${tab}"]`);
+      await goTab(page, tab);
       await page.waitForTimeout(120);
       const text = await page.textContent('#content');
       if (/NaN|undefined|Infinity|\[object/.test(text)) fail(`anglais ${viewport.width}px · ${tab} : valeur invalide affichée`);
@@ -510,13 +557,13 @@ try {
     await page.click('#login-form button[type=submit]');
     await page.waitForSelector('#dashboard:not([hidden])', {timeout: 5000}).catch(() => fail('club : connexion impossible'));
     if ((await page.textContent('#access-badge')) !== 'Club fictif') fail('club : nom de l’organisation absent du badge');
-    for (const tb of ['home', 'standings', 'game']) { await page.click(`[data-tab="${tb}"]`); await page.waitForTimeout(100); if (await page.$('#content .ad-slot')) fail(`club : publicité affichée (${tb})`); }
+    for (const tb of ['home', 'standings', 'game']) { await goTab(page, tb); await page.waitForTimeout(100); if (await page.$('#content .ad-slot')) fail(`club : publicité affichée (${tb})`); }
     const locked = await page.$$eval('[data-tab].locked', b => b.map(x => x.dataset.tab).sort().join(','));
     if (locked !== 'coach') fail(`club : onglets verrouillés inattendus (${locked})`);
     if (await page.isVisible('.validation-link')) fail('club : liens d’administration visibles');
-    await page.click('[data-tab="coach"]');
+    await goTab(page, 'coach');
     if (!(await page.textContent('#content')).includes('Formule Performance')) fail('club : écran de formule absent sur Coaching');
-    await page.click('[data-tab="scout"]'); await page.waitForTimeout(150);
+    await goTab(page, 'scout'); await page.waitForTimeout(150);
     if ((await page.textContent('#content')).includes('réservé aux clubs')) fail('club : scouting verrouillé');
     await page.click('#access-badge');
     const acc = await page.textContent('#content');
