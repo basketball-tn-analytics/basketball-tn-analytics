@@ -502,3 +502,25 @@ table.standings .link-btn{text-decoration:none;color:inherit;display:inline-flex
 .club-tabs.match-tabs{grid-template-columns:repeat(5,minmax(max-content,1fr));margin:12px 0;background:var(--surface);border:1px solid var(--border);border-radius:8px}
 .club-tabs.match-tabs button{padding:0 10px}
 @media (max-width:760px){.club-tabs.match-tabs{margin:10px -12px;border-radius:0;border-inline:0}}
+/* Lot 5/6 · Recherche globale, dernières apparitions, joueurs suivis, comparateur. */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.icon-btn{display:inline-flex;align-items:center;gap:6px}.icon-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2}
+#search-backdrop:not([hidden]){position:fixed;inset:0;z-index:40;background:#0b1a3a59}
+#search-sheet:not([hidden]){position:fixed;z-index:41;top:8vh;left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));max-height:80vh;overflow:auto;background:#fff;border-radius:14px;padding:16px;box-shadow:0 20px 60px #0b1a3a40}
+.search-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.search-head h2{margin:0}
+#search-input{width:100%;min-height:46px;font-size:16px;margin:12px 0 8px;padding:0 12px;border:1px solid var(--border);border-radius:8px}
+#search-results{list-style:none;margin:0;padding:0}#search-results li.muted{padding:10px 4px}
+#search-results button{width:100%;display:flex;align-items:center;gap:10px;min-height:48px;background:none;border:0;border-bottom:1px solid var(--border);border-radius:0;text-align:start;color:var(--ink);box-shadow:none;padding:6px 4px;cursor:pointer}
+#search-results button span{display:grid}#search-results small{color:var(--muted);font-weight:500}
+#search-results button:hover,#search-results button:focus-visible{background:var(--navy-soft)}
+.ap-list{list-style:none;margin:0;padding:0}.ap-list li{border-bottom:1px solid var(--border)}
+.ap-open{width:100%;display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1.4fr);align-items:center;gap:8px;min-height:48px;background:none;border:0;border-radius:0;text-align:start;color:var(--ink);box-shadow:none;padding:6px 2px;cursor:pointer}
+.ap-open:hover,.ap-open:focus-visible{background:var(--navy-soft)}
+.ap-when{color:var(--muted);font-size:13px}.ap-opp{display:flex;align-items:center;gap:6px}.ap-line{font-variant-numeric:tabular-nums}
+.ap-dnp .ap-line,.ap-absent .ap-line,.ap-unknown .ap-line{color:var(--muted);font-style:italic}
+.ap-list.compact .ap-open{grid-template-columns:1fr;gap:2px}
+.fav-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}.fav-name{display:inline-flex;align-items:center;gap:6px;font-size:15px}
+.fav-none{display:flex;gap:8px;align-items:center;color:var(--muted)}
+.cmp-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}.cmp-tools button{min-height:44px}.cmp-note{color:var(--green);font-weight:600}
+.share-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.follow-note{max-width:40ch}
+@media (max-width:760px){.icon-btn span{display:none}.icon-btn{min-width:44px;min-height:44px;justify-content:center}.ap-open{grid-template-columns:1fr;gap:2px}}

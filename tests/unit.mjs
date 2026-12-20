@@ -7,6 +7,7 @@ import * as idn from '../pipeline/identity.mjs';
 import {coverage, reportUrl, methodScreen} from '../public/method.js';
 import {memoryStore} from './fan-store.mjs';
 import {roundSummary, evaluation} from '../public/home.js';
+import {appearances, toggleFavorite, search as globalSearch, fold} from '../public/appearances.js';
 import {project, phi} from '../public/projection.js';
 import {AR, EN, translateText, setTeamCodes} from '../public/i18n.js';
 import {UI} from '../public/i18n-ui.js';
@@ -1118,6 +1119,32 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.equal(benchPoints([...team, {played:true, starter:false, points:0}], 50).bench, 0);
   const numbers = [null, 8, 0, '00', 1].map(jersey=>({played:true, jersey}));
   assert.deepEqual(sortSheet(numbers,'jersey').map(r=>r.jersey), [0,'00',1,8,null]);
+  n++;
+}
+// Lot 5/6 : dernières apparitions, favoris locaux, recherche globale (données fictives).
+{
+  const M = (id, d, h, a, hs, as, verified = true) => ({id, played_on: d, round_no: id, home_team: h, away_team: a, home_score: hs, away_score: as, verified});
+  const ms = [M(1, '2026-10-01', 'AAA', 'BBB', 70, 60), M(2, '2026-10-08', 'CCC', 'AAA', 80, 75), M(3, '2026-10-15', 'AAA', 'DDD', 66, 64), M(4, '2026-10-22', 'EEE', 'AAA', 50, 90), M(5, '2026-10-29', 'AAA', 'BBB', 70, 71, false), M(6, '2026-09-24', 'AAA', 'FFF', 60, 50)];
+  const rows = [{match_id: 2, seconds_played: 600, points: 0}, {match_id: 3, seconds_played: 0, points: 0}, {match_id: 4, seconds_played: null, points: 4}];
+  const ap = appearances({team: 'AAA', matches: ms, rows});
+  assert.deepEqual(ap.map(x => [x.match.id, x.kind]), [[4, 'unknown'], [3, 'dnp'], [2, 'played']], 'avant la 1re apparition : rien ; non validé exclu ; zéro réel joué distinct du non-entrant');
+  const gap = appearances({team: 'AAA', matches: ms, rows: [rows[0], rows[2]]});
+  assert.deepEqual(gap.map(x => x.kind), ['unknown', 'absent', 'played'], 'match validé sans ligne : absent, jamais de zéros');
+  assert.equal(gap[1].row, null);
+  assert.deepEqual([ap[2].opp, ap[2].home, ap[2].win], ['CCC', false, false]);
+  assert.deepEqual(appearances({team: 'AAA', matches: ms, rows: []}), [], 'favori sans données : liste vide');
+  assert.deepEqual(toggleFavorite(['a', 'b'], 'c'), ['c', 'a', 'b']);
+  assert.deepEqual(toggleFavorite(['a', 'b'], 'a'), ['b'], 'retrait du favori');
+  assert.deepEqual(toggleFavorite('cassé', 'a'), ['a']);
+  assert.equal(fold('  Éric  BÉNA '), 'eric bena');
+  const teams = [{code: 'AAA', name: 'Club Alpha'}, {code: 'BBB', name: 'Étoile Bêta'}];
+  const players = [{key: 'AAA:1', name: 'Karim Ben Salah', team: 'AAA'}, {key: 'BBB:2', name: 'Karim Ben Salah', team: 'BBB'}, {key: 'AAA:3', name: 'Sami Trabelsi', team: 'AAA'}];
+  const r = globalSearch({q: 'karim', teams, players, matches: ms});
+  assert.deepEqual(r.map(x => [x.type, x.sub, !!x.homonym]), [['player', 'AAA', true], ['player', 'BBB', true]], 'homonymes avec leur club');
+  assert.equal(globalSearch({q: 'etoile', teams, players, matches: ms})[0].key, 'BBB', 'nom accentué trouvé sans accent');
+  const ab = globalSearch({q: 'aaa bbb', teams, players, matches: ms});
+  assert.deepEqual(ab.map(x => x.key), ['5', '1'], 'match par sigles, le plus récent d’abord');
+  assert.equal(globalSearch({q: 'a', teams, players, matches: ms}).length, 0, 'au moins deux caractères');
   n++;
 }
 console.log(`${n} tests unitaires OK`);

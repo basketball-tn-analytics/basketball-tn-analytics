@@ -3,6 +3,7 @@ import {phaseLabel,comparePhases} from './phases.js';
 import {methodScreen,reportUrl} from './method.js';
 import {fansScreen,fanRounds,initFans,resetFans,fixturesState,fixtureWhen} from './fans.js';
 import {matchdayCards,pickRound,roundCounts,pickFeatured} from './matchday.js';
+import {appearances,toggleFavorite,search as globalSearch} from './appearances.js';
 import {VIEWS,periodSummary,matchLeaders,benchPoints,sortSheet,ratio as safeRatio} from './matchsheet.js';
 import {roundSummary} from './home.js';
 import {project} from './projection.js';
@@ -1033,7 +1034,7 @@ function render(){
      let rs=a.rs.slice().sort((x,y)=>m.matchMap.get(x.match_id).round_no-m.matchMap.get(y.match_id).round_no).slice(-Number(state.last));
      lead=playerHero(a,m);
      // Ordre : l'essentiel d'abord (stats, tendance, matchs), la fiche et l'analyse ensuite.
-     body='<div class="share-row">'+shareBtn('player')+'</div>'+panel('Performance par match',table(headers,[statRow(a)]))+
+     body='<div class="share-row">'+followPlayerBtn(a)+shareBtn('player')+'</div>'+panel('Performance par match',table(headers,[statRow(a)]))+appearancesPanel(a,m)+(b?compareTools():'')+
      '<div class="two">'+panel('Index de performance vs moyenne',field('reference','Référence',[opt('team','Équipe'),opt('league','Championnat')])+radar(a,null,base))+panel('Tendance des derniers matchs',field('trend','Indicateur',metrics.map(([k,l])=>opt(k,l)))+field('last','Nombre de matchs',[opt('5'),opt('10'),opt('17')])+trend([{name:a.name,color:clubColor(a.team),values:rs.map(r=>stats([r])[state.trend])}],rs.map(r=>'J'+m.matchMap.get(r.match_id).round_no),state.trend))+'</div>'+
      panel('Game log · '+a.name,playerGameLog(a,m))+playerProfilePanel(a.linked?a.key.slice(a.team.length+1):null,a.name)+panel('Splits',playerSplits(a,m))+
      (b?'<div class="two">'+panel('Comparaison des joueurs',compare(a,b))+panel('Index comparatif (moyenne ligue)',radar(a,b,stats(m.prs)))+'</div>':'')+
@@ -1165,6 +1166,54 @@ function recordsPanel(m,team,title){
  const line=(label,v,g,who,club)=>'<button type="button" class="rec" data-game="'+esc(g.id)+'" style="--club:'+clubColor(club)+'"><span class="rec-v">'+esc(v)+'</span><span class="rec-l"><small>'+esc(label)+'</small><b>'+esc(who)+'</b><em>J'+esc(g.round_no)+' · '+esc(g.home_team)+' '+esc(g.home_score)+'–'+esc(g.away_score)+' '+esc(g.away_team)+'</em></span>'+crest(club,'xs')+'</button>';
  return panel(title,'<div class="records">'+rs.map(x=>line(x.label,x.v,m.matchMap.get(x.r.match_id),x.r.name,x.r.team_code)).join('')+tr.map(x=>line(x.label,(x.key==='win'?'+':'')+x.v,x.g,x.team,x.team)).join('')+'</div><p class="muted">'+esc(t('Meilleure performance sur un match, feuilles validées et filtres en cours. Touchez une ligne pour ouvrir le match.'))+'</p>');
 }
+// ---- Lot 5/6 : dernières apparitions, joueurs suivis, comparateur partageable, recherche ----
+const FAV_PLAYERS='btn-fav-players';
+const favPlayers=()=>{try{const x=JSON.parse(localStorage.getItem(FAV_PLAYERS)||'[]');return Array.isArray(x)?x.filter(k=>typeof k==='string'):[]}catch{return []}};
+function followPlayerBtn(a){
+ if(!a.linked)return '<small class="muted follow-note">'+esc(t('Identité pas encore stabilisée : ce joueur ne peut pas être suivi.'))+'</small>';
+ const on=favPlayers().includes(a.key);
+ return '<button type="button" class="'+(on?'secondary':'')+'" data-follow-player="'+esc(a.key)+'" aria-pressed="'+on+'">'+esc(t(on?'Joueur suivi ✓':'Suivre ce joueur'))+'</button>';
+}
+function apLine(x){
+ const r=x.row,g=x.match,res=x.win==null?'':'<span class="res '+(x.win?'w':'l')+'">'+esc(t(x.win?'V':'D'))+'</span> <bdi>'+esc(x.pf)+'–'+esc(x.pa)+'</bdi>';
+ const line=x.kind==='played'?'<b><bdi>'+esc(r.points??'—')+'</bdi></b> '+esc(t('pts'))+' · <bdi>'+esc(add(r.off_rebounds,r.def_rebounds)??'—')+'</bdi> '+esc(t('reb'))+' · <bdi>'+esc(r.assists??'—')+'</bdi> '+esc(t('pd'))+' · <bdi>'+time(r.seconds_played)+'</bdi> min':
+  x.kind==='dnp'?esc(t('Sur la feuille, non entré en jeu')):x.kind==='unknown'?esc(t('Sur la feuille, temps de jeu non renseigné'))+(Number.isFinite(r.points)?' · <bdi>'+esc(r.points)+'</bdi> '+esc(t('pts')):''):esc(t('Absent de la feuille de match'));
+ return '<li class="ap-'+x.kind+'"><button type="button" class="ap-open" data-game="'+esc(g.id)+'"><span class="ap-when">J'+esc(g.round_no??'?')+(g.played_on?' · '+esc(frDay(g.played_on)):'')+'</span><span class="ap-opp">'+(x.home?'vs ':'@ ')+crest(x.opp,'xs')+'<b>'+esc(x.opp)+'</b> '+res+'</span><span class="ap-line">'+line+'</span></button></li>';
+}
+function appearancesPanel(a,m){
+ const ap=appearances({team:a.team,matches:m.matches,rows:a.rs,limit:8});
+ if(!ap.length)return '';
+ return panel('Dernières apparitions','<ol class="ap-list">'+ap.map(apLine).join('')+'</ol><p class="muted">'+esc(t('Feuilles validées de son équipe depuis sa première apparition. Absent de la feuille, non entré et zéro réel sont distingués ; une valeur manquante n’est jamais remplacée par zéro.'))+'</p>');
+}
+function favoritesPanel(m){
+ const keys=favPlayers();if(!keys.length)return '';
+ const items=keys.map(k=>{const p=m.players.find(x=>x.key===k);if(!p)return '<li class="fav-none"><span>'+esc(t('Joueur suivi sans feuille sur cette saison ou cette compétition.'))+'</span><button type="button" class="link-btn" data-follow-player="'+esc(k)+'">'+esc(t('Retirer'))+'</button></li>';
+  const x=appearances({team:p.team,matches:m.matches,rows:p.rs,limit:1})[0];
+  return '<li><button type="button" class="link-btn fav-name" data-open-player="'+esc(p.key)+'">'+crest(p.team,'xs')+esc(p.name)+'</button>'+(x?'<ol class="ap-list compact">'+apLine(x)+'</ol>':'<small class="muted">'+esc(t('Aucune feuille validée pour l’instant.'))+'</small>')+'</li>'}).join('');
+ return '<section class="panel favs"><div class="panel-head"><h2>'+esc(t('Mes joueurs suivis'))+'</h2><small class="muted">'+esc(t('Sur cet appareil'))+'</small></div><ul class="fav-list">'+items+'</ul></section>';
+}
+function compareTools(){return '<div class="cmp-tools" role="group" aria-label="'+esc(t('Comparateur'))+'"><button type="button" class="secondary" data-cmp="swap">'+esc(t('Inverser'))+'</button><button type="button" class="secondary" data-cmp="reset">'+esc(t('Réinitialiser'))+'</button><button type="button" class="secondary" data-cmp="copy">'+esc(t('Copier le lien'))+'</button><span class="cmp-note" role="status"></span></div>'}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-follow-player]');if(!b||!data)return;try{localStorage.setItem(FAV_PLAYERS,JSON.stringify(toggleFavorite(favPlayers(),b.dataset.followPlayer)))}catch{}const k=b.dataset.followPlayer;render();document.querySelector('[data-follow-player="'+CSS.escape(k)+'"]')?.focus()});
+function openPlayer(key){const p=model().players.find(x=>x.key===key);if(!p)return;state.team=p.team;state.player=p.key;state.opponent='';state.opponent2='';tab='player';render();scrollTo(0,0)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-open-player]');if(!b||!data)return;openPlayer(b.dataset.openPlayer)});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-cmp]');if(!b||!data)return;const k=b.dataset.cmp;
+ if(k==='swap'){const m=model(),o=m.players.find(x=>x.key===state.opponent);if(!o)return;const cur=state.player;state.player=o.key;state.team=o.team;state.opponent=cur===state.opponent2?'':cur;render();return}
+ if(k==='reset'){state.opponent='';state.opponent2='';render();return}
+ const note=b.parentElement.querySelector('.cmp-note');saveHash();try{await navigator.clipboard.writeText(location.href);note.textContent=t('Lien copié')}catch{note.textContent=t('Copie impossible : utilise l’adresse de la page.')}});
+// Recherche globale : clubs, joueurs et matchs publics de la saison et de la compétition affichées.
+function openSearch(){const sh=$('search-sheet');if(!sh||!data)return;sh.hidden=false;$('search-backdrop').hidden=false;$('search-btn')?.setAttribute('aria-expanded','true');const i=$('search-input');i.value='';$('search-results').innerHTML='<li class="muted">'+esc(t('Tape au moins deux lettres : sigle, nom de club ou de joueur.'))+'</li>';i.focus()}
+function closeSearch(back=true){const sh=$('search-sheet');if(!sh||sh.hidden)return;sh.hidden=true;$('search-backdrop').hidden=true;$('search-btn')?.setAttribute('aria-expanded','false');if(back)$('search-btn')?.focus()}
+function runSearch(){const m=model(),q=$('search-input').value;const rs=globalSearch({q,teams:data.teams.map(x=>({code:x.code,name:teamName(x.code)})),players:m.players.map(p=>({key:p.key,name:p.name,team:p.team})),matches:m.matches});
+ const kind={club:'Club',player:'Joueur',match:'Match'};
+ $('search-results').innerHTML=q.trim().length<2?'<li class="muted">'+esc(t('Tape au moins deux lettres : sigle, nom de club ou de joueur.'))+'</li>':rs.length?rs.map(r=>'<li><button type="button" data-sr-type="'+r.type+'" data-sr-key="'+esc(r.key)+'">'+(r.type==='match'?'':crest(r.type==='club'?r.key:r.team,'xs'))+'<span><b>'+esc(r.label)+'</b><small>'+esc(t(kind[r.type]))+(r.sub?' · '+esc(r.sub):'')+(r.homonym?' · '+esc(t('homonyme')):'')+'</small></span></button></li>').join(''):'<li class="muted">'+esc(t('Aucun résultat.'))+'</li>'}
+document.addEventListener('input',e=>{if(e.target.id==='search-input')runSearch()});
+document.addEventListener('click',e=>{if(e.target.closest('#search-btn')){openSearch();return}if(e.target.closest('#search-backdrop')||e.target.closest('#search-close')){closeSearch();return}
+ const r=e.target.closest('[data-sr-type]');if(!r||!data)return;closeSearch(false);const k=r.dataset.srKey;
+ if(r.dataset.srType==='club'){state.team=k;state.opponent='';state.opponent2='';tab='team';render();scrollTo(0,0)}
+ else if(r.dataset.srType==='player')openPlayer(k);
+ else{tab='game';state.game=k;state.gameView='detail';state.team='all';render();scrollTo(0,0)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('search-sheet')&&!$('search-sheet').hidden)closeSearch()});
+
 const CLUB_SECS=[['overview','Vue d’ensemble'],['squad','Effectif'],['games','Matchs'],['stats','Statistiques'],['records','Records']];
 function clubTabs(){return '<nav class="match-tabs club-tabs" aria-label="'+esc(t('Sections du club'))+'">'+CLUB_SECS.map(([k,l])=>'<button type="button" data-csec="'+k+'"'+(k===state.csec?' aria-current="page" class="on"':'')+'>'+esc(t(l))+'</button>').join('')+'</nav>'}
 // Vue d'ensemble : suivi local, rang avec les voisins, cinq derniers résultats, prochain match.
@@ -1282,7 +1331,7 @@ function homeScreen(m){
  const fav=favTeam();
  const mini='<div class="table-wrap"><table class="mini-table"><thead><tr><th>#</th><th>'+t('Équipe')+'</th><th>'+t('V')+'</th><th>'+t('D')+'</th><th>%</th></tr></thead><tbody>'+table_.map((r,i)=>'<tr class="'+(i===3&&table_.length>4?'t4-cut':'')+(r.team===fav?' fav':'')+'"><td>'+(i+1)+'</td><td>'+teamTag(r.team)+'</td><td>'+r.w+'</td><td>'+r.l+'</td><td>'+esc(fmt(r.pct,3).replace(/^0/,''))+'</td></tr>').join('')+'</tbody></table></div>';
  const stTitle=archive?'Classement actuel':'Classement';
- return strip+featuredBlock(featured,table_,m)+
+ return strip+featuredBlock(featured,table_,m)+favoritesPanel(m)+
   '<div class="two"><section class="panel"><div class="panel-head"><h2>'+esc(t(stTitle))+'</h2>'+shareBtn('standings')+'</div>'+mini+(archive?'<p class="muted">'+esc(t('Classement à ce jour, pas à la date de cette journée.'))+'</p>':'')+'<p><a href="#tab=standings" data-goto="standings">'+t('Classement complet')+'</a></p></section>'+
   '<section class="panel"><div class="panel-head"><h2>'+t('Top 5 de la journée')+'</h2>'+(sm.top.length?shareBtn('top'):'')+'</div>'+leaders+top+'<p class="muted">'+t('Classés par évaluation FIBA (points + rebonds + passes + interceptions + contres − tirs manqués − pertes).')+'</p></section></div>'+
   duelBlock(featured,m)+
@@ -1321,6 +1370,7 @@ function applyLang(){
  $('login-back').textContent=t('Retour aux stats publiques');$('login-submit').textContent=t('Accéder à l’espace pro');$('password-label').textContent=t('Mot de passe');$('email-label').textContent=t('E-mail du compte');$('login-hint').textContent=t('Compte club, recruteur ou média : e-mail et mot de passe. Administrateur du site : mot de passe seul.');
  document.querySelector('.skip').textContent=t('Aller au contenu');
  const NAV={home:'Journée',game:'Matchs',standings:'Classement',team:'Clubs',more:'Plus'};document.querySelectorAll('#bottom-nav [data-nav]').forEach(b=>{b.querySelector('span').textContent=t(NAV[b.dataset.nav])});$('bottom-nav').setAttribute('aria-label',t('Navigation mobile'));
+ {const sb=$('search-btn'),lbl=t('Rechercher');sb.querySelector('span').textContent=lbl;sb.setAttribute('aria-label',lbl);$('search-title').textContent=lbl;$('search-close').textContent=t('Fermer');$('search-input').placeholder=t('Club, joueur ou match (ex. JSK, Ben…)');document.querySelector('label[for=search-input]').textContent=t('Club, joueur ou match')}
  $('private-note').textContent=t('Les statistiques publiques ne sont pas encore ouvertes. Cet espace est réservé aux comptes pro : connecte-toi ci-dessous.');
  translateDocument();
 }
