@@ -2,6 +2,7 @@
 // recap() : résumé du match en quelques phrases ; preview() : avant-match ; records() : meilleures performances.
 // Tous les textes passent par L({fr, ar, en}) : chaque phrase existe dans les trois langues.
 import {L} from './i18n.js';
+import {periodSummary} from './matchsheet.js';
 
 const n = v => Number.isFinite(v) ? v : 0;
 const reb = r => (Number.isFinite(r.off_rebounds) || Number.isFinite(r.def_rebounds)) ? n(r.off_rebounds) + n(r.def_rebounds) : null;
@@ -44,8 +45,9 @@ export function recap(g, {teamRows = [], playerRows = [], history = [], name = r
     : d >= 20 ? L({fr: `${W} domine largement ${Lo} (${ws}–${ls}, +${d}), ${where}.`, ar: `${W} يتفوّق بوضوح على ${Lo} (${ws}–${ls}، +${d})، ${where}.`, en: `${W} rout ${Lo} (${ws}–${ls}, +${d}) ${where}.`})
     : L({fr: `${W} bat ${Lo} ${ws}–${ls}, ${where}.`, ar: `${W} يفوز على ${Lo} ${ws}–${ls}، ${where}.`, en: `${W} beat ${Lo} ${ws}–${ls} ${where}.`}));
   // Déroulé : retour après la pause, ou quart-temps décisif.
-  const q = (g.periods ?? []).filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map(p => homeWin ? p : [p[1], p[0]]);
-  if (q.length >= 4) {
+  const ps = periodSummary(g);
+  if (ps?.complete) {
+    const q = ps.periods.map(p => homeWin ? [p.home, p.away] : [p.away, p.home]);
     const half = q.slice(0, 2).reduce((s, p) => s + p[0] - p[1], 0);
     if (half < 0) out.push(L({fr: `Mené de ${-half} point${-half > 1 ? 's' : ''} à la pause, ${W} a renversé le match.`, ar: `بعد تأخّره بـ ${-half} نقطة بين الشوطين، قلب ${W} النتيجة.`, en: `Down ${-half} at halftime, ${W} turned the game around.`}));
     else {

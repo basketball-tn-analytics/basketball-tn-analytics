@@ -189,12 +189,18 @@ try {
       if (!(await page.evaluate(id => document.activeElement?.dataset?.qp === id, qpId))) fail(`${viewport.width}px · fiche rapide : focus non restauré`);
       if (!(await page.$('[data-lcat="oreb"].on'))) fail(`${viewport.width}px · fiche rapide : catégorie perdue au retour`);
     }
+    // Les équipes changent de côté en arabe. Les scores par période doivent suivre le score final.
+    const periods = () => page.$$eval('.mh-periods span', els => els.map(el => el.lastChild.textContent.trim()));
+    const frPeriods = await periods();
+    await page.click('[data-lang="ar"]'); await page.click('[data-gview="summary"]');
+    const arPeriods = await periods();
+    if (!frPeriods.length || arPeriods.join('|') !== frPeriods.map(pair => pair.split('–').reverse().join('–')).join('|'))
+      fail(`${viewport.width}px · ordre des scores par quart en arabe`);
     if (shots && viewport.width === 390) {
-      await page.click('[data-lang="ar"]'); await page.click('[data-gview="summary"]');
       await page.screenshot({path: `${shots}/match-resume-390-ar.png`, fullPage: true});
       await page.click('[data-gview="leaders"]'); await page.screenshot({path: `${shots}/match-leaders-390-ar.png`, fullPage: true});
-      await page.click('[data-lang="fr"]');
     }
+    await page.click('[data-lang="fr"]');
     if (shots && viewport.width === 1400) { await page.click('[data-gview="leaders"]'); await page.screenshot({path: `${shots}/match-leaders-1400.png`, fullPage: true}); }
     await page.click('[data-gview="summary"]');
     await page.click('[data-board]');
@@ -364,6 +370,26 @@ try {
     if (await page.isVisible('.validation-link')) fail(`public ${viewport.width}px : lien Validation visible`);
     const locked = await page.$$eval('[data-tab].locked', b => b.map(x => x.dataset.tab).sort().join(','));
     if (locked !== 'coach,collective,scout') fail(`public ${viewport.width}px : onglets verrouillés inattendus (${locked})`);
+    // Première visite de l’espace fans, avant la mise en cache des choix.
+    {
+      await page.click('[data-tab="game"]');
+      await page.click('[data-round-pick="25"]', {timeout: 5000});
+      // Faire arriver la réponse personnelle après le premier choix pour reproduire le second rendu.
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      const mineURL = /\/api\/fans\?.*mine=1/;
+      await page.route(mineURL, async route => { await gate; await route.continue(); }, {times: 1});
+      try {
+        await page.click('.sb-card.upcoming [data-goto-fans]');
+        await page.waitForFunction(() => document.activeElement?.closest?.('#fx-fx-seed'), null, {timeout: 5000});
+        const choice = await page.waitForSelector('#fx-fx-seed input[value="away"]', {state:'attached', timeout:5000});
+        await choice.evaluate(el => {el.focus(); el.click();});
+        release();
+        await page.waitForFunction(el => !el.isConnected, choice, {timeout:5000});
+        if (!(await page.evaluate(() => document.activeElement?.matches('#fx-fx-seed input[value="away"]:checked'))))
+          fail(`${viewport.width}px · pronostic : choix ou focus perdu après la réponse personnelle`);
+      } finally { release(); }
+    }
     for (const tab of await page.$$eval('[data-tab]', b => b.map(x => x.dataset.tab))) {
       await page.click(`[data-tab="${tab}"]`);
       await page.waitForTimeout(120);

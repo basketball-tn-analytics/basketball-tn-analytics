@@ -1087,4 +1087,27 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.equal(ms.ratio(3, 0), null); assert.equal(ms.ratio(12, 40), 0.3);
   n++;
 }
+{
+  const {periodSummary, benchPoints, sortSheet} = await import('../public/matchsheet.js');
+  const {recap} = await import('../public/insights.js');
+  const g = {home_team:'AAA', away_team:'BBB', home_score:80, away_score:70,
+    periods:[[15,20], [15,18], [28,12], [22,20]]};
+  const hole = periodSummary({...g, periods:[g.periods[0], null, ...g.periods.slice(2)]});
+  assert.deepEqual(hole.periods.map(p=>p.label), ['Q1','Q3','Q4']);
+  assert.ok(hole.periods.every(p=>p.cum===null));
+  assert.deepEqual(hole.biggest, []);
+  assert.equal(periodSummary({...g, periods:[[80,70]]}).complete, false);
+  assert.equal(periodSummary({...g, periods:[[15,20],[15,18],[28,12],[21,20],[1,0]]}).complete, false);
+  assert.equal(periodSummary({...g, periods:[[15,20],[15,18],[28,12],[22,-1],[0,21]]}).complete, false);
+  assert.equal(periodSummary({...g, periods:{}}), null);
+  assert.deepEqual(recap({...g, home_score:79}), recap({...g, home_score:79, periods:[]}));
+  n++;
+  const team = Array.from({length:5}, () => ({played:true, starter:true, points:10}));
+  assert.equal(benchPoints([...team, {played:true, starter:false, points:-1}], 49), null);
+  assert.equal(benchPoints([...team, {played:false, starter:true, points:0}], 50), null);
+  assert.equal(benchPoints([...team, {played:true, starter:false, points:0}], 50).bench, 0);
+  const numbers = [null, 8, 0, '00', 1].map(jersey=>({played:true, jersey}));
+  assert.deepEqual(sortSheet(numbers,'jersey').map(r=>r.jersey), [0,'00',1,8,null]);
+  n++;
+}
 console.log(`${n} tests unitaires OK`);
