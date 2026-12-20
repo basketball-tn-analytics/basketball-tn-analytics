@@ -32,7 +32,7 @@ const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
 let networkDown=false,serverDown=false;
 let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:'',gview:'summary',lcat:'pts',lteam:'all',ssort:'points',sfull:'',qp:'',split:'all',csec:'overview',scat:'',article:'',nkind:''};
 const STATE0={...state};
-const titles={home:'La journée',news:'Actualités',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Équipes',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
+const titles={home:'La journée',news:'Actualités',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Clubs',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
 function stats(rs){
  const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
  const o={games:rs.length,seconds_played:mean(rs,'seconds_played'),reb:add(mean(rs,'off_rebounds'),mean(rs,'def_rebounds')),fg_pct:pct(add(fg2,fg3),add(fa2,fa3)),tp_pct:pct(fg3,fa3),ft_pct:pct(ft,fta),fg:div(add(fg2,fg3),rs.length),fga:div(add(fa2,fa3),rs.length),tp:div(fg3,rs.length),tpa:div(fa3,rs.length),ft:div(ft,rs.length),fta:div(fta,rs.length),fga_total:add(fa2,fa3),tpa_total:fa3,fta_total:fta};
@@ -986,8 +986,10 @@ function render(){
  syncAccess();
  queueMicrotask(()=>fillAds());
  queueMicrotask(()=>{const a=$('report-error');if(a)a.href=reportUrl(titles[tab],location.href)});
- $('coverage').textContent=lang==='en'?m.matches.length+' games · '+m.matches.filter(x=>x.verified).length+' complete box scores · player identities under review':lang==='ar'?m.matches.length+' مباراة · '+m.matches.filter(x=>x.verified).length+' ورقة إحصائيات كاملة · توحيد هويات اللاعبين جارٍ':m.matches.length+' rencontres PDF · '+m.matches.filter(x=>x.verified).length+' box scores complets · identités joueurs en cours de contrôle';
- document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);if(on){b.setAttribute('aria-current','page');try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch{}}else b.removeAttribute('aria-current')});
+ {const n=m.matches.length,v=m.matches.filter(x=>x.verified).length;$('page-eyebrow').innerHTML=esc(compShort())+' · <bdi>'+esc(state.season)+'</bdi>';
+  $('coverage').textContent=pick({fr:v+' feuilles de match validées sur '+n+' matchs',ar:v+' ورقة مباراة موثّقة من أصل '+n+' مباراة',en:v+' verified box scores out of '+n+' games'})}
+ document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);if(on){b.setAttribute('aria-current','page');if(!b.closest('.nav-drop'))try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch{}}else b.removeAttribute('aria-current')});
+ document.querySelectorAll('.nav-menu').forEach(x=>x.querySelector('.nav-menu-btn').classList.toggle('active',!!x.querySelector('[data-tab].active')));closeMenus();
  if(!data.matches.length){$('filters').innerHTML='';$('content').innerHTML=panel('Aucune donnée','<p class="muted">Aucun match final n’est encore importé dans la base. Les écrans se rempliront après l’import des feuilles de match.</p>');saveHash();return}
  normalizeScope(data,state);
  let filters=compFilter()+field('season','Saison',choose('season',seasonsOf(data,state.competition).map(x=>opt(x))))+field('phase','Phase',choose('phase',[opt('all','Toutes'),...[...new Set(data.rounds.filter(r=>r.season_code===state.season).map(r=>r.phase).filter(x=>x!=null&&x!==''))].sort(comparePhases)].map(x=>Array.isArray(x)?x:opt(x,phaseLabel(x)))));
@@ -1006,14 +1008,12 @@ function render(){
    body=state.scoutOpp?scoutScreen(m,state.team,state.scoutOpp):panel('Scouting','<p class="muted">Choisis un adversaire.</p>');
  }else if(tab==='fans'){
    const rs=fanRounds(data,state.season);filters+=field('fanRound','Journée',choose('fanRound',rs.map(r=>opt(r,'J'+r))));
-   $('filters').innerHTML=filters;saveHash();$('content').innerHTML=adSlot('top')+fansScreen(data,state.season,state.fanRound,access);return;
+   $('filters').innerHTML=foldFilters(filters);saveHash();$('content').innerHTML=adSlot('top')+fansScreen(data,state.season,state.fanRound,access);return;
  }else if(tab==='home'){
    // Journées importées et journées du calendrier (même sans feuille), la plus récente d'abord.
    const rs=[...new Set([...(roundSummary(data,state.season,null,state.phase)?.rounds??[]),...matchday().rounds])].sort((a,b)=>b-a);
    filters+=field('round','Journée',choose('round',[opt('','Dernière journée'),...rs.map(r=>opt(r,t('Journée')+' '+r))]));
    body=homeScreen(m);
-   // Accueil : les filtres détaillés sont repliés pour que le bandeau et l'affiche arrivent avant de défiler.
-   filters='<details class="filters-fold"><summary>'+esc(t('Filtres'))+' · '+esc(compShort())+' · <bdi>'+esc(state.season)+'</bdi></summary><div class="filters-body">'+filters+'</div></details>';
  }else if(tab==='news'){
    // Actualités : liste des articles ou lecture d'un article (state.article), sans filtres de saison.
    $('filters').innerHTML='';saveHash();$('content').innerHTML=adSlot('top')+newsScreen(newsCtx());return;
@@ -1099,7 +1099,7 @@ function render(){
    else{const x=matchScreen(g,m);lead=x.lead;body=x.body}
  }
  saveHash();
- $('filters').innerHTML=filters;// Fiche match : les panneaux pro du match (Four Factors, stats avancées) vont dans la vue Analyse.
+ $('filters').innerHTML=foldFilters(filters);// Fiche match : les panneaux pro du match (Four Factors, stats avancées) vont dans la vue Analyse.
  const proHere=!(tab==='game'&&state.gameView==='detail'&&state.gview!=='analysis')&&!(tab==='team'&&state.csec!=='stats');
  $('content').innerHTML=adSlot('top')+lead+(tab==='collective'?proScreen(m)+body:body+(proHere?proScreen(m):''))+(proHere?advancedScreen(m):'');
  const hd=document.querySelector('header');if(hd)document.documentElement.style.setProperty('--hdr',hd.offsetHeight+'px');
@@ -1407,10 +1407,12 @@ document.addEventListener('click',async e=>{
  try{const card=homeCard(b.dataset.share);if(!card)throw Error('vide');const name=b.dataset.share==='player'?'basketball-tn-'+state.player.replace(/[^a-z0-9]+/gi,'-').toLowerCase():'basketball-tn-'+b.dataset.share+'-j'+homeCache.sm.round;const r=await shareCard(card,name+'.png');b.textContent=r==='downloaded'?t('Image téléchargée'):label}catch{b.textContent=t('Échec, réessayer')}finally{b.disabled=false;setTimeout(()=>{if(b.isConnected)b.textContent=label},2500)}
 });
 // ---- Langue (français / arabe / anglais) ----
-const FOOTER={en:'Basketball TN • Official FIBA box scores. Identities and coverage are still evolving. Missing numbers are never replaced by zero.',fr:'Basketball TN • Données FIBA importées dans Supabase. Identités et couverture évolutives. Les chiffres manquants ne sont pas remplacés par zéro.',ar:'Basketball TN • إحصائيات أوراق المباريات الرسمية (FIBA). الهويات والتغطية في تطوّر مستمر. الأرقام الغائبة لا تُعوَّض بصفر.'};
+const FOOTER={en:'Basketball TN • Official FIBA box scores. Identities and coverage are still evolving. Missing numbers are never replaced by zero.',fr:'Basketball TN • Données issues des feuilles de match officielles (FIBA). Identités et couverture évolutives. Les chiffres manquants ne sont pas remplacés par zéro.',ar:'Basketball TN • إحصائيات أوراق المباريات الرسمية (FIBA). الهويات والتغطية في تطوّر مستمر. الأرقام الغائبة لا تُعوَّض بصفر.'};
 function applyLang(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
  document.querySelectorAll('[data-tab]').forEach(b=>{b.textContent=t(titles[b.dataset.tab])});
+ document.querySelectorAll('.nav-menu-btn').forEach(b=>{b.querySelector('span').textContent=t(b.dataset.menu==='pro'?'Espace pro':'Plus')});
+ $('brand-tag').textContent=pick({fr:'Stats et analyses du basket tunisien',ar:'إحصائيات وتحليلات كرة السلة التونسية',en:'Tunisian basketball stats and analysis'});
  document.querySelectorAll('.validation-link').forEach(a=>{a.textContent=t(a.dataset.label||'Validation joueurs')});
  document.querySelectorAll('[data-lang]').forEach(b=>{const on=b.dataset.lang===lang;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)});
  $('footer-text').textContent=FOOTER[lang]+' ';$('method-link').textContent=t('Méthode');$('privacy-link').textContent=t('Confidentialité');$('report-error').textContent=pick({fr:'Signaler une erreur',ar:'الإبلاغ عن خطأ',en:'Report an error'});
@@ -1436,7 +1438,7 @@ function syncAccess(){
  document.querySelectorAll('.validation-link').forEach(a=>{a.hidden=access!=='pro'});
  $('logout').textContent=t(pub?'Espace pro':'Déconnexion');
  const badge=$('access-badge');
- badge.textContent=club?(account?.name??t('Espace pro')):t(pub?'Accès public':'Espace pro');badge.className='access-badge '+(pub?'public':'pro')+(club?' club':'');
+ badge.textContent=club?(account?.name??t('Espace pro')):t(pub?'Accès public':'Espace pro');badge.className='access-badge '+(pub?'public':'pro')+(club?' club':'');badge.hidden=pub;document.body.classList.toggle('is-public',pub);document.querySelectorAll('.nav-login').forEach(b=>{b.hidden=!pub;b.textContent=t('Se connecter')});
  if(club){badge.setAttribute('role','button');badge.tabIndex=0;badge.dataset.goto='account';badge.title=t('Mon compte')}else{badge.removeAttribute('role');badge.removeAttribute('tabindex');delete badge.dataset.goto;badge.removeAttribute('title')}
 }
 const PLAN_NAMES={essentiel:'Essentiel',performance:'Performance',recruteur:'Recruteur',media:'Médias',pilote:'Pilote'};
@@ -1467,6 +1469,23 @@ function labelScrollers(){const used=new Map();for(const w of document.querySele
  // Chaque région porte un nom distinct (titre du bloc, numéroté s'il se répète).
  w.tabIndex=0;w.setAttribute('role','region');w.setAttribute('aria-label',h+(k?' ('+(k+1)+')':'')+' · '+t('défilement horizontal'));w.dataset.scroll='1'}}
 {let raf=0;const q=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(labelScrollers)};new MutationObserver(q).observe($('content'),{childList:true,subtree:true});addEventListener('resize',q)}
+// Filtres repliés dans un résumé (compétition · saison · phase) avec « Réinitialiser » : dépliés par défaut
+// sur grand écran, repliés sur téléphone et sur l'accueil. Le choix du visiteur est gardé jusqu'au rechargement.
+let foldOpen=null;
+const RESET_KEYS=['competition','season','phase','round','team','player','opponent','opponent2','min','entity','mode','gcat','fanRound','scoutOpp','game'];
+function foldFilters(html){
+ if(!html)return '';
+ const open=tab==='home'?false:foldOpen??matchMedia('(min-width:1001px)').matches;
+ const bits=[compShort(),state.season,state.phase!=='all'?phaseLabel(state.phase):null].filter(Boolean);
+ return '<details class="filters-fold"'+(open?' open':'')+'><summary>'+esc(t('Filtres'))+' · '+bits.map(x=>'<bdi>'+esc(x)+'</bdi>').join(' · ')+'</summary><div class="filters-body">'+html+'<button type="button" class="secondary filters-reset" data-filters-reset>'+esc(t('Réinitialiser'))+'</button></div></details>';
+}
+document.addEventListener('toggle',e=>{if(e.target.matches?.('#filters details.filters-fold')&&tab!=='home')foldOpen=e.target.open},true);
+document.addEventListener('click',e=>{if(!e.target.closest('[data-filters-reset]')||!data)return;for(const k of RESET_KEYS)state[k]=STATE0[k];render();$('filters').querySelector('summary')?.focus()});
+// Menus « Plus » et « Espace pro » de l'en-tête (grand écran) : ouverture au clic, fermeture au clic extérieur et à Échap.
+function closeMenus(except){document.querySelectorAll('.nav-menu').forEach(x=>{if(x===except)return;const b=x.querySelector('.nav-menu-btn');b.setAttribute('aria-expanded','false');x.querySelector('.nav-drop').hidden=true})}
+document.addEventListener('click',e=>{const b=e.target.closest('.nav-menu-btn');if(b){const x=b.closest('.nav-menu'),d=x.querySelector('.nav-drop'),open=d.hidden;closeMenus(x);d.hidden=!open;b.setAttribute('aria-expanded',String(open));if(open)d.querySelector('button:not([hidden]),a:not([hidden])')?.focus();return}
+ if(!e.target.closest('.nav-drop'))closeMenus()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=[...document.querySelectorAll('.nav-drop')].find(x=>!x.hidden);if(!d)return;closeMenus();d.closest('.nav-menu').querySelector('.nav-menu-btn').focus()});
 function showLogin(){
  $('dashboard').hidden=true;$('login').hidden=false;$('login-back').hidden=!publicOpen;$('password').focus?.();
  // Accès public fermé (/api/stats demande une connexion) : état privé clair, navigation des outils masquée.
@@ -1529,7 +1548,7 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='password-form')re
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.id==='access-badge'&&e.target.dataset.goto){e.preventDefault();e.target.click()}});
 $('login-back').addEventListener('click',()=>{if(data&&access==='public'){$('login').hidden=true;$('dashboard').hidden=false;render()}else openPublic()});
 document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g&&data){e.preventDefault();tab=g.dataset.goto;state.article='';render();scrollTo(0,0)}});
-document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login]')){$('login-error').textContent='';showLogin()}});
+document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login],[data-nav-login]')){closeMenus();$('login-error').textContent='';showLogin()}});
 // Actualités : contexte de rendu (matchs, blasons, scores masqués) et clics propres à la rubrique.
 function newsCtx(){return {state,matches:data?.matches??[],teamName,crest,hideScores}}
 initNews({rerender:()=>{if(data&&!$('dashboard').hidden){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
@@ -1543,7 +1562,8 @@ function openTab(k){if(!data||!titles[k])return;if(k==='game'&&tab==='game')stat
 function closeMore(){const m=$('more-sheet');if(m&&!m.hidden){m.hidden=true;setInert(false);$('more-backdrop').hidden=true;document.querySelector('#bottom-nav [data-nav="more"]')?.setAttribute('aria-expanded','false')}}
 document.addEventListener('click',e=>{const n=e.target.closest('#bottom-nav [data-nav]'),mt=e.target.closest('#more-sheet [data-more]'),bd=e.target.closest('#more-backdrop');
  if(n){if(n.dataset.nav!=='more'){openTab(n.dataset.nav);return}const m=$('more-sheet'),open=m.hidden;
-  if(open){m.innerHTML='<h2>'+esc(t('Plus'))+'</h2><div class="more-grid">'+Object.keys(titles).filter(k=>!['home','game','standings','team','account'].includes(k)).map(k=>'<button type="button" data-more="'+k+'"'+(lockedTab(k)?' class="locked"':'')+'>'+esc(t(titles[k]))+(lockedTab(k)?' <small>'+esc(t(access==='club'?'Formule Performance':'Espace pro'))+'</small>':'')+'</button>').join('')+'</div>';m.hidden=false;$('more-backdrop').hidden=false;n.setAttribute('aria-expanded','true');setInert(true);m.querySelector('button')?.focus()}else closeMore();return}
+  if(open){const mb=k=>'<button type="button" data-more="'+k+'"'+(lockedTab(k)?' class="locked"':'')+'>'+esc(t(titles[k]))+(lockedTab(k)?' <small>'+esc(t(access==='club'?'Formule Performance':'Espace pro'))+'</small>':'')+'</button>';
+   m.innerHTML='<h2>'+esc(t('Plus'))+'</h2><div class="more-grid">'+['news','stats','leader','player','fans','glossary','method'].map(mb).join('')+'</div><h3 class="more-sub">'+esc(t('Espace pro'))+'</h3><div class="more-grid">'+['scout','coach','collective'].map(mb).join('')+'</div>';m.hidden=false;$('more-backdrop').hidden=false;n.setAttribute('aria-expanded','true');setInert(true);m.querySelector('button')?.focus()}else closeMore();return}
  if(mt){openTab(mt.dataset.more);return}
  if(bd)closeMore()});
 // Fenêtres Recherche et Plus : arrière-plan inerte et focus gardé dedans (Tab, Maj+Tab), Échap ferme.
