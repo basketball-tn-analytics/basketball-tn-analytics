@@ -9,6 +9,7 @@ import {memoryStore} from './fan-store.mjs';
 import {roundSummary, evaluation} from '../public/home.js';
 import {appearances, toggleFavorite, search as globalSearch, fold} from '../public/appearances.js';
 import {project, phi} from '../public/projection.js';
+import {chronological, splitTeamRows} from '../public/standings.js';
 import {AR, EN, translateText, setTeamCodes} from '../public/i18n.js';
 import {UI} from '../public/i18n-ui.js';
 import {competitionOf, seasonsOf, competitionOptions, teamsOf, normalizeScope} from '../public/competitions.js';
@@ -1145,6 +1146,29 @@ test('langues : modèles de l’interface complets et textes construits traduits
   const ab = globalSearch({q: 'aaa bbb', teams, players, matches: ms});
   assert.deepEqual(ab.map(x => x.key), ['5', '1'], 'match par sigles, le plus récent d’abord');
   assert.equal(globalSearch({q: 'a', teams, players, matches: ms}).length, 0, 'au moins deux caractères');
+  n++;
+}
+// Harmonisation lot 1 : non entré / absent, ordre chronologique, ratings par lieu, ÉVAL inconnue.
+{
+  const M = (id, d, r, h, a) => ({id, played_on: d, round_no: r, home_team: h, away_team: a, home_score: 70, away_score: 60, verified: true});
+  const ms = [M(1, '2026-10-01', 1, 'AAA', 'BBB'), M(2, '2026-10-08', 2, 'CCC', 'AAA'), M(3, '2026-10-15', 3, 'AAA', 'DDD'), M(4, '2026-10-22', 4, 'EEE', 'AAA')];
+  const rows = [
+    {match_id: 1, played: true, seconds_played: 900, points: 0},
+    {match_id: 2, played: false, seconds_played: null},
+    {match_id: 3, played: true, seconds_played: null, points: 6},
+  ];
+  const ap = appearances({team: 'AAA', matches: ms, rows});
+  assert.deepEqual(ap.map(x => x.kind), ['absent', 'played', 'dnp', 'played'], 'statut explicite avant le temps : non entré sans minutes, joué à zéro point, absent sans ligne');
+  assert.equal(appearances({team: 'AAA', matches: ms, rows: [rows[1]]}).at(-1).kind, 'dnp', 'première apparition en non entré');
+  // Report : la journée 2 jouée après la journée 3 compte à sa date ; un résultat sans date prend la date de sa journée.
+  const order = chronological([M(10, '2026-11-20', 2, 'A', 'B'), M(11, '2026-11-10', 3, 'A', 'C'), {id: 12, round_no: 3, home_team: 'D', away_team: 'E'}, M(13, '2026-11-01', 1, 'A', 'D')]);
+  assert.deepEqual(order.map(g => g.id), [13, 11, 12, 10], 'match reporté rangé à sa date');
+  const byId = new Map(ms.map(g => [g.id, g]));
+  const tr = [{match_id: 1, team_code: 'AAA'}, {match_id: 2, team_code: 'AAA'}, {match_id: 3, team_code: 'AAA'}, {match_id: 9, team_code: 'AAA'}];
+  assert.deepEqual(splitTeamRows(tr, byId, 'home').map(r => r.match_id), [1, 3], 'ratings domicile : seules les feuilles à domicile');
+  assert.deepEqual(splitTeamRows(tr, byId, 'away').map(r => r.match_id), [2]);
+  assert.equal(splitTeamRows(tr, byId, 'all').length, 4);
+  assert.equal(evaluation({points: 10, off_rebounds: 1, def_rebounds: 2, steals: 0, blocks: 0, turnovers: 1, fg2_made: 4, fg2_attempted: 8, fg3_made: 0, fg3_attempted: 1, ft_made: 2, ft_attempted: 2}), null, 'passe manquante : ÉVAL inconnue, pas de zéro');
   n++;
 }
 console.log(`${n} tests unitaires OK`);
