@@ -651,11 +651,12 @@ test('projection Monte-Carlo : matchs restants, sommes cohérentes, reproductibl
   const r = project(T, g, {sims: 3000});
   assert.equal(r.remaining, 30 - 20);
   close(r.rows.reduce((s, x) => s + x.expWins, 0), 30, 1e-6, 'victoires projetées = matchs du calendrier');
-  close(r.rows.reduce((s, x) => s + x.top4, 0), 4, 1e-9);
+  close(r.rows.reduce((s, x) => s + x.playoff, 0), 6, 1e-9, 'six places de play-offs');
+  close(project(T, g, {sims: 500, spots: 4}).rows.reduce((s, x) => s + x.playoff, 0), 4, 1e-9);
   close(r.rows.reduce((s, x) => s + x.first, 0), 1, 1e-9);
   for (const x of r.rows) { assert.ok(x.expWins >= x.wins && x.expWins <= x.wins + x.left + 1e-9); close(x.ranks.reduce((s, y) => s + y, 0), 1, 1e-9); }
   assert.equal(r.rows[0].team, 'A', 'la meilleure équipe reste en tête');
-  assert.deepEqual(project(T, g, {sims: 3000}).rows.map(x => x.top4), r.rows.map(x => x.top4), 'même graine, même résultat');
+  assert.deepEqual(project(T, g, {sims: 3000}).rows.map(x => x.playoff), r.rows.map(x => x.playoff), 'même graine, même résultat');
   assert.equal(project(['A'], []), null);
 });
 
@@ -830,7 +831,7 @@ test('jeton fan haché, code public court sans texte libre', () => {
 test('langues : notes de méthode, légendes et formulaires entièrement traduits (lot 9)', () => {
   const notes = [
     "Estimations box score : USG mesure les actions terminées (tirs, LF × 0,44, pertes), pas le temps de possession de balle. +/- ON/OFF par 40 minutes, non ajusté aux adversaires, rotations et contexte ; ce n’est pas un Net Rating par 100 possessions. Aucun tracking ni play-by-play. Les valeurs manquantes restent indisponibles.",
-    "Tri par pourcentage de victoires puis différentiel moyen. Pts = 2 par victoire, 1 par défaite (barème FIBA, forfaits non distingués). Départages officiels (confrontations directes) non appliqués : classement indicatif. Trait épais : limite du Top 4 (référence des comparaisons « vs Top 4 »). Scores finaux de tous les matchs importés ; ORtg/DRtg sur les lignes d’équipe disponibles.",
+    "Tri par pourcentage de victoires puis différentiel moyen. Pts = 2 par victoire, 1 par défaite (barème FIBA, forfaits non distingués). Départages officiels (confrontations directes) non appliqués : classement indicatif. Trait épais : qualification en play-offs (les 6 premiers). Scores finaux de tous les matchs importés ; ORtg/DRtg sur les lignes d’équipe disponibles.",
     "Mêmes filtres, même seuil de matchs et même mode que le tableau ci-dessous (Par match, minimum 3 matchs).",
     "Classements provisoires : données collectives disponibles pour les équipes, box scores complets uniquement pour les joueurs. Pourcentages calculés sur les tirs cumulés ; minimum 3 matchs. Les pertes de balle sont classées par volume décroissant.",
     "Référence : championnat, saison et phase sélectionnées, indépendamment du filtre équipe. Minimum 5 matchs et 100 minutes. Seuils : TS/eFG 40 tentatives équivalentes/FGA, 2P/3P/LF 20 tentatives, AST/TOV 5 pertes, ON/OFF 100 min de chaque côté. P = part des joueurs éligibles à valeur inférieure ou égale (inversée pour TOV%). Les identités non rapprochées restent signalées. USG mesure le volume, pas la qualité ; les percentiles ne sont pas des notes globales.",
