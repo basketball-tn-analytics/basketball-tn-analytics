@@ -44,6 +44,7 @@ const S = [
 function render() {
   document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   document.title = L(S[0][0]) + ' · Basketball TN';
+  $('brand-tag').textContent = L({fr: 'Stats et analyses du basket tunisien', ar: 'إحصائيات وتحليلات كرة السلة التونسية', en: 'Tunisian basketball stats and analysis'});
   document.querySelectorAll('[data-lang]').forEach(b => { const on = b.dataset.lang === lang; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
   const contact = site?.contact ? '<a href="mailto:' + esc(site.contact) + '">' + esc(site.contact) + '</a>' : esc(L({fr: 'adresse publiée au lancement du site', ar: 'عنوان يُنشر عند إطلاق الموقع', en: 'address published at launch'}));
   const [head, ...rest] = S;

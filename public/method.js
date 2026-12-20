@@ -20,6 +20,8 @@ export function coverage(data, season) {
   };
 }
 
+// « Signaler une erreur » est mis de côté (décision du propriétaire) : lien masqué tant que ce drapeau est faux.
+export const REPORT_LINK = false;
 // Lien « signaler une erreur » : ticket GitHub prérempli avec l'écran et l'adresse exacte de la page.
 export function reportUrl(screen, href) {
   const body = `**Écran** : ${screen}\n**Adresse** : ${href}\n\n**Ce qui est faux** :\n\n**Valeur correcte et source (feuille de match, photo, lien)** :\n`;
@@ -42,7 +44,7 @@ export function methodScreen(data, season, href, lang = 'fr') {
     section('Contrôles avant publication', `<ul><li>Le score de chaque équipe doit être égal à la somme des points de ses joueurs.</li><li>Une donnée absente reste vide (« — ») : elle n'est jamais remplacée par zéro.</li><li>Un même joueur peut apparaître sous plusieurs orthographes selon les feuilles. Les fiches sont rapprochées (même équipe, même maillot, nom proche) puis relues par une personne avant d'être fusionnées. Un astérisque (*) signale un joueur pas encore rapproché.</li><li>Un joueur transféré garde une seule identité ; ses statistiques restent séparées par équipe.</li></ul>`) +
     section('Formules', `<p>Les stats par 40 minutes suivent la convention FIBA (matchs de 40 minutes). Les indicateurs avancés (eFG%, TS%, Four Factors, possessions, Offensive et Defensive Rating, Net Rating, usage) sont définis un par un, avec leurs limites, dans le <a href="#tab=glossary" data-goto="glossary">Lexique</a>.</p>`) +
     section('Modèles', `<ul><li><strong>ADN d'équipe et profils joueurs</strong> : analyse en composantes principales (ACP) puis regroupement K-means sur des statistiques standardisées. Les groupes décrivent des styles de jeu proches ; la qualité du regroupement (silhouette) est affichée, même quand elle est faible.</li><li><strong>Espace pro</strong> : probabilité avant match (validée match après match, sans regarder le futur) et facteurs de victoire (régression logistique sur les Four Factors). Ce sont des outils d'aide à l'analyse, pas des certitudes.</li><li>Avec une seule saison et une centaine de matchs, tous les modèles restent prudents ; ils gagneront en précision avec l'historique.</li></ul>`) +
-    section('Signaler une erreur', `<p>Un score, un nom ou une statistique vous semble faux ? Le bouton « Signaler une erreur », en bas de chaque écran, ouvre un signalement qui contient déjà l'adresse de la page. Indiquez la valeur correcte et, si possible, la source (feuille de match, photo, lien). Chaque signalement est vérifié avant correction.</p><p><a class="report-link" href="${esc(reportUrl('Méthode', href))}" rel="noopener" target="_blank">Signaler une erreur</a></p>`) +
+    (REPORT_LINK ? section('Signaler une erreur', `<p>Un score, un nom ou une statistique vous semble faux ? Le bouton « Signaler une erreur », en bas de chaque écran, ouvre un signalement qui contient déjà l'adresse de la page. Indiquez la valeur correcte et, si possible, la source (feuille de match, photo, lien). Chaque signalement est vérifié avant correction.</p><p><a class="report-link" href="${esc(reportUrl('Méthode', href))}" rel="noopener" target="_blank">Signaler une erreur</a></p>`) : '') +
     `</div>`;
 }
 
