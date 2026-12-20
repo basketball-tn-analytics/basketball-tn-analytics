@@ -22,6 +22,7 @@ const ORIGIN = {
   redaction: {fr: 'Article de la rédaction', ar: 'مقال من هيئة التحرير', en: 'Editorial article'},
   synthese: {fr: 'Synthèse des feuilles de match, relue par la rédaction', ar: 'ملخّص من أوراق المباريات، راجعته هيئة التحرير', en: 'Box-score synthesis, reviewed by the editors'},
   auto: {fr: 'Synthèse automatique des statistiques', ar: 'ملخّص آلي للإحصائيات', en: 'Automatic stats synthesis'},
+  feuille: {fr: 'Analyse chiffrée établie à partir de la feuille de match officielle', ar: 'تحليل بالأرقام انطلاقًا من ورقة المباراة الرسمية', en: 'Numbers-based analysis built from the official box score'},
 };
 const W = {
   title: {fr: 'Actualités', ar: 'الأخبار', en: 'News'},
@@ -54,9 +55,13 @@ const W = {
   allNews: {fr: 'Toutes les actualités →', ar: 'كل الأخبار ←', en: 'All news →'},
   minutes: {fr: '# min de lecture', ar: '# د للقراءة', en: '# min read'},
   filter: {fr: 'Rubrique', ar: 'القسم', en: 'Section'},
+  club: {fr: 'Club', ar: 'النادي', en: 'Club'},
+  allClubs: {fr: 'Tous les clubs', ar: 'كل الأندية', en: 'All clubs'},
+  more: {fr: 'Voir plus d’articles', ar: 'عرض مقالات أخرى', en: 'Show more articles'},
 };
 const w = k => L(W[k]);
 
+let limit = 13;
 let cache = null, ctx = {rerender: () => {}, getAuth: () => ''};
 const revealed = new Set();
 const feeds = [];
@@ -114,8 +119,15 @@ const kindLabel = k => L(KINDS[k] ?? KINDS.actualite);
 function allArticles(o) {
   const c = loadNews();
   const extra = [];
-  for (const fn of feeds) { try { for (const x of fn(o) ?? []) if (x?.id && x.title) extra.push({...x, slug: 'auto-' + x.id, origin: 'auto', status: 'published', published_at: x.date, auto: true}); } catch {} }
-  return {c, list: [...c.articles, ...extra].sort((a, b) => String(b.published_at ?? b.updated_at ?? '').localeCompare(String(a.published_at ?? a.updated_at ?? '')))};
+  for (const fn of feeds) { try { for (const x of fn(o) ?? []) {
+    // Article complet généré (champs title_fr…body_en) : lu comme un article ; sinon carte HTML d'un autre module.
+    if (x?.slug && x.title_fr) extra.push({...x, status: 'published', generated: true});
+    else if (x?.id && x.title) extra.push({...x, slug: 'auto-' + x.id, origin: 'auto', status: 'published', published_at: x.date, auto: true});
+  } } catch {} }
+  // Un article rédigé lié au même match remplace l'analyse générée.
+  const written = new Set(c.articles.filter(a => a.match_id).map(a => a.match_id));
+  const gen = extra.filter(x => !(x.generated && written.has(x.match_id)));
+  return {c, list: [...c.articles, ...gen].sort((a, b) => String(b.published_at ?? b.updated_at ?? '').localeCompare(String(a.published_at ?? a.updated_at ?? '')))};
 }
 // Un article d'analyse lié à un match terminé révèle le résultat : masqué si le visiteur masque les scores.
 const spoils = (a, o) => o.hideScores && !revealed.has(a.slug) && a.match_id && (a.kind === 'analyse' || a.kind === 'interview');
@@ -131,9 +143,10 @@ function card(a, o, big = false) {
   const g = o.matches?.find(x => x.id === a.match_id);
   const shown = hide ? L(W.hiddenTitle) + (g ? ' · ' + g.home_team + ' – ' + g.away_team : '') : title;
   const cover = !hide && big && safeUrl(a.cover_url, true);
+  const spark = !hide && a.match_id && o.spark ? o.spark(a.match_id) : '';
   return '<article class="nw-card' + (big ? ' big' : '') + (a.status === 'draft' ? ' draft' : '') + '">' +
     (cover ? '<img class="nw-cover" src="' + esc(cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
-    '<div class="nw-meta"><span class="nw-kind k-' + esc(a.kind) + '">' + esc(kindLabel(a.kind)) + '</span>' + teamsLine(a, o) + (a.status === 'draft' ? '<span class="nw-draft">' + esc(L({fr: 'Brouillon', ar: 'مسودة', en: 'Draft'})) + '</span>' : '') + '</div>' +
+    '<div class="nw-meta"><span class="nw-kind k-' + esc(a.kind) + '">' + esc(kindLabel(a.kind)) + '</span>' + teamsLine(a, o) + spark + (a.status === 'draft' ? '<span class="nw-draft">' + esc(L({fr: 'Brouillon', ar: 'مسودة', en: 'Draft'})) + '</span>' : '') + '</div>' +
     '<h3 data-no-tr' + (hide ? '' : ' lang="' + tl + '" dir="' + (tl === 'ar' ? 'rtl' : 'auto') + '"') + '><button type="button" class="nw-open" data-article="' + esc(a.slug) + '">' + esc(shown) + '</button></h3>' +
     (!hide && summary && sl === tl ? '<p class="nw-sum" data-no-tr lang="' + sl + '" dir="' + (sl === 'ar' ? 'rtl' : 'auto') + '">' + esc(summary) + '</p>' : '') +
     '<p class="nw-by"><span>' + esc(day(a.published_at ?? a.updated_at)) + '</span>' + (a.author ? '<span>' + esc(w('by')) + ' <span data-no-tr>' + esc(a.author) + '</span></span>' : '') + (a.auto ? '' : '<span>' + esc(w('minutes').replace('#', readTime(a))) + '</span>') + '</p></article>';
@@ -150,12 +163,19 @@ export function newsScreen(o) {
   if (o.state.article) return articleView(o, c, list);
   const kinds = Object.keys(KINDS).filter(k => list.some(a => a.kind === k));
   const kind = kinds.includes(o.state.nkind) ? o.state.nkind : 'all';
-  const shown = list.filter(a => kind === 'all' || a.kind === kind);
+  // Filtre club : clubs cochés ou équipes du match lié.
+  const teamsOf = a => a.team_codes?.length ? a.team_codes : (g => g ? [g.home_team, g.away_team] : [])(o.matches?.find(x => x.id === a.match_id));
+  const clubs = [...new Set(list.flatMap(teamsOf))].sort();
+  const team = clubs.includes(o.state.nteam) ? o.state.nteam : '';
+  const all = list.filter(a => (kind === 'all' || a.kind === kind) && (!team || teamsOf(a).includes(team)));
+  const shown = all.slice(0, limit);
   const chips = kinds.length > 1 ? '<div class="nw-chips" role="group" aria-label="' + esc(w('filter')) + '">' + [['all', w('all')], ...kinds.map(k => [k, kindLabel(k)])].map(([k, l]) => '<button type="button" class="chip-btn' + (k === kind ? ' on' : '') + '" data-nkind="' + esc(k) + '" aria-pressed="' + (k === kind) + '">' + esc(l) + '</button>').join('') + '</div>' : '';
   const [lead, ...rest] = shown;
   const body = stateBlock(c) || (!list.length ? '<p class="muted">' + esc(w('empty')) + '</p>' : !shown.length ? '<p class="muted">' + esc(w('emptyKind')) + '</p>' :
     card(lead, o, true) + (rest.length ? '<div class="nw-grid">' + rest.map(a => card(a, o)).join('') + '</div>' : ''));
-  return '<section class="panel news"><p class="nw-intro">' + esc(w('intro')) + '</p>' + chips + body + '</section>';
+  const clubSel = clubs.length > 2 ? '<label class="nw-club"><span>' + esc(w('club')) + '</span><select data-nteam="1"><option value="">' + esc(w('allClubs')) + '</option>' + clubs.map(c => '<option value="' + esc(c) + '"' + (c === team ? ' selected' : '') + '>' + esc(c + ' · ' + o.teamName(c)) + '</option>').join('') + '</select></label>' : '';
+  const more = all.length > shown.length ? '<div class="nw-more"><button type="button" class="secondary" data-news-more="1">' + esc(w('more')) + '</button><small>' + shown.length + ' / ' + all.length + '</small></div>' : '';
+  return '<section class="panel news"><p class="nw-intro">' + esc(w('intro')) + '</p><div class="nw-tools">' + chips + clubSel + '</div>' + body + more + '</section>';
 }
 
 function articleView(o, c, list) {
@@ -182,7 +202,7 @@ function articleView(o, c, list) {
     '<p class="nw-origin o-' + esc(a.origin) + '">' + esc(L(ORIGIN[a.origin] ?? ORIGIN.redaction)) + '</p>' +
     (a.correction ? '<p class="nw-correction"><b>' + esc(w('correction')) + ' :</b> <span data-no-tr>' + esc(a.correction) + '</span></p>' : '') +
     (cover ? '<figure class="nw-figure"><img src="' + esc(cover) + '" alt="" referrerpolicy="no-referrer">' + (a.cover_credit ? '<figcaption data-no-tr>' + esc(a.cover_credit) + '</figcaption>' : '') + '</figure>' : '') +
-    matchCard +
+    matchCard + (a.match_id && o.charts ? o.charts(a.match_id) : '') +
     (lang !== 'fr' && !a.auto && (tl === 'fr' || bl === 'fr') ? '<p class="notice nw-fallback">' + esc(w('fallback')) + '</p>' : '') +
     '<div class="nw-body" data-no-tr lang="' + bl + '" dir="' + dirOf(bl) + '">' + (a.auto ? (a.html ?? '') : renderBody(body)) + '</div>' +
     (srcs.length ? '<div class="nw-sources"><h3>' + esc(w('sources')) + '</h3><ul>' + srcs.map(u => '<li><a href="' + esc(u) + '" rel="noopener nofollow" target="_blank">' + esc(host(u)) + '</a></li>').join('') + '</ul></div>' : '') +
@@ -202,7 +222,8 @@ export function newsPanel(o, filter, titleKey, max = 3) {
 // Clics propres à la rubrique (filtres, réessai, affichage malgré les scores masqués, copie du lien).
 export function newsClick(e, o) {
   const k = e.target.closest('[data-nkind]');
-  if (k) { o.state.nkind = k.dataset.nkind; return true; }
+  if (k) { o.state.nkind = k.dataset.nkind; limit = 13; return true; }
+  if (e.target.closest('[data-news-more]')) { limit += 12; return true; }
   if (e.target.closest('[data-news-retry]')) { cache = null; loadNews(); return true; }
   const r = e.target.closest('[data-reveal-article]');
   if (r) { revealed.add(r.dataset.revealArticle); return true; }
@@ -215,4 +236,10 @@ export function newsClick(e, o) {
     return false;
   }
   return false;
+}
+
+// Filtre club (liste déroulante).
+export function newsChange(e, o) {
+  if (!e.target.matches?.('[data-nteam]')) return false;
+  o.state.nteam = e.target.value; limit = 13; return true;
 }

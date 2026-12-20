@@ -711,10 +711,12 @@ try {
     {
       await goTab(page, 'news');
       await page.waitForSelector('.nw-card [data-article="analyse-fictive"]', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · actualités : article publié absent`));
+      if (!(await page.$('.nw-card [data-article^="analyse-j"]'))) fail(`public ${viewport.width}px · actualités : analyses générées des matchs absentes`);
       if ((await page.textContent('#content')).includes('Brouillon fictif')) fail(`public ${viewport.width}px · actualités : brouillon visible du public`);
       await page.click('[data-article="analyse-fictive"]');
       await page.waitForSelector('.nw-article .nw-body h3', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · actualités : article non affiché`));
       if (!(await page.textContent('.nw-article')).includes('Rédaction test') || !(await page.isVisible('.nw-match'))) fail(`public ${viewport.width}px · actualités : auteur ou match lié absent`);
+      if (!(await page.isVisible('.ms-charts .ms-svg')) || !(await page.isVisible('.ms-duel'))) fail(`public ${viewport.width}px · actualités : graphiques du match absents`);
       if (!(await page.evaluate(() => location.hash.includes('article=analyse-fictive')))) fail(`public ${viewport.width}px · actualités : lien partageable absent`);
       await page.click('[data-lang="en"]');
       if (!(await page.isVisible('.nw-fallback'))) fail(`public ${viewport.width}px · actualités : repli français non signalé en anglais`);

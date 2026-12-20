@@ -14,7 +14,8 @@ import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel,logoImg} 
 import {hero,crest,medal,clubColor,against,CLUB_COLORS} from './visual.js';
 import {recap,records,teamRecords,preview} from './insights.js';
 import {adsConfig,adSlot,fillAds,loadAnalytics} from './ads.js';
-import {initNews,resetNews,newsScreen,newsPanel,newsClick} from './news.js';
+import {initNews,resetNews,newsScreen,newsPanel,newsClick,newsChange} from './news.js';
+import {matchFacts,writeAnalysis,matchCharts,sparkline} from './matchstory.js';
 import {savedAdmin,adminLogout} from './admin-session.js';
 import {DEFAULT_COMPETITION,seasonsOf,competitionOptions,teamsOf,normalizeScope} from './competitions.js';
 initLang();
@@ -31,7 +32,7 @@ const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['stea
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
 let networkDown=false,serverDown=false;
-let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:'',gview:'summary',lcat:'pts',lteam:'all',ssort:'points',sfull:'',qp:'',split:'all',csec:'overview',psec:'summary',lfull:'',scat:'',article:'',nkind:''};
+let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:'',gview:'summary',lcat:'pts',lteam:'all',ssort:'points',sfull:'',qp:'',split:'all',csec:'overview',psec:'summary',lfull:'',scat:'',article:'',nkind:'',nteam:''};
 const STATE0={...state};
 const titles={home:'La journée',news:'Actualités',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Clubs',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
 function stats(rs){
@@ -974,7 +975,7 @@ function statsScreen(m){
 }
 // Liens partagés : l'adresse garde l'écran et ses réglages (comparateur, seuil, affiche visée).
 // Un changement d'écran (onglet, match, joueur, vue) crée une entrée d'historique ; un réglage local la remplace.
-const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fixture','gameView','gameRound','game','gview','lcat','lteam','ssort','qp','split','csec','psec','lfull','scat','article','nkind'];
+const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fixture','gameView','gameRound','game','gview','lcat','lteam','ssort','qp','split','csec','psec','lfull','scat','article','nkind','nteam'];
 const screenKey=()=>[tab,state.gameView,state.game,state.gview,state.qp,state.player,state.fixture,state.article].join('|');
 let lastScreen=null,fromHistory=false;
 function saveHash(){try{const q=new URLSearchParams({tab});for(const k of hashKeys)if(state[k])q.set(k,state[k]);const url='#'+q,sk=screenKey();
@@ -1191,6 +1192,7 @@ function focusFixture(id,tries=0){
   const n=document.createElement('p');n.className='notice';n.setAttribute('role','status');n.textContent=t('Cette affiche n’est plus disponible : voici l’espace fans de la saison.');$('content').prepend(n);scrollTo(0,0);return}
  el.scrollIntoView({block:'center'});const target=el.querySelector('input:not([disabled]),button:not([disabled])')??el;if(target===el)el.setAttribute('tabindex','-1');target.focus({preventScroll:true});
 }
+document.addEventListener('change',e=>{if(data&&newsChange(e,newsCtx())){render();return}});
 document.addEventListener('change',e=>{if(!e.target.matches?.('[data-hide-scores]'))return;hideScores=e.target.checked;try{localStorage.setItem('btn-hide-scores',hideScores?'1':'0')}catch{}if(data)render()});
 // ---- Récits et records (inspirés des pages match NBA et records de club ACB) ----
 function recapBlock(g,m){
@@ -1571,7 +1573,26 @@ $('login-back').addEventListener('click',()=>{if(data&&access==='public'){$('log
 document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g&&data){e.preventDefault();tab=g.dataset.goto;state.article='';render();scrollTo(0,0)}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login],[data-nav-login]')){closeMenus();$('login-error').textContent='';showLogin()}});
 // Actualités : contexte de rendu (matchs, blasons, scores masqués) et clics propres à la rubrique.
-function newsCtx(){return {state,matches:data?.matches??[],teamName,crest,hideScores}}
+function newsCtx(){return {state,matches:data?.matches??[],teamName,crest,hideScores,charts:id=>{const f=factsOf(id);return f?matchCharts(f,{color:pairColor,lang}):''},spark:id=>sparkline(factsOf(id),pairColor)}}
+// Analyses de matchs : faits et textes calculés une fois par jeu de données (feuilles validées uniquement).
+const pairColor=(c,o)=>o&&clubColor(c)===clubColor(o)?against(o):clubColor(c);
+let storyData=null,storyFacts=new Map(),storyText=new Map();
+function factsOf(id){if(!data)return null;if(storyData!==data){storyData=data;storyFacts=new Map();storyText=new Map()}
+ if(!storyFacts.has(id)){const g=data.matches.find(x=>x.id===id);storyFacts.set(id,g?.verified?matchFacts(g,data.teamStats,data.playerStats,data.links):null)}return storyFacts.get(id)}
+// Une analyse par match validé de la saison affichée (la plus récente d'abord) ; un article rédigé sur le même match la remplace.
+function generatedAnalyses(){
+ if(!data)return [];const out=[],used=new Set();
+ for(const g of data.matches){
+  if(!g.verified||g.season_code!==state.season||g.status&&g.status!=='final')continue;
+  const f=factsOf(g.id);if(!f)continue;
+  if(!storyText.has(g.id))storyText.set(g.id,writeAnalysis(f));const x=storyText.get(g.id);
+  let slug=('analyse-j'+g.round_no+'-'+g.home_team+'-'+g.away_team).toLowerCase().replace(/[^a-z0-9-]/g,'');if(used.has(slug))slug+='-'+String(g.id).slice(0,6).toLowerCase();used.add(slug);
+  out.push({slug,kind:'analyse',origin:'feuille',author:'',match_id:g.id,team_codes:[g.home_team,g.away_team],season_code:g.season_code,round_no:g.round_no,published_at:(g.played_on||'2000-01-01')+'T21:00:00.000Z',updated_at:(g.played_on||'2000-01-01')+'T21:00:00.000Z',sources:[],
+   title_fr:x.fr.title,summary_fr:x.fr.summary,body_fr:x.fr.body,title_ar:x.ar.title,summary_ar:x.ar.summary,body_ar:x.ar.body,title_en:x.en.title,summary_en:x.en.summary,body_en:x.en.body});
+ }
+ return out;
+}
+window.NewsFeed?.register(()=>generatedAnalyses());
 initNews({rerender:()=>{if(data&&!$('dashboard').hidden){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
 document.addEventListener('click',e=>{if(!data)return;
  const a=e.target.closest('[data-article]');if(a){e.preventDefault();tab='news';state.article=a.dataset.article;render();scrollTo(0,0);$('page-title').focus?.({preventScroll:true});return}
