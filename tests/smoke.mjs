@@ -59,6 +59,9 @@ async function pick(page, sel, v) {
 // Onglet par la navigation visible : en-tête sur grand écran, barre du bas puis « Plus » sur téléphone.
 async function goTab(page, k) {
   if (await page.isVisible(`#tabs [data-tab="${k}"]`)) return page.click(`#tabs [data-tab="${k}"]`);
+  // Grand écran : Lexique, Méthode et outils pro sont dans les menus « Plus » et « Espace pro ».
+  const menu = await page.$(`#tabs .nav-menu:has([data-tab="${k}"]) .nav-menu-btn`);
+  if (menu && await menu.isVisible()) { await menu.click(); return page.click(`#tabs [data-tab="${k}"]`); }
   if (await page.isVisible(`#bottom-nav [data-nav="${k}"]`)) return page.click(`#bottom-nav [data-nav="${k}"]`);
   await page.click('#bottom-nav [data-nav="more"]');
   await page.click(`#more-sheet [data-more="${k}"]`);
