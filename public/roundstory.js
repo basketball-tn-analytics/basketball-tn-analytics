@@ -9,7 +9,7 @@ const n1 = (x, l) => { const s = String(r1(x)); return l === 'fr' ? s.replace('.
 const pct = (m, a) => a > 0 ? 100 * m / a : null;
 
 // Faits d'une journée. facts : matchFacts() des matchs validés de la journée ; games : tous les matchs de la
-// journée (avec ou sans feuille) ; season : matchs de la saison, pour le classement après la journée.
+// journée (avec ou sans feuille, programmés compris) ; season : matchs de la saison, pour le classement après la journée.
 export function roundFacts(round, facts, games = [], season = []) {
   const fs = facts.filter(Boolean).sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.home.localeCompare(b.home));
   if (fs.length < 2) return null;
@@ -73,7 +73,7 @@ export function writeRoundAnalysis(r) {
       b.push('Le cinq de la journée (évaluation FIBA) :', '', ...r.five.map((p, i) => (i + 1) + '. ' + p.name + ' (' + p.team + ') : ' + p.eval + ' d’éval., ' + line(p, 'fr')));
     }
     if (lead) b.push('', '## Au classement', '', (lead.length > 1 ? leadTxt('fr') + ' partagent la tête' : leadTxt('fr') + ' est en tête') + ' avec ' + lead[0].w + ' victoire' + (lead[0].w > 1 ? 's' : '') + ' et ' + lead[0].l + ' défaite' + (lead[0].l > 1 ? 's' : '') + ' après cette journée.');
-    if (r.played > n) b.push('', '*Bilan établi sur ' + n + ' feuilles de match validées (' + r.played + ' matchs joués).*');
+    if (r.played > n) b.push('', '*Bilan provisoire : ' + n + ' feuilles de match validées sur ' + r.played + ' matchs de la journée. Il se complète automatiquement à chaque nouvelle feuille validée.*');
     out.fr = {title: W.title.fr(r.round, head), summary: n + ' matchs, ' + n1(r.ppg, 'fr') + ' points par match' + (mvp ? ', ' + mvp.name + ' (' + mvp.team + ') meilleure évaluation avec ' + mvp.eval : '') + '. Résultats, chiffres clés et cinq de la journée.', body: b.join('\n')};
   }
   // Arabe
@@ -98,7 +98,7 @@ export function writeRoundAnalysis(r) {
       b.push('التشكيلة المثالية للجولة (تقييم FIBA):', '', ...r.five.map((p, i) => (i + 1) + '. ' + p.name + ' (' + p.team + '): تقييم ' + p.eval + '، ' + line(p, 'ar')));
     }
     if (lead) b.push('', '## في الترتيب', '', (lead.length > 1 ? 'يتقاسم ' + leadTxt('ar') + ' الصدارة' : 'يتصدّر ' + leadTxt('ar') + ' الترتيب') + ' بـ' + lead[0].w + ' انتصارات و' + lead[0].l + ' هزائم بعد هذه الجولة.');
-    if (r.played > n) b.push('', '*حصيلة معتمدة على ' + n + ' أوراق مباريات مصادق عليها (' + r.played + ' مباريات لُعبت).*');
+    if (r.played > n) b.push('', '*حصيلة مؤقتة: ' + n + ' أوراق مباريات مصادق عليها من أصل ' + r.played + ' مباريات في الجولة. تُستكمل آليًا مع كل ورقة جديدة.*');
     out.ar = {title: W.title.ar(r.round, head), summary: n + ' مباريات، ' + n1(r.ppg, 'ar') + ' نقطة في المباراة' + (mvp ? '، وصاحب أفضل تقييم هو ' + mvp.name + ' (' + mvp.team + ') بـ' + mvp.eval : '') + '. النتائج والأرقام والتشكيلة المثالية.', body: b.join('\n')};
   }
   // Anglais
@@ -123,7 +123,7 @@ export function writeRoundAnalysis(r) {
       b.push('Team of the matchday (FIBA efficiency):', '', ...r.five.map((p, i) => (i + 1) + '. ' + p.name + ' (' + p.team + '): ' + p.eval + ' eff., ' + line(p, 'en')));
     }
     if (lead) b.push('', '## Standings', '', leadTxt('en') + (lead.length > 1 ? ' share the lead' : ' lead the table') + ' at ' + lead[0].w + '-' + lead[0].l + ' after this matchday.');
-    if (r.played > n) b.push('', '*Based on ' + n + ' validated box scores (' + r.played + ' games played).*');
+    if (r.played > n) b.push('', '*Provisional review: ' + n + ' validated box scores out of ' + r.played + ' games this matchday. It updates automatically as new box scores are validated.*');
     out.en = {title: W.title.en(r.round, head), summary: n + ' games, ' + n1(r.ppg, 'en') + ' points per game' + (mvp ? ', ' + mvp.name + ' (' + mvp.team + ') top efficiency at ' + mvp.eval : '') + '. Results, key numbers and team of the matchday.', body: b.join('\n')};
   }
   return out;

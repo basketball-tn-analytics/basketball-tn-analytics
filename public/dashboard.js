@@ -1604,7 +1604,10 @@ function roundRecap(no){if(roundData!==data){roundData=data;roundCache=new Map()
  return roundCache.get(no)}
 function generatedRecaps(){
  if(!data)return [];const rounds=[...new Set(data.matches.filter(g=>g.season_code===state.season&&g.verified&&Number.isInteger(g.round_no)).map(g=>g.round_no))],out=[];
- for(const no of rounds){const r=roundRecap(no);if(!r)continue;const x=writeRoundAnalysis(r),at=(r.date||'2000-01-01')+'T22:30:00.000Z';
+ const cards=fixturesState(state.season).status==='ok'?matchday().cards:[];
+ for(const no of rounds){const r0=roundRecap(no);if(!r0)continue;
+  // Matchs de la journée : joués et programmés (calendrier), pour signaler un bilan provisoire.
+  const r={...r0,played:Math.max(r0.played,cards.filter(c=>c.round_no===no).length)};const x=writeRoundAnalysis(r),at=(r.date||'2000-01-01')+'T22:30:00.000Z';
   out.push({slug:('bilan-j'+no+'-'+state.season).toLowerCase().replace(/[^a-z0-9-]/g,''),kind:'bilan',origin:'feuille',author:'',recap:no,round_no:no,season_code:state.season,team_codes:[],published_at:at,updated_at:at,sources:[],
    title_fr:x.fr.title,summary_fr:x.fr.summary,body_fr:x.fr.body,title_ar:x.ar.title,summary_ar:x.ar.summary,body_ar:x.ar.body,title_en:x.en.title,summary_en:x.en.summary,body_en:x.en.body})}
  return out}

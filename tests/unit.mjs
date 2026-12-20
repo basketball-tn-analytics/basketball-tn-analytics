@@ -1324,7 +1324,7 @@ test('langues : modèles de l’interface complets et textes construits traduits
     assert.ok(all.includes('Alpha Un') && all.includes('CCC 90-60 DDD') && all.includes('AAA 80-78 BBB'), l);
   }
   assert.match(t.fr.title, /^Journée 7 : un final serré entre AAA et BBB$/);
-  assert.ok(t.fr.body.includes('154 points') && t.fr.body.includes('2 feuilles de match validées (3 matchs joués)'));
+  assert.ok(t.fr.body.includes('154 points') && t.fr.body.includes('Bilan provisoire : 2 feuilles de match validées sur 3 matchs de la journée'));
   const html = roundCharts(r, {lang: 'en', color: () => '#123'});
   assert.ok(html.includes('rs-tiles') && html.includes('rs-margins') && html.includes('Team of the matchday') && html.includes('+30'));
   assert.equal(roundFacts(7, [facts[0]], [gA], []), null, 'une seule feuille : pas de bilan');
