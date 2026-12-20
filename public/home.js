@@ -35,3 +35,10 @@ export function roundSummary(data, season, round = null, phase = 'all') {
     rounds: [...new Set(pool.map(m => m.round_no))].sort((a, b) => b - a),
   };
 }
+
+// Journée sans feuille importée (calendrier seul) : même forme que roundSummary, sans leaders ni résultats,
+// pour que l'accueil puisse afficher une journée à venir. Dates tirées des coups d'envoi.
+export function fixtureRoundSummary(round, cards = []) {
+  const dates = cards.filter(c => c.round_no === round).map(c => c.played_on ?? (c.tipoff_at ? c.tipoff_at.slice(0, 10) : null)).filter(Boolean).sort();
+  return {round, first: dates[0] ?? null, last: dates.at(-1) ?? null, games: [], top: [], leaders: {points: null, reb: null, assists: null}, rounds: [], fixturesOnly: true};
+}

@@ -163,11 +163,11 @@ function mvpCard(data, season, round, g, res, my) {
   const ps = roster(data, [g.id]), names = new Map(ps.map(p => [p.id, p])), mineVote = my?.mvp?.[String(g.id)];
   const target = 'mvp:' + g.id, max = Math.max(1, ...ps.map(p => p.eff ?? 0));
   const head = scoreHead(g.home_team, g.away_team, esc(g.home_score) + '<em>–</em>' + esc(g.away_score), tr('Terminé', 'انتهت', 'Final'), g.home_score > g.away_score ? 'home' : 'away');
-  if (!res?.votable) return `<article class="fan-card">${head}<p class="muted">${tr('Feuille de match pas encore validée : vote indisponible.', 'ورقة المباراة لم يتم التحقق منها بعد: التصويت غير متاح.', 'Box score not validated yet: voting unavailable.')}</p></article>`;
+  if (!res?.votable) return `<article class="fan-card" id="mvp-${esc(g.id)}">${head}<p class="muted">${tr('Feuille de match pas encore validée : vote indisponible.', 'ورقة المباراة لم يتم التحقق منها بعد: التصويت غير متاح.', 'Box score not validated yet: voting unavailable.')}</p></article>`;
   const cand = p => `<label class="fan-cand"><input type="radio" name="player" value="${esc(p.id)}" required${p.id === mineVote ? ' checked' : ''}>${badge(p.team, 'sm')}<span class="fan-cand-name"><b>${esc(p.name)}</b><span class="fan-stats">${statLine(p)}</span></span>${effBar(p, max)}</label>`;
   const shown = ps.slice(0, 5), rest = ps.slice(5), restHasMine = rest.some(p => p.id === mineVote);
   const form = round.open ? `<form class="fan-form" data-fan-form="mvp" data-match="${esc(g.id)}" data-season="${esc(season)}"><p class="fan-label">${tr('Qui a été le meilleur ?', 'من كان الأفضل؟', 'Who was the best?')}</p><div class="fan-cands">${shown.map(cand).join('')}</div>${rest.length ? `<details class="fan-more"${restHasMine ? ' open' : ''}><summary>${tr('Autres joueurs', 'لاعبون آخرون', 'Other players')} (${rest.length})</summary><div class="fan-cands">${rest.map(cand).join('')}</div></details>` : ''}<button type="submit"${busy ? ' disabled' : ''}>${mineVote ? tr('Changer mon vote', 'غيّر صوتي', 'Change my vote') : tr('Voter', 'صوّت', 'Vote')}</button>${note(target)}</form>` : '';
-  return `<article class="fan-card">${head}${form}<h3 class="fan-sub">${round.open ? tr('Votes des fans', 'أصوات المشجعين', 'Fan votes') : tr('MVP des fans', 'أفضل لاعب حسب المشجعين', 'Fans’ MVP')}</h3>${bars(top(res.tally, 3), res.ballots, names)}${mineVote ? `<p class="fan-mine">${tr('Ton vote', 'صوتك', 'Your vote')} : <b>${esc(names.get(mineVote)?.name ?? '—')}</b></p>` : ''}</article>`;
+  return `<article class="fan-card" id="mvp-${esc(g.id)}">${head}${form}<h3 class="fan-sub">${round.open ? tr('Votes des fans', 'أصوات المشجعين', 'Fan votes') : tr('MVP des fans', 'أفضل لاعب حسب المشجعين', 'Fans’ MVP')}</h3>${bars(top(res.tally, 3), res.ballots, names)}${mineVote ? `<p class="fan-mine">${tr('Ton vote', 'صوتك', 'Your vote')} : <b>${esc(names.get(mineVote)?.name ?? '—')}</b></p>` : ''}</article>`;
 }
 
 // Demi-terrain en SVG : 5 places avec les noms choisis.
@@ -247,6 +247,22 @@ function calendarAdmin(data, season, res) {
 
 // Toutes les affiches de la saison (avec ou sans résultat) et l'heure du serveur, pour public/matchday.js.
 // status : loading | ok | error. Une indisponibilité du calendrier laisse les résultats consultables.
+// État du vote MVP d'un match, pour les boutons hors de l'Espace fans : 'loading', 'open', 'closed'
+// (résultats consultables) ou 'none' (feuille non validée, journée inconnue, service indisponible).
+// Espace fans entièrement chargé (votes et profil de l'appareil) : plus de nouveau rendu attendu.
+export function fansReady(season) { return results.get(season)?.status !== 'loading' && mine.get(season)?.status !== 'loading'; }
+
+export function mvpVote(season, matchId) {
+  const c = loadResults(season);
+  if (c.status === 'loading') return {status: 'loading'};
+  if (c.status !== 'ok') return {status: 'none'};
+  for (const r of c.data.rounds ?? []) {
+    const m = (r.matches ?? []).find(x => String(x.match_id) === String(matchId));
+    if (m) return {status: !m.votable ? 'none' : r.open ? 'open' : 'closed', round: r.round_no};
+  }
+  return {status: 'none'};
+}
+
 export function fixturesState(season) {
   const c = loadResults(season);
   if (c.status !== 'ok') return {status: c.status, fixtures: c.status === 'error' ? [] : null, now: Date.now()};

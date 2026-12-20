@@ -162,6 +162,27 @@ try {
     if (!(await page.$('.home-strip .hs-card'))) fail(`${viewport.width}px · accueil : bandeau de la journée absent`);
     if (!(await page.$('.featured .ft-acts button, .featured .ft-acts a'))) fail(`${viewport.width}px · accueil : « À la une » sans action`);
     if (await page.$eval('details.filters-fold', d => d.open).catch(() => true)) fail(`${viewport.width}px · accueil : filtres non repliés`);
+    // Lot 2 (#65) : « Voter MVP » / « Voir le MVP des fans » mène à la carte du match dans l'Espace fans.
+    // Dernière journée non validée (données fictives) : pas de vote ; la précédente l'est.
+    const vr = await page.$$eval('#f-round option', o => o.map(x => Number(x.value)).filter(Boolean).sort((a, b) => b - a));
+    if (await page.$('.featured [data-goto-mvp]')) fail(`${viewport.width}px · Voter MVP proposé sur une feuille non validée`);
+    // Journées à venir (calendrier seul) et non validées d'abord : on descend jusqu'à une journée validée.
+    let mvpBtn = null;
+    for (const r of vr.slice(0, 4)) {
+      await pick(page, '#f-round', String(r));
+      mvpBtn = await page.waitForSelector('.featured [data-goto-mvp]', {timeout: 1500}).catch(() => null);
+      if (mvpBtn) break;
+    }
+    if (mvpBtn) {
+      const id = await mvpBtn.getAttribute('data-goto-mvp');
+      await mvpBtn.click();
+      await page.waitForSelector(`#mvp-${id}`, {timeout: 5000}).catch(() => fail(`${viewport.width}px · Voter MVP : carte du match absente`));
+      if (!(await page.waitForFunction(i => document.getElementById('mvp-' + i)?.contains(document.activeElement), id, {timeout: 4000}).catch(() => null))) fail(`${viewport.width}px · Voter MVP : focus hors de la carte du match`);
+      await goTab(page, 'home');
+      await page.waitForSelector('.home-strip');
+    } else fail(`${viewport.width}px · accueil : match validé à la une sans lien de vote`);
+    await pick(page, '#f-round', '');
+    await page.$$eval('details.filters-fold', d => d.forEach(x => { x.open = false; }));
     if (viewport.width === 390) {
       const box = await page.$eval('.home-strip .hs-card', c => { const r = c.getBoundingClientRect(); return r.bottom + scrollY; });
       const nav = await page.$eval('#bottom-nav', n => n.getBoundingClientRect().height);

@@ -1,11 +1,11 @@
 import {glossary,glossaryCats} from './glossary.js';
 import {phaseLabel,comparePhases} from './phases.js';
 import {methodScreen,reportUrl} from './method.js';
-import {fansScreen,fanRounds,initFans,resetFans,fixturesState,fixtureWhen} from './fans.js';
+import {fansScreen,fanRounds,initFans,resetFans,fixturesState,fixtureWhen,mvpVote,fansReady} from './fans.js';
 import {matchdayCards,pickRound,roundCounts,pickFeatured} from './matchday.js';
 import {appearances,toggleFavorite,search as globalSearch} from './appearances.js';
 import {VIEWS,periodSummary,matchLeaders,benchPoints,sortSheet,ratio as safeRatio} from './matchsheet.js';
-import {roundSummary,evaluation} from './home.js';
+import {roundSummary,evaluation,fixtureRoundSummary} from './home.js';
 import {chronological,splitTeamRows} from './standings.js';
 import {project} from './projection.js';
 import {shareCard} from './share.js';
@@ -1007,7 +1007,8 @@ function render(){
    const rs=fanRounds(data,state.season);filters+=field('fanRound','Journée',choose('fanRound',rs.map(r=>opt(r,'J'+r))));
    $('filters').innerHTML=filters;saveHash();$('content').innerHTML=adSlot('top')+fansScreen(data,state.season,state.fanRound,access);return;
  }else if(tab==='home'){
-   const rs=roundSummary(data,state.season,null,state.phase)?.rounds??[];
+   // Journées importées et journées du calendrier (même sans feuille), la plus récente d'abord.
+   const rs=[...new Set([...(roundSummary(data,state.season,null,state.phase)?.rounds??[]),...matchday().rounds])].sort((a,b)=>b-a);
    filters+=field('round','Journée',choose('round',[opt('','Dernière journée'),...rs.map(r=>opt(r,t('Journée')+' '+r))]));
    body=homeScreen(m);
    // Accueil : les filtres détaillés sont repliés pour que le bandeau et l'affiche arrivent avant de défiler.
@@ -1160,6 +1161,16 @@ document.addEventListener('click',e=>{if(!data)return;const r=e.target.closest('
  if(r){state.gameRound=r.dataset.roundPick;render();return}
  if(bd){state.gameView='board';state.gameRound=bd.dataset.board;render();scrollTo(0,0);return}
  if(fz){tab='fans';state.fixture=fz.dataset.fixtureId||'';render();if(state.fixture)focusFixture(state.fixture);else scrollTo(0,0)}});
+// « Voter MVP » / « Voir le MVP des fans » : journée et carte du match ciblées dans l'Espace fans.
+document.addEventListener('click',e=>{const b=e.target.closest('[data-goto-mvp]');if(!b||!data)return;tab='fans';state.fanRound=b.dataset.round||'';render();focusMvp(b.dataset.gotoMvp)});
+function focusMvp(id,tries=0){
+ if(tab!=='fans')return;
+ if(!fansReady(state.season)&&tries<40){setTimeout(()=>focusMvp(id,tries+1),150);return}
+ const el=document.getElementById('mvp-'+id);
+ if(!el){if(tries<40){setTimeout(()=>focusMvp(id,tries+1),150);return}
+  const n=document.createElement('p');n.className='notice';n.setAttribute('role','status');n.textContent=t('Ce vote n’est plus disponible : voici l’espace fans de la journée.');$('content').prepend(n);scrollTo(0,0);return}
+ el.scrollIntoView({block:'center'});const target=el.querySelector('input[type=radio]:checked,input[type=radio],h3')||el;if(target===el)el.tabIndex=-1;target.focus({preventScroll:true});
+}
 // Place le focus sur l'affiche visée dans l'Espace fans, une fois le calendrier chargé. Si l'affiche a déjà
 // son résultat importé, ouvre la fiche du match ; si elle est introuvable, l'explique.
 function focusFixture(id,tries=0){
@@ -1312,10 +1323,12 @@ function stripCard(c){
 function featuredBlock(f,table_,m){
  if(!f)return '';
  const c=f.card,fin=c.home_score!=null&&c.away_score!=null,rank=code=>{const i=table_.findIndex(r=>r.team===code);return i<0?'':(i+1)+(lang==='en'?(i===0?'st':i===1?'nd':i===2?'rd':'th'):lang==='ar'?'':(i===0?'er':'e'))+' · '+table_[i].w+'-'+table_[i].l};
- const why={fav:'Ton club suivi joue dans cette journée',next:'Prochaine rencontre ouverte de la journée',closest:'Plus petit écart final de la journée, feuille validée','closest-final':'Plus petit écart final de la journée, feuille pas encore validée'}[f.reason];
+ const why={fav:'Ton club suivi joue dans cette journée',next:'Prochaine rencontre ouverte de la journée',closest:'Plus petit écart final de la journée, feuille validée','closest-final':'Plus petit écart final de la journée, feuille pas encore validée'}[hideScores&&/^closest/.test(f.reason)?'neutral':f.reason]??'Match à la une';
  const side=code=>'<div class="ft-side">'+crest(code,'xl')+'<b class="ft-code">'+esc(code)+'</b><small>'+esc(rank(code))+'</small></div>';
  const mid=fin?'<div class="ft-mid"><strong class="ft-score">'+(hideScores?'<span>•••</span>–<span>•••</span>':'<span>'+esc(c.home_score)+'</span>–<span>'+esc(c.away_score)+'</span>')+'</strong><small>'+esc(c.played_on?frDay(c.played_on):'')+'</small></div>':'<div class="ft-mid"><strong dir="ltr">'+esc(c.tipoff_at?new Date(c.tipoff_at).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Tunis'}):'—')+'</strong><small>'+esc(c.tipoff_at?fixtureWhen(c.tipoff_at):'')+' · '+esc(t('heure de Tunis'))+'</small></div>';
- const acts=fin&&c.match_id!=null?'<button type="button" data-game="'+esc(c.match_id)+'">'+esc(t('Fiche du match'))+'</button><a class="btn-secondary" href="#tab=fans" data-goto="fans">'+esc(t('Voter MVP'))+'</a>':(c.predict?'<button type="button" data-goto-fans="1" data-fixture-id="'+esc(c.fixture_id)+'">'+esc(t('Pronostiquer'))+'</button>':'')+'<button type="button" class="secondary" data-compare="'+esc(c.home_team+'|'+c.away_team)+'">'+esc(t('Comparer'))+' '+esc(c.home_team)+' – '+esc(c.away_team)+'</button>';
+ const mv=fin&&c.match_id!=null?mvpVote(state.season,c.match_id):{status:'none'};
+ const vote=mv.status==='open'||mv.status==='closed'?'<button type="button" class="secondary" data-goto-mvp="'+esc(c.match_id)+'" data-round="'+esc(mv.round)+'">'+esc(t(mv.status==='open'?'Voter MVP':'Voir le MVP des fans'))+'</button>':'';
+ const acts=fin&&c.match_id!=null?'<button type="button" data-game="'+esc(c.match_id)+'">'+esc(t('Fiche du match'))+'</button>'+vote:(c.predict?'<button type="button" data-goto-fans="1" data-fixture-id="'+esc(c.fixture_id)+'">'+esc(t('Pronostiquer'))+'</button>':'')+'<button type="button" class="secondary" data-compare="'+esc(c.home_team+'|'+c.away_team)+'">'+esc(t('Comparer'))+' '+esc(c.home_team)+' – '+esc(c.away_team)+'</button>';
  return '<section class="panel featured"><p class="eyebrow">'+esc(t('À la une'))+'</p><p class="ft-why">'+esc(t(why))+'</p><div class="ft-grid">'+side(c.home_team)+mid+side(c.away_team)+'</div><div class="ft-acts">'+acts+'</div></section>';
 }
 function duelBlock(f,m){
@@ -1345,10 +1358,13 @@ function highlightBlock(sm){
   '<p class="muted">'+esc(t('Mesure : évaluation FIBA (colonne de la feuille, sinon points + rebonds + passes + interceptions + contres − tirs et lancers manqués − pertes). Feuilles validées de la journée uniquement.'))+(tie?' '+esc(t('Ex æquo au sommet : départage alphabétique.')):'')+'</p><button type="button" class="secondary" data-game="'+esc(g.id)+'">'+esc(t('Fiche du match'))+'</button></section>';
 }
 function homeScreen(m){
- const sm=roundSummary(data,state.season,state.round?Number(state.round):null,state.phase);
+ const want=state.round?Number(state.round):null,day=matchday();
+ let sm=roundSummary(data,state.season,want,state.phase);
+ // Journée choisie sans feuille importée (calendrier seul) : on l'affiche quand même, sans résultats.
+ if((want!=null&&sm?.round!==want&&day.rounds.includes(want))||(!sm&&day.rounds.length))sm=fixtureRoundSummary(want!=null&&day.rounds.includes(want)?want:pickRound(day,''),day.cards);
  if(!sm)return panel('La journée','<p class="muted">Aucun match pour cette saison.</p>');
  const table_=standings(m);homeCache={sm,table:table_,season:state.season};
- const fs=fixturesState(state.season),day=matchday(),cards=day.cards.filter(c=>c.round_no===sm.round),cnt=roundCounts(day,sm.round);
+ const fs=fixturesState(state.season),cards=day.cards.filter(c=>c.round_no===sm.round),cnt=roundCounts(day,sm.round);
  const when=sm.first&&sm.last&&sm.first!==sm.last?frDay(sm.first)+' – '+frDay(sm.last):frDay(sm.first);
  const archive=day.lastPlayed!=null&&sm.round<day.lastPlayed;
  const strip='<section class="home-strip" aria-label="'+esc(t('Matchs de la journée'))+'"><div class="hs-head"><p class="eyebrow">'+pick({fr:'JOURNÉE ',ar:'الجولة ',en:'MATCHDAY '})+esc(sm.round)+' · <bdi>'+esc(state.season)+'</bdi></p><small>'+esc(when)+' · '+cnt.scored+' '+esc(t('résultats'))+' / '+cnt.cards+' '+esc(t(cnt.cards>1?'rencontres':'rencontre'))+' · '+cnt.verified+' '+esc(t('feuilles validées'))+'</small><a href="#tab=game" data-goto="game">'+esc(t('Tous les matchs'))+'</a></div><div class="hs-row">'+cards.map(stripCard).join('')+'</div></section>';
@@ -1363,7 +1379,7 @@ function homeScreen(m){
   '<div class="two"><section class="panel"><div class="panel-head"><h2>'+esc(t(stTitle))+'</h2>'+shareBtn('standings')+'</div>'+mini+(archive?'<p class="muted">'+esc(t('Classement à ce jour, pas à la date de cette journée.'))+'</p>':'')+'<p><a href="#tab=standings" data-goto="standings">'+t('Classement complet')+'</a></p></section>'+
   '<section class="panel"><div class="panel-head"><h2>'+t('Top 5 de la journée')+'</h2>'+(sm.top.length?shareBtn('top'):'')+'</div>'+leaders+top+'<p class="muted">'+t('Classés par évaluation FIBA (points + rebonds + passes + interceptions + contres − tirs manqués − pertes).')+'</p></section></div>'+
   highlightBlock(sm)+duelBlock(featured,m)+
-  '<section class="panel"><div class="panel-head"><h2>'+t('Résultats')+'</h2>'+shareBtn('results')+'</div><div class="res-grid">'+sm.games.map(g=>'<article class="res-card"><small>'+esc(frDay(g.played_on))+'</small><div class="res-side'+(g.home_score>g.away_score?' win':'')+'"><span>'+teamTag(g.home_team)+'</span><strong>'+esc(hideScores?'•••':g.home_score??'—')+'</strong></div><div class="res-side'+(g.away_score>g.home_score?' win':'')+'"><span>'+teamTag(g.away_team)+'</span><strong>'+esc(hideScores?'•••':g.away_score??'—')+'</strong></div><button type="button" class="link-btn" data-game="'+esc(g.id)+'">'+t('Fiche du match')+'</button></article>').join('')+'</div></section>'+
+  (sm.games.length?'<section class="panel"><div class="panel-head"><h2>'+t('Résultats')+'</h2>'+shareBtn('results')+'</div><div class="res-grid">':'')+sm.games.map(g=>'<article class="res-card"><small>'+esc(frDay(g.played_on))+'</small><div class="res-side'+(!hideScores&&g.home_score>g.away_score?' win':'')+'"><span>'+teamTag(g.home_team)+'</span><strong>'+esc(hideScores?'•••':g.home_score??'—')+'</strong></div><div class="res-side'+(!hideScores&&g.away_score>g.home_score?' win':'')+'"><span>'+teamTag(g.away_team)+'</span><strong>'+esc(hideScores?'•••':g.away_score??'—')+'</strong></div><button type="button" class="link-btn" data-game="'+esc(g.id)+'">'+t('Fiche du match')+'</button></article>').join('')+(sm.games.length?'</div></section>':'')+
   newsPanel(newsCtx(),()=>true,'latest')+
   '<a class="fan-cta" href="#tab=fans" data-goto="fans"><strong>'+t('Espace fans')+'</strong><span>'+t('Vote pour le MVP de chaque match et l’équipe type de la journée, pronostique les prochains matchs.')+'</span><b>'+t('Voter →')+'</b></a>';
 }

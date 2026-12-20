@@ -6,7 +6,7 @@ import {mockData} from './mock-data.mjs';
 import * as idn from '../pipeline/identity.mjs';
 import {coverage, reportUrl, methodScreen} from '../public/method.js';
 import {memoryStore} from './fan-store.mjs';
-import {roundSummary, evaluation} from '../public/home.js';
+import {roundSummary, evaluation, fixtureRoundSummary} from '../public/home.js';
 import {appearances, toggleFavorite, search as globalSearch, fold} from '../public/appearances.js';
 import {project, phi} from '../public/projection.js';
 import {chronological, splitTeamRows} from '../public/standings.js';
@@ -1169,6 +1169,8 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.deepEqual(splitTeamRows(tr, byId, 'home').map(r => r.match_id), [1, 3], 'ratings domicile : seules les feuilles à domicile');
   assert.deepEqual(splitTeamRows(tr, byId, 'away').map(r => r.match_id), [2]);
   assert.equal(splitTeamRows(tr, byId, 'all').length, 4);
+  const fr = fixtureRoundSummary(7, [{round_no: 7, tipoff_at: '2027-01-12T15:00:00Z'}, {round_no: 7, tipoff_at: '2027-01-10T15:00:00Z'}, {round_no: 6, played_on: '2027-01-03'}]);
+  assert.deepEqual([fr.round, fr.first, fr.last, fr.games.length, fr.top.length], [7, '2027-01-10', '2027-01-12', 0, 0], 'journée à venir sans feuille');
   assert.equal(evaluation({points: 10, off_rebounds: 1, def_rebounds: 2, steals: 0, blocks: 0, turnovers: 1, fg2_made: 4, fg2_attempted: 8, fg3_made: 0, fg3_attempted: 1, ft_made: 2, ft_attempted: 2}), null, 'passe manquante : ÉVAL inconnue, pas de zéro');
   n++;
 }
