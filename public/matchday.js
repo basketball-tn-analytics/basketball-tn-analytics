@@ -4,7 +4,8 @@
 //
 // Statuts d'une carte :
 //   scheduled : affiche future (calendrier), pronostic possible si le serveur l'a ouvert ;
-//   pending   : heure dépassée sans score connu (« Résultat en attente »), pronostic fermé ;
+//   pending   : heure dépassée sans score connu, pronostic fermé ; live: true dans les 2 h 30 qui suivent
+//               le coup d'envoi (match en cours : aucun score en direct, lien vers le diffuseur) ;
 //   external  : score relevé sur une source externe, sans feuille de match (aucun lien vers une fiche, aucun leader) ;
 //   final     : feuille importée, non validée (score seul, pas de performances individuelles) ;
 //   verified  : feuille validée (résumé, leaders, vote MVP selon la fenêtre du serveur).
@@ -14,6 +15,8 @@
 export const STATUSES = ['scheduled', 'pending', 'external', 'final', 'verified'];
 const SCORED = new Set(['external', 'final', 'verified']);
 const finite = x => Number.isFinite(x);
+// Après l'heure du coup d'envoi, une affiche sans score est « en cours » pendant cette durée (match + marge).
+export const LIVE_MS = 150 * 60 * 1000;
 const ordered = g => [g.season_code, g.round_no, g.home_team, g.away_team].join('|');
 const unordered = g => [g.season_code, g.round_no, ...[g.home_team, g.away_team].sort()].join('|');
 
@@ -82,7 +85,8 @@ export function matchdayCards({season, phase = 'all', matches = [], rounds = [],
     }
     // 5. Affiche seule : future ou en attente de résultat. Le serveur décide de l'ouverture du pronostic.
     const t = Date.parse(f.tipoff_at), future = finite(t) ? now < t : false;
-    cards.push(card(f, {...fx, source: 'fixture', status: future ? 'scheduled' : 'pending', predict: future && f.open !== false && !f.result}));
+    const live = finite(t) && !future && now < t + LIVE_MS;
+    cards.push(card(f, {...fx, source: 'fixture', status: future ? 'scheduled' : 'pending', live, predict: future && f.open !== false && !f.result}));
   }
   for (const m of ms) if (!used.has(m.id)) cards.push(fromMatch(m));
   for (const e of exts) if (!usedExt.has(e) && !byUnordered.has(unordered(e))) cards.push(fromExternal(e));

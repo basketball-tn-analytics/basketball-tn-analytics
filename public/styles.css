@@ -560,13 +560,6 @@ th button,.lang-switch button,.chip-btn{min-height:0}
 .nw-sum{margin:0;color:var(--text);font-size:var(--fs-base);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .nw-card.big .nw-sum{font-size:15px;-webkit-line-clamp:4}
 .nw-by{display:flex;flex-wrap:wrap;gap:4px 12px;margin:auto 0 0;color:var(--muted);font-size:var(--fs-sm)}
-/* Annonces officielles FTBB : titre + lien externe, sans texte repris */
-.nw-kind.k-officiel{background:#e7eef9;color:#123b7a}
-.nw-cat{color:var(--muted);font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.4px}
-.nw-off{border-inline-start:3px solid #123b7a}
-.nw-off h3 a{color:inherit;text-decoration:none;overflow-wrap:anywhere}
-.nw-off h3 a:hover,.nw-off h3 a:focus-visible{text-decoration:underline}
-.nw-ext{font-weight:700;color:var(--navy);min-height:var(--tap);display:inline-flex;align-items:center}
 
 .nw-article{max-width:780px;margin-inline:auto;padding:22px clamp(16px,4vw,36px)}
 .nw-article h2{font-size:clamp(28px,6vw,40px);line-height:1.05;text-transform:none;margin:10px 0 10px}
@@ -678,3 +671,14 @@ th button,.lang-switch button,.chip-btn{min-height:0}
 /* Lien vers le diffuseur officiel sur les matchs à venir */
 .watch-link{display:inline-flex;align-items:center;gap:4px;min-height:var(--tap);margin-top:6px;font-weight:800;font-size:var(--fs-sm);color:var(--red);text-decoration:none}
 .watch-link:hover,.watch-link:focus-visible{text-decoration:underline}
+
+/* Match en cours (heure de coup d'envoi passée, pas encore de score) */
+.live-badge{color:var(--red)!important;font-weight:800;display:inline-flex;align-items:center;gap:6px}
+.live-badge::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--red);animation:live-pulse 1.4s ease-in-out infinite}
+@keyframes live-pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.live-badge::before{animation:none}}
+.sb-card.live,.hs-card.live{border-color:var(--red)}
+/* Liens : couleur du site, sans le bleu souligné du navigateur ; soulignés au survol, et dans le texte des articles. */
+a{color:var(--navy);text-decoration:none;text-underline-offset:3px}a:hover{text-decoration:underline}
+.panel-head>a{font-weight:700;font-size:var(--fs-md);white-space:nowrap}
+.nw-body a,.profile-sources a,.muted a{text-decoration:underline}

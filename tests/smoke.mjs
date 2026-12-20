@@ -29,11 +29,6 @@ let publicMode = false;
 // Espace fans en mémoire, « maintenant » figé 2 jours après la dernière journée validée ; un match à venir.
 const fanStore = memoryStore(data);
 
-// Flux officiel fictif (aucun appel réseau pendant le test).
-const rssItem = (title, slug, date, cat) => '<item><title>' + title + '</title><link>https://www.ftbb.org.tn/2026/12/' + slug + '/</link><pubDate>' + date + '</pubDate><category><![CDATA[' + cat + ']]></category><description><![CDATA[<p>Texte complet non repris</p>]]></description></item>';
-const smokeFeed = async url => '<rss><channel>' + (url.includes('communiques')
-  ? rssItem('Communiqué fictif de test', 'communique-fictif', 'Sat, 19 Dec 2026 16:00:00 +0000', 'Communiqués') + rssItem('بلاغ تجريبي', 'balagh-tajribi', 'Sun, 13 Dec 2026 21:10:58 +0000', 'Communiqués')
-  : rssItem('Actualité fictive de la fédération &#038; test', 'actualite-fictive', 'Sat, 19 Dec 2026 18:05:59 +0000', 'Actualités') + rssItem('Communiqué fictif de test', 'communique-fictif', 'Sat, 19 Dec 2026 16:00:00 +0000', 'Communiqués')) + '</channel></rss>';
 const fanNow = Date.parse(data.matches.filter(m => m.verified).at(-1).played_on + 'T12:00:00Z') + 2 * 86400000;
 fanStore.tables.fixtures.push({id: 'fx-seed', season_code: '2026-2027', round_no: 25, home_team: 'JSK', away_team: 'EST', tipoff_at: new Date(fanNow + 3 * 86400000).toISOString()});
 // Actualités fictives : une analyse publiée (français + arabe, pas d'anglais) liée à un match, un brouillon.
@@ -107,7 +102,7 @@ const server = http.createServer(async (req, res) => {
   if (req.url.startsWith('/api/news')) {
     if (!pro && !pub && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
     let raw = ''; req.on('data', c => { raw += c; });
-    return req.on('end', () => newsApi.handle(fanStore, {method: req.method, url: req.url, headers: req.headers, body: raw ? JSON.parse(raw) : undefined}, level, Date.now(), smokeFeed)
+    return req.on('end', () => newsApi.handle(fanStore, {method: req.method, url: req.url, headers: req.headers, body: raw ? JSON.parse(raw) : undefined}, level)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); }));
   }
   if (req.url.startsWith('/api/profiles')) {
@@ -759,23 +754,6 @@ try {
           await page.waitForSelector('.news .nw-card.big', {timeout: 5000});
         }
       }
-      // Annonces officielles FTBB : bloc sous la liste, rubrique dédiée, liens externes seulement, sans texte repris.
-      await page.waitForSelector('.nw-official .nw-off', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · actualités : annonces FTBB absentes`));
-      await page.click('[data-nkind="officiel"]');
-      await page.waitForSelector('.nw-off-list .nw-off', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · actualités : rubrique Officiel FTBB vide`));
-      const offs = await page.$$eval('.nw-off-list .nw-off h3 a', xs => xs.map(a => [a.textContent, a.href, a.target, a.closest('h3').dir]));
-      if (offs.length !== 3 || offs.some(([, href, target]) => !href.startsWith('https://www.ftbb.org.tn/') || target !== '_blank')) fail(`public ${viewport.width}px · actualités : liens FTBB incorrects (${JSON.stringify(offs)})`);
-      if (offs[0][0] !== 'Actualité fictive de la fédération & test' || !offs.some(([t, , , dir]) => t === 'بلاغ تجريبي' && dir === 'rtl')) fail(`public ${viewport.width}px · actualités : titres FTBB mal lus`);
-      if ((await page.textContent('#content')).includes('Texte complet non repris')) fail(`public ${viewport.width}px · actualités : texte FTBB recopié`);
-      if (shots) await page.screenshot({path: path.join(shots, `actualites-ftbb-${viewport.width}.png`), fullPage: true});
-      await page.click('[data-nkind="all"]');
-      await goTab(page, 'home');
-      await page.waitForSelector('.nw-official .nw-off', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · accueil : annonces FTBB absentes`));
-      await page.click('[data-goto-official]');
-      await page.waitForSelector('.nw-off-list', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · accueil : lien vers les annonces FTBB cassé`));
-      const ov2 = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      if (ov2 > 1) fail(`public ${viewport.width}px · annonces FTBB : débordement de ${ov2}px`);
-      await page.click('[data-nkind="all"]');
     }
     for (const e of errors) fail(`public ${viewport.width}px · erreur JS : ${e}`);
     if (!adScript) fail(`public ${viewport.width}px : script publicitaire jamais chargé`);

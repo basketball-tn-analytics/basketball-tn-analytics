@@ -15,7 +15,7 @@ import {hero,crest,medal,clubColor,against,CLUB_COLORS} from './visual.js';
 import {recap,records,teamRecords,preview} from './insights.js';
 import {adsConfig,adSlot,fillAds,loadAnalytics} from './ads.js';
 import {roundFacts,writeRoundAnalysis,roundCharts} from './roundstory.js';
-import {initNews,resetNews,newsScreen,newsPanel,officialPanel,newsClick,newsChange} from './news.js';
+import {initNews,resetNews,newsScreen,newsPanel,newsClick,newsChange} from './news.js';
 import {matchFacts,writeAnalysis,matchCharts,sparkline} from './matchstory.js';
 import {savedAdmin,adminLogout} from './admin-session.js';
 import {DEFAULT_COMPETITION,seasonsOf,competitionOptions,teamsOf,normalizeScope} from './competitions.js';
@@ -418,9 +418,9 @@ function matchScreen(g,m){
  const ps=periodSummary(g),arrow=lang==='ar'?'→':'←';
  const pline=ps?'<p class="mh-periods" dir="ltr">'+ps.periods.map(p=>'<span><small>'+esc(p.label)+'</small> '+(lang==='ar' ? p.away+'–'+p.home : p.home+'–'+p.away)+'</span>').join('')+'</p>':'';
  const tabs='<nav class="match-tabs" aria-label="'+esc(t('Fiche du match'))+'">'+VIEWS.map(v=>'<button type="button" data-gview="'+v+'"'+(v===state.gview?' aria-current="page" class="on"':'')+'>'+esc(t(VIEW_LABELS[v]))+'</button>').join('')+'</nav>';
- const lead='<button type="button" class="secondary back-board" data-board="'+esc(g.round_no)+'">'+arrow+' '+esc(t('Tous les matchs'))+'</button><div class="match-sticky"><p class="eyebrow">J'+esc(g.round_no)+' · '+esc(g.played_on?frDay(g.played_on):t('Date inconnue'))+' · '+esc(t(g.verified?'Feuille validée':'Feuille non validée'))+'</p>'+matchHero(g)+pline+tabs+'</div>';
+ const lead='<button type="button" class="secondary back-board" data-board="'+esc(g.round_no)+'">'+arrow+' '+esc(t('Tous les matchs'))+'</button><div class="match-sticky"><p class="eyebrow">J'+esc(g.round_no)+' · '+esc(g.played_on?frDay(g.played_on):t('Date inconnue'))+' · '+esc(t('Match terminé'))+'</p>'+matchHero(g)+pline+tabs+'</div>';
  const rows=g.verified?matchRows(g):[];
- const noSheet='<div class="notice">'+esc(t('Feuille individuelle non validée. Les statistiques des joueurs ne sont pas affichées'))+'.</div>';
+ const noSheet='<div class="notice">'+esc(t('Statistiques des joueurs bientôt disponibles pour ce match'))+'.</div>';
  let body='';
  if(state.gview==='summary')body=summaryView(g,m,ps);
  else if(state.gview==='sheet')body=g.verified?sheetView(g,rows):noSheet;
@@ -477,7 +477,7 @@ function quickPlayer(g,m,rows){
  const season=r.linked?m.players.find(p=>p.key===r.key):null;
  const cols=[['MIN',x=>x.seconds_played!=null?time(x.seconds_played):'—',p=>p.seconds_played!=null?time(p.seconds_played):'—'],['PTS',x=>x.points,p=>fmt(p.points)],['REB',x=>add(x.off_rebounds,x.def_rebounds),p=>fmt(p.reb)],['RO',x=>x.off_rebounds,p=>fmt(p.off_rebounds)],['PD',x=>x.assists,p=>fmt(p.assists)],['ÉVAL',x=>x.efficiency,p=>fmt(p.efficiency)]];
  const tbl='<div class="table-wrap"><table class="qp-table"><thead><tr><th></th>'+cols.map(c=>'<th>'+esc(t(c[0]))+'</th>').join('')+'</tr></thead><tbody><tr><th scope="row">'+esc(t('Ce match'))+'</th>'+cols.map(c=>'<td>'+esc(c[1](r)??'—')+'</td>').join('')+'</tr>'+(season?'<tr><th scope="row">'+esc(t('Saison'))+'</th>'+cols.map(c=>'<td>'+esc(c[2](season)??'—')+'</td>').join('')+'</tr>':'')+'</tbody></table></div>';
- const note=season?esc(t('Saison')+' : '+season.games+' '+t(season.games>1?'matchs':'match')+', '+t('moyenne par match sur feuilles validées.')):esc(t('Identité du joueur en cours de vérification : seule la ligne de ce match est affichée.'));
+ const note=season?esc(t('Saison')+' : '+season.games+' '+t(season.games>1?'matchs':'match')+', '+t('moyenne par match sur les matchs terminés.')):esc(t('Identité du joueur en cours de vérification : seule la ligne de ce match est affichée.'));
  return '<div class="qp-backdrop" data-qp-close="1"></div><section class="qp-sheet" role="dialog" aria-modal="true" aria-labelledby="qp-title"><div class="qp-head">'+crest(r.team_code,'sm')+'<div><h2 id="qp-title">'+esc(r.name)+'</h2><small>'+esc(r.team_code)+(r.jersey!=null?' · n° '+esc(r.jersey):'')+'</small></div><button type="button" class="secondary qp-close" data-qp-close="1" aria-label="'+esc(t('Fermer'))+'">✕</button></div><p class="qp-score" dir="ltr">'+esc(g.home_team)+' <b>'+esc(g.home_score)+'–'+esc(g.away_score)+'</b> '+esc(g.away_team)+' · J'+esc(g.round_no)+'</p>'+tbl+'<p class="muted">'+note+'</p>'+(season?'<div class="qp-actions"><button type="button" class="secondary" data-qp-full="'+esc(season.key)+'">'+esc(t('Journal des matchs'))+'</button><button type="button" data-qp-full="'+esc(season.key)+'">'+esc(t('Fiche complète'))+'</button></div>':'')+'</section>';
 }
 // « Comparer » depuis l'accueil : comparateur prérempli (équipes ou joueurs), lien partageable.
@@ -992,7 +992,7 @@ function render(){
  queueMicrotask(()=>fillAds());
  queueMicrotask(()=>{const a=$('report-error');if(a)a.href=reportUrl(titles[tab],location.href)});
  {const n=m.matches.length,v=m.matches.filter(x=>x.verified).length;$('page-eyebrow').innerHTML=esc(compShort())+' · <bdi>'+esc(state.season)+'</bdi>';
-  $('coverage').textContent=pick({fr:v+' feuilles de match validées sur '+n+' matchs',ar:v+' ورقة مباراة موثّقة من أصل '+n+' مباراة',en:v+' verified box scores out of '+n+' games'})}
+  $('coverage').textContent=pick({fr:n+' '+(n>1?'matchs terminés':'match terminé'),ar:n+' مباراة منتهية',en:n+' '+(n>1?'games played':'game played')})}
  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);if(on){b.setAttribute('aria-current','page');if(!b.closest('.nav-drop'))try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch{}}else b.removeAttribute('aria-current')});
  document.querySelectorAll('.nav-menu').forEach(x=>x.querySelector('.nav-menu-btn').classList.toggle('active',!!x.querySelector('[data-tab].active')));closeMenus();
  if(!data.matches.length){$('filters').innerHTML='';$('content').innerHTML=panel('Aucune donnée','<p class="muted">Aucun match final n’est encore importé dans la base. Les écrans se rempliront après l’import des feuilles de match.</p>');saveHash();return}
@@ -1139,25 +1139,26 @@ function scoreboard(m){
  const leader=(code,x)=>x?'<li style="--club:'+clubColor(code)+'"><b>'+esc(code)+'</b><span>'+esc(x.name)+'</span><em dir="ltr">'+esc(x.line)+'</em></li>':'';
  const note=x=>'<p class="muted sb-note">'+esc(t(x))+'</p>';
  const flags=c=>(c.conflict==='reversed'?note('Domicile et extérieur inversés par rapport au calendrier : à vérifier, pronostics non réattribués.'):'')+(c.phaseKnown?'':note('Phase de la journée non renseignée.'));
- const status={scheduled:'À venir',pending:'Résultat en attente',external:'Résultat externe',final:'Terminé',verified:'Terminé'};
+ const status={scheduled:'À venir',pending:'Match terminé',external:'Match terminé',final:'Match terminé',verified:'Match terminé'};
  const arrow=lang==='ar'?'←':'→',matches=new Map(m.matches.map(g=>[g.id,g]));
  const cards=day.cards.filter(c=>c.round_no===r).map(c=>{
-  const head='<p class="sb-status"><span>'+esc(c.played_on?frDay(c.played_on):c.tipoff_at?fixtureWhen(c.tipoff_at):'')+'</span><b>'+esc(t(status[c.status]))+'</b></p>';
+  const head='<p class="sb-status"><span>'+esc(c.played_on?frDay(c.played_on):c.tipoff_at?fixtureWhen(c.tipoff_at):'')+'</span>'+(c.live?'<b class="live-badge">'+esc(t('En cours'))+'</b>':'<b>'+esc(t(status[c.status]))+'</b>')+'</p>';
   const g=c.match_id!=null?matches.get(c.match_id):null;
   if(g&&(c.status==='final'||c.status==='verified')){
    const hw=g.home_score>g.away_score;
    const lines=recap(g,{teamRows:m.trs.filter(x=>x.match_id===g.id),playerRows:g.verified?m.prs.filter(x=>x.match_id===g.id):[],history:m.matches.filter(x=>(x.round_no??0)<=r)});
    const lh=g.verified?topScorer(m,g,g.home_team):null,la=g.verified?topScorer(m,g,g.away_team):null;
    return '<article class="sb-card">'+head+side(g.home_team,g.home_score,hw,recordAt(m,g.home_team,r))+side(g.away_team,g.away_score,!hw,recordAt(m,g.away_team,r))+
-    (hideScores?'':(lh||la?'<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs du match'))+'</small><ul>'+leader(g.home_team,lh)+leader(g.away_team,la)+'</ul></div>':note('Feuille individuelle non validée.'))+(lines[0]?'<p class="sb-recap">'+esc(lines[0])+'</p>':''))+flags(c)+
+    (hideScores?'':(lh||la?'<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs du match'))+'</small><ul>'+leader(g.home_team,lh)+leader(g.away_team,la)+'</ul></div>':note('Statistiques individuelles bientôt disponibles.'))+(lines[0]?'<p class="sb-recap">'+esc(lines[0])+'</p>':''))+flags(c)+
     '<button type="button" class="secondary sb-open" data-game="'+esc(g.id)+'">'+esc(t('Fiche du match'))+' '+arrow+'</button></article>';
   }
   if(c.status==='external'){
    const hw=c.home_score>c.away_score;
-   return '<article class="sb-card external">'+head+side(c.home_team,c.home_score,hw,recordAt(m,c.home_team,r))+side(c.away_team,c.away_score,!hw,recordAt(m,c.away_team,r))+note('Score provisoire relevé sur une source externe, sans feuille de match.')+flags(c)+'</article>';
+   return '<article class="sb-card external">'+head+side(c.home_team,c.home_score,hw,recordAt(m,c.home_team,r))+side(c.away_team,c.away_score,!hw,recordAt(m,c.away_team,r))+note('Statistiques détaillées pas encore disponibles pour ce match.')+flags(c)+'</article>';
   }
   const a=formOf(m,c.home_team),b=formOf(m,c.away_team);
-  if(c.status==='pending')return '<article class="sb-card upcoming pending">'+head+side(c.home_team,null,false,a.w+'-'+a.l)+side(c.away_team,null,false,b.w+'-'+b.l)+note('Heure du match passée, score pas encore importé. Pronostics clos.')+flags(c)+'</article>';
+  if(c.status==='pending'&&c.live)return '<article class="sb-card upcoming live">'+head+side(c.home_team,null,false,a.w+'-'+a.l)+side(c.away_team,null,false,b.w+'-'+b.l)+note('Match en cours. Le score s’affichera ici après le match ; en direct, suis-le sur le diffuseur.')+flags(c)+watchLink()+'</article>';
+  if(c.status==='pending')return '<article class="sb-card upcoming pending">'+head+side(c.home_team,null,false,a.w+'-'+a.l)+side(c.away_team,null,false,b.w+'-'+b.l)+note('Match terminé, score bientôt disponible. Pronostics clos.')+flags(c)+'</article>';
   const pv=preview(c.home_team,c.away_team,a,b);
   return '<article class="sb-card upcoming">'+head+side(c.home_team,null,false,a.w+'-'+a.l)+side(c.away_team,null,false,b.w+'-'+b.l)+
    '<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs de la saison'))+'</small><ul>'+leader(c.home_team,seasonLeader(m,c.home_team))+leader(c.away_team,seasonLeader(m,c.away_team))+'</ul></div>'+(pv?'<p class="sb-recap">'+esc(pv)+'</p>':'')+flags(c)+
@@ -1205,7 +1206,7 @@ function recordsPanel(m,team,title){
  const rs=records(team?m.prs.filter(r=>r.team_code===team):m.prs),tr=teamRecords(m.matches,team);
  if(!rs.length&&!tr.length)return '';
  const line=(label,v,g,who,club)=>'<button type="button" class="rec" data-game="'+esc(g.id)+'" style="--club:'+clubColor(club)+'"><span class="rec-v">'+esc(v)+'</span><span class="rec-l"><small>'+esc(label)+'</small><b>'+esc(who)+'</b><em>J'+esc(g.round_no)+' · '+esc(g.home_team)+' '+esc(g.home_score)+'–'+esc(g.away_score)+' '+esc(g.away_team)+'</em></span>'+crest(club,'xs')+'</button>';
- return panel(title,'<div class="records">'+rs.map(x=>line(x.label,x.v,m.matchMap.get(x.r.match_id),x.r.name,x.r.team_code)).join('')+tr.map(x=>line(x.label,(x.key==='win'?'+':'')+x.v,x.g,x.team,x.team)).join('')+'</div><p class="muted">'+esc(t('Meilleure performance sur un match, feuilles validées et filtres en cours. Touchez une ligne pour ouvrir le match.'))+'</p>');
+ return panel(title,'<div class="records">'+rs.map(x=>line(x.label,x.v,m.matchMap.get(x.r.match_id),x.r.name,x.r.team_code)).join('')+tr.map(x=>line(x.label,(x.key==='win'?'+':'')+x.v,x.g,x.team,x.team)).join('')+'</div><p class="muted">'+esc(t('Meilleure performance sur un match, selon les filtres en cours. Touchez une ligne pour ouvrir le match.'))+'</p>');
 }
 // ---- Lot 5/6 : dernières apparitions, joueurs suivis, comparateur partageable, recherche ----
 const FAV_PLAYERS='btn-fav-players';
@@ -1224,13 +1225,13 @@ function apLine(x){
 function appearancesPanel(a,m){
  const ap=appearances({team:a.team,matches:m.matches,rows:a.sheet??a.rs,limit:8});
  if(!ap.length)return '';
- return panel('Dernières apparitions','<ol class="ap-list">'+ap.map(apLine).join('')+'</ol><p class="muted">'+esc(t('Feuilles validées de son équipe depuis sa première apparition. Absent de la feuille, non entré et zéro réel sont distingués ; une valeur manquante n’est jamais remplacée par zéro.'))+'</p>');
+ return panel('Dernières apparitions','<ol class="ap-list">'+ap.map(apLine).join('')+'</ol><p class="muted">'+esc(t('Matchs terminés de son équipe depuis sa première apparition. Absent de la feuille, non entré et zéro réel sont distingués ; une valeur manquante n’est jamais remplacée par zéro.'))+'</p>');
 }
 function favoritesPanel(m){
  const keys=favPlayers();if(!keys.length)return '';
  const items=keys.map(k=>{const p=m.players.find(x=>x.key===k);if(!p)return '<li class="fav-none"><span>'+esc(t('Joueur suivi sans feuille sur cette saison ou cette compétition.'))+'</span><button type="button" class="link-btn" data-follow-player="'+esc(k)+'">'+esc(t('Retirer'))+'</button></li>';
   const x=appearances({team:p.team,matches:m.matches,rows:p.sheet??p.rs,limit:1})[0];
-  return '<li><button type="button" class="link-btn fav-name" data-open-player="'+esc(p.key)+'">'+crest(p.team,'xs')+esc(p.name)+'</button>'+(x?'<ol class="ap-list compact">'+apLine(x)+'</ol>':'<small class="muted">'+esc(t('Aucune feuille validée pour l’instant.'))+'</small>')+'</li>'}).join('');
+  return '<li><button type="button" class="link-btn fav-name" data-open-player="'+esc(p.key)+'">'+crest(p.team,'xs')+esc(p.name)+'</button>'+(x?'<ol class="ap-list compact">'+apLine(x)+'</ol>':'<small class="muted">'+esc(t('Aucun match terminé pour l’instant.'))+'</small>')+'</li>'}).join('');
  return '<section class="panel favs"><div class="panel-head"><h2>'+esc(t('Mes joueurs suivis'))+'</h2><small class="muted">'+esc(t('Sur cet appareil'))+'</small></div><ul class="fav-list">'+items+'</ul></section>';
 }
 function compareTools(){return '<div class="cmp-tools" role="group" aria-label="'+esc(t('Comparateur'))+'"><button type="button" class="secondary" data-cmp="swap">'+esc(t('Inverser'))+'</button><button type="button" class="secondary" data-cmp="reset">'+esc(t('Réinitialiser'))+'</button><button type="button" class="secondary" data-cmp="copy">'+esc(t('Copier le lien'))+'</button><span class="cmp-note" role="status"></span></div>'}
@@ -1331,17 +1332,17 @@ const DUEL_MIN=3;
 const WATCH_URL='https://diwansport.com/user/home';
 function watchLink(cls=''){return state.competition==='TUN-PROA'?'<a class="watch-link'+(cls?' '+cls:'')+'" href="'+WATCH_URL+'" target="_blank" rel="noopener">▶ '+esc(t('Regarder sur Diwan Sport'))+'</a>':''}
 function stripCard(c){
- const st={scheduled:'À venir',pending:'Résultat en attente',external:'Résultat externe',final:'Feuille non validée',verified:'Feuille validée'}[c.status];
+ const st=c.live?'En cours':{scheduled:'À venir',pending:'Match terminé',external:'Match terminé',final:'Match terminé',verified:'Match terminé'}[c.status];
  const fin=c.home_score!=null&&c.away_score!=null,hw=fin&&c.home_score>c.away_score;
  const row=(code,score,win)=>'<span class="hs-team'+(win&&!hideScores?' win':'')+'">'+crest(code,'xs')+'<b>'+esc(code)+'</b><strong dir="ltr">'+(score==null?'':hideScores?'•••':esc(score))+'</strong></span>';
  const when=c.played_on?frDay(c.played_on):c.tipoff_at?fixtureWhen(c.tipoff_at):'';
  const act=c.match_id!=null&&(c.status==='verified'||c.status==='final')?'<button type="button" class="hs-act" data-game="'+esc(c.match_id)+'">'+esc(t('Fiche du match'))+'</button>':c.predict?'<button type="button" class="hs-act" data-goto-fans="1" data-fixture-id="'+esc(c.fixture_id)+'">'+esc(t('Pronostiquer'))+'</button>':'';
- return '<article class="hs-card st-'+c.status+'"><p class="hs-st"><span>'+esc(t(st))+'</span><small>'+esc(when)+'</small></p>'+row(c.home_team,fin?c.home_score:null,fin&&hw)+row(c.away_team,fin?c.away_score:null,fin&&!hw)+(!fin&&c.tipoff_at?'<p class="hs-time" dir="ltr">'+esc(new Date(c.tipoff_at).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Tunis'}))+'</p>':'')+act+'</article>';
+ return '<article class="hs-card st-'+c.status+(c.live?' live':'')+'"><p class="hs-st"><span'+(c.live?' class="live-badge"':'')+'>'+esc(t(st))+'</span><small>'+esc(when)+'</small></p>'+row(c.home_team,fin?c.home_score:null,fin&&hw)+row(c.away_team,fin?c.away_score:null,fin&&!hw)+(!fin&&c.tipoff_at?'<p class="hs-time" dir="ltr">'+esc(new Date(c.tipoff_at).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Tunis'}))+'</p>':'')+act+(c.live?watchLink('hs-act'):'')+'</article>';
 }
 function featuredBlock(f,table_,m){
  if(!f)return '';
  const c=f.card,fin=c.home_score!=null&&c.away_score!=null,rank=code=>{const i=table_.findIndex(r=>r.team===code);return i<0?'':(i+1)+(lang==='en'?(i===0?'st':i===1?'nd':i===2?'rd':'th'):lang==='ar'?'':(i===0?'er':'e'))+' · '+table_[i].w+'-'+table_[i].l};
- const why={fav:'Ton club suivi joue dans cette journée',next:'Prochaine rencontre ouverte de la journée',closest:'Plus petit écart final de la journée, feuille validée','closest-final':'Plus petit écart final de la journée, feuille pas encore validée'}[hideScores&&/^closest/.test(f.reason)?'neutral':f.reason]??'Match à la une';
+ const why={fav:'Ton club suivi joue dans cette journée',next:'Prochaine rencontre ouverte de la journée',closest:'Plus petit écart final de la journée','closest-final':'Plus petit écart final de la journée'}[hideScores&&/^closest/.test(f.reason)?'neutral':f.reason]??'Match à la une';
  const side=code=>'<div class="ft-side">'+crest(code,'xl')+'<b class="ft-code">'+esc(code)+'</b><small>'+esc(rank(code))+'</small></div>';
  const mid=fin?'<div class="ft-mid"><strong class="ft-score">'+(hideScores?'<span>•••</span>–<span>•••</span>':'<span>'+esc(c.home_score)+'</span>–<span>'+esc(c.away_score)+'</span>')+'</strong><small>'+esc(c.played_on?frDay(c.played_on):'')+'</small></div>':'<div class="ft-mid"><strong dir="ltr">'+esc(c.tipoff_at?new Date(c.tipoff_at).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Tunis'}):'—')+'</strong><small>'+esc(c.tipoff_at?fixtureWhen(c.tipoff_at):'')+' · '+esc(t('heure de Tunis'))+'</small></div>';
  const mv=fin&&c.match_id!=null?mvpVote(state.season,c.match_id):{status:'none'};
@@ -1359,7 +1360,7 @@ function duelBlock(f,m){
  if(!a){const pool=code=>m.players.filter(p=>p.team===code&&p.games>=DUEL_MIN&&Number.isFinite(p.points)),best=code=>pool(code).sort((x,y)=>y.points-x.points)[0];
   const pa=best(c.home_team),pb=best(c.away_team);
   if(pa&&pb){const v=p=>[p.points,p.reb,p.assists,p.efficiency];a={name:pa.name,team:pa.team,key:pa.key,sub:pa.games+' '+t('MJ')+' · '+time(pa.seconds_played)+' min',v:v(pa)};b={name:pb.name,team:pb.team,key:pb.key,sub:pb.games+' '+t('MJ')+' · '+time(pb.seconds_played)+' min',v:v(pb)};kind='player';
-   note=t('Meilleur marqueur moyen de chaque équipe')+' · '+t('feuilles validées')+' · '+t('au moins')+' '+DUEL_MIN+' '+t('matchs')+' · '+pool(c.home_team).length+' / '+pool(c.away_team).length+' '+t('joueurs éligibles')}
+   note=t('Meilleur marqueur moyen de chaque équipe')+' · '+t('au moins')+' '+DUEL_MIN+' '+t('matchs')+' · '+pool(c.home_team).length+' / '+pool(c.away_team).length+' '+t('joueurs éligibles')}
   else{const ta=m.teams.find(x=>x.team===c.home_team),tb=m.teams.find(x=>x.team===c.away_team);if(!ta||!tb)return '';const v=x=>[x.points,x.reb,x.assists,x.efficiency];
    a={name:c.home_team,team:c.home_team,key:c.home_team,sub:ta.games+' '+t('MJ'),v:v(ta)};b={name:c.away_team,team:c.away_team,key:c.away_team,sub:tb.games+' '+t('MJ'),v:v(tb)};kind='team';note=t('Moyennes d’équipe : pas assez de joueurs éligibles des deux côtés.')}}
  const labels=['PTS','REB','PD','ÉVAL'],fmtv=x=>Number.isFinite(x)?(Number.isInteger(x)?String(x):fmt(x)):'—';
@@ -1373,7 +1374,7 @@ function highlightBlock(sm){
  const h=highlightOf(sm);if(!h)return '';const {x,g,opp,home,tie}=h;
  const line=[[x.points,'PTS'],[x.reb,'REB'],[x.assists,'PD']].map(([v,l])=>'<div><b><bdi>'+esc(Number.isFinite(v)?fmt(v,0):'—')+'</bdi></b><small>'+esc(t(l))+'</small></div>').join('');
  return '<section class="panel highlight" style="--club:'+clubColor(x.team)+'"><div class="panel-head"><h2>'+esc(t('Temps fort de la journée'))+'</h2>'+shareBtn('highlight')+'</div><div class="hl-body">'+crest(x.team)+'<div class="hl-who"><b>'+esc(x.name)+'</b><small>'+esc(x.team)+' · '+(home?'vs ':'@ ')+esc(opp)+' · J'+esc(sm.round)+'</small></div><div class="hl-eval"><strong><bdi>'+esc(fmt(x.eval,0))+'</bdi></strong><small>'+esc(t('ÉVAL'))+'</small></div></div><div class="hl-line">'+line+'</div>'+
-  '<p class="muted">'+esc(t('Mesure : évaluation FIBA (colonne de la feuille, sinon points + rebonds + passes + interceptions + contres − tirs et lancers manqués − pertes). Feuilles validées de la journée uniquement.'))+(tie?' '+esc(t('Ex æquo au sommet : départage alphabétique.')):'')+'</p><button type="button" class="secondary" data-game="'+esc(g.id)+'">'+esc(t('Fiche du match'))+'</button></section>';
+  '<p class="muted">'+esc(t('Mesure : évaluation FIBA (colonne de la feuille, sinon points + rebonds + passes + interceptions + contres − tirs et lancers manqués − pertes). Matchs terminés de la journée.'))+(tie?' '+esc(t('Ex æquo au sommet : départage alphabétique.')):'')+'</p><button type="button" class="secondary" data-game="'+esc(g.id)+'">'+esc(t('Fiche du match'))+'</button></section>';
 }
 function homeScreen(m){
  const want=state.round?Number(state.round):null,day=matchday();
@@ -1385,7 +1386,7 @@ function homeScreen(m){
  const fs=fixturesState(state.season),cards=day.cards.filter(c=>c.round_no===sm.round),cnt=roundCounts(day,sm.round);
  const when=sm.first&&sm.last&&sm.first!==sm.last?frDay(sm.first)+' – '+frDay(sm.last):frDay(sm.first);
  const archive=day.lastPlayed!=null&&sm.round<day.lastPlayed;
- const strip='<section class="home-strip" aria-label="'+esc(t('Matchs de la journée'))+'"><div class="hs-head"><p class="eyebrow">'+pick({fr:'JOURNÉE ',ar:'الجولة ',en:'MATCHDAY '})+esc(sm.round)+' · <bdi>'+esc(state.season)+'</bdi></p><small>'+esc(when)+' · '+cnt.scored+' '+esc(t('résultats'))+' / '+cnt.cards+' '+esc(t(cnt.cards>1?'rencontres':'rencontre'))+' · '+cnt.verified+' '+esc(t('feuilles validées'))+'</small><a href="#tab=game" data-goto="game">'+esc(t('Tous les matchs'))+'</a></div><div class="hs-row">'+cards.map(stripCard).join('')+'</div></section>';
+ const strip='<section class="home-strip" aria-label="'+esc(t('Matchs de la journée'))+'"><div class="hs-head"><p class="eyebrow">'+pick({fr:'JOURNÉE ',ar:'الجولة ',en:'MATCHDAY '})+esc(sm.round)+' · <bdi>'+esc(state.season)+'</bdi></p><small>'+esc(when)+' · '+cnt.scored+' '+esc(t('résultats'))+' / '+cnt.cards+' '+esc(t(cnt.cards>1?'rencontres':'rencontre'))+'</small><a href="#tab=game" data-goto="game">'+esc(t('Tous les matchs'))+'</a></div><div class="hs-row">'+cards.map(stripCard).join('')+'</div></section>';
  const featured=pickFeatured(cards,{fav:favTeam(),now:fs.now});
  const L=sm.leaders,lead=(x,k,u)=>x?[x.name+' ('+x.team+')',fmt(x[k],0)+' '+t(u)]:['—',''];
  const leaders=!L.points&&!L.reb&&!L.assists?'':'<div class="home-leaders">'+[['Meilleur marqueur',...lead(L.points,'points','pts')],['Meilleur rebondeur',...lead(L.reb,'reb','reb')],['Meilleur passeur',...lead(L.assists,'assists','pd')]].map(([lb,n,v])=>'<div class="kpi"><small>'+esc(t(lb))+'</small><strong>'+esc(v)+'</strong><span>'+esc(n)+'</span></div>').join('')+'</div>';
@@ -1398,7 +1399,7 @@ function homeScreen(m){
   '<section class="panel"><div class="panel-head"><h2>'+t('Top 5 de la journée')+'</h2>'+(sm.top.length?shareBtn('top'):'')+'</div>'+leaders+top+'<p class="muted">'+t('Classés par évaluation FIBA (points + rebonds + passes + interceptions + contres − tirs manqués − pertes).')+'</p></section></div>'+
   highlightBlock(sm)+duelBlock(featured,m)+
   (sm.games.length?'<section class="panel"><div class="panel-head"><h2>'+t('Résultats')+'</h2>'+shareBtn('results')+'</div><div class="res-grid">':'')+sm.games.map(g=>'<article class="res-card"><small>'+esc(frDay(g.played_on))+'</small><div class="res-side'+(!hideScores&&g.home_score>g.away_score?' win':'')+'"><span>'+teamTag(g.home_team)+'</span><strong>'+esc(hideScores?'•••':g.home_score??'—')+'</strong></div><div class="res-side'+(!hideScores&&g.away_score>g.home_score?' win':'')+'"><span>'+teamTag(g.away_team)+'</span><strong>'+esc(hideScores?'•••':g.away_score??'—')+'</strong></div><button type="button" class="link-btn" data-game="'+esc(g.id)+'">'+t('Fiche du match')+'</button></article>').join('')+(sm.games.length?'</div></section>':'')+
-  newsPanel(newsCtx(),()=>true,'latest')+officialPanel(newsCtx(),3)+
+  newsPanel(newsCtx(),()=>true,'latest')+
   '<a class="fan-cta" href="#tab=fans" data-goto="fans"><strong>'+t('Espace fans')+'</strong><span>'+t('Vote pour le MVP de chaque match et l’équipe type de la journée, pronostique les prochains matchs.')+'</span><b>'+t('Voter →')+'</b></a>';
 }
 // Carte joueur : moyennes de la saison et rang en Pro A (joueurs avec au moins 3 matchs).
@@ -1619,7 +1620,6 @@ initNews({rerender:()=>{if(data&&!$('dashboard').hidden){const y=scrollY;render(
 document.addEventListener('click',e=>{if(!data)return;
  const a=e.target.closest('[data-article]');if(a){e.preventDefault();tab='news';state.article=a.dataset.article;render();scrollTo(0,0);$('page-title').focus?.({preventScroll:true});return}
  if(e.target.closest('[data-news-back]')){state.article='';render();scrollTo(0,0);return}
- if(e.target.closest('[data-goto-official]')){e.preventDefault();tab='news';state.article='';state.nteam='';state.nkind='officiel';render();scrollTo(0,0);return}
  if(newsClick(e,newsCtx()))render()});
 initProfiles({rerender:()=>{if(data){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
 // Navigation mobile : Journée / Matchs / Classement / Clubs / Plus (les autres onglets dans une feuille).

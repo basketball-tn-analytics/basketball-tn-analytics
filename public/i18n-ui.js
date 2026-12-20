@@ -179,7 +179,7 @@ export const UI = {
   "Face au Top #": ["ضد أفضل #", "vs Top #"],
   "Facteur": ["العامل", "Factor"],
   "Favorise le volume ; vide (—) si absente du rapport, jamais remplacée par #": ["يفضّل الحجم ؛ فارغ (—) إذا غاب عن التقرير، ولا يُستبدل أبدًا بـ #", "Favours volume; empty (—) if missing from the report, never replaced by #"],
-  "Feuille individuelle non validée. Les statistiques des joueurs ne sont pas affichées": ["الورقة الفردية غير موثّقة. لا تُعرض إحصائيات اللاعبين", "Individual sheet not validated. Player stats are not shown"],
+  "Statistiques des joueurs bientôt disponibles pour ce match": ["إحصائيات اللاعبين متاحة قريبًا لهذه المباراة", "Player stats coming soon for this game"],
   "Floor General": ["قائد الملعب", "Floor General"],
   "Forfaits (# point) non distingués dans les données": ["الانسحابات (# نقطة) غير مميّزة في البيانات", "Forfeits (# point) not distinguished in the data"],
   "Format du classement officiel": ["صيغة الترتيب الرسمي", "Official standings format"],
