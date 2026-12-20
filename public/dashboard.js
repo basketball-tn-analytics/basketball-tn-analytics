@@ -25,7 +25,8 @@ const add=(a,b)=>a==null||b==null?null:a+b;
 const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['steals','Interceptions'],['fg_pct','FG %'],['tp_pct','3P %'],['ft_pct','LF %'],['blocks','Contres'],['turnovers','Balles perdues']];
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
-let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:''};
+let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:''};
+const STATE0={...state};
 const titles={home:'La journée',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Équipes',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
 function stats(rs){
  const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
@@ -844,9 +845,17 @@ function statsScreen(m){
  const modes=Object.entries(statModes).filter(([v])=>statCols[state.entity][v]).map(([v,l])=>'<button class="seg'+(state.statMode===v?' on':'')+'" data-mode="'+v+'">'+l+'</button>').join('');
  return panel((isTeam?'Équipes':'Joueurs')+' · '+statModes[state.statMode],'<div class="stats-bar"><div class="segs" role="group" aria-label="Type de statistiques">'+modes+'</div><input id="stats-search" type="search" placeholder="Rechercher '+(isTeam?'une équipe':'un joueur')+'…" aria-label="Rechercher"></div>'+(rows.length&&dir<0?'<h3 class="viz-title">Top 10 · '+esc((cols.find(c=>c[0]===k)?.[1]??k))+'</h3>'+rankBars(rows,k,(cols.find(c=>c[0]===k)?.[1]??k),p=>cell(p,cols.find(c=>c[0]===k)),isTeam):'')+(rows.length?'<div class="table-wrap stats-table"><table class="stats"><thead>'+head+'</thead><tbody>'+body+'</tbody></table></div>':'<p class="muted">Aucune ligne pour ces filtres.</p>')+'<p class="muted">'+rows.length+' '+(isTeam?'équipes':'joueurs')+' · minimum '+Number(state.min)+' matchs. Clique sur une colonne pour trier. '+(isTeam?'Lignes d’équipe disponibles, ratings par 100 possessions estimées.':'Box scores vérifiés uniquement ; * identité non rapprochée. Par 40 = total × 40 / minutes jouées. Pourcentages sur tirs cumulés. AST%, REB% et USG% sont des estimations box score.')+'</p>');
 }
-const hashKeys=['competition','round','season','phase','team','player','scoutOpp','entity','statMode','fanRound','gameView','gameRound','game'];
-function saveHash(){try{const q=new URLSearchParams({tab});for(const k of hashKeys)if(state[k])q.set(k,state[k]);history.replaceState(null,'','#'+q)}catch{}}
-function loadHash(){try{const q=new URLSearchParams(location.hash.slice(1));if(q.get('tab')&&titles[q.get('tab')])tab=q.get('tab');for(const k of hashKeys)if(q.has(k))state[k]=q.get(k)}catch{}}
+// Liens partagés : l'adresse garde l'écran et ses réglages (comparateur, seuil, affiche visée).
+// Un changement d'écran (onglet, match, joueur, vue) crée une entrée d'historique ; un réglage local la remplace.
+const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fixture','gameView','gameRound','game'];
+const screenKey=()=>[tab,state.gameView,state.game,state.player,state.fixture].join('|');
+let lastScreen=null,fromHistory=false;
+function saveHash(){try{const q=new URLSearchParams({tab});for(const k of hashKeys)if(state[k])q.set(k,state[k]);const url='#'+q,sk=screenKey();
+ if(url===location.hash){lastScreen=sk;return}
+ if(lastScreen!==null&&sk!==lastScreen&&!fromHistory)history.pushState(null,'',url);else history.replaceState(null,'',url);lastScreen=sk}catch{}}
+function loadHash(reset=false){try{const q=new URLSearchParams(location.hash.slice(1));if(q.get('tab')&&titles[q.get('tab')])tab=q.get('tab');else if(reset)tab='home';for(const k of hashKeys)if(q.has(k))state[k]=q.get(k);else if(reset)state[k]=STATE0[k]}catch{}}
+// Retour / avance du navigateur : on relit l'adresse sans créer de nouvelle entrée.
+addEventListener('popstate',()=>{if(!data)return;loadHash(true);fromHistory=true;try{render()}finally{fromHistory=false}});
 function render(){
  const m=model(),teamList=(teamsOf(data,state.competition).length?teamsOf(data,state.competition):data.teams).map(t=>opt(t.code,t.code+(t.name&&t.name!==t.code?' · '+t.name:'')));
  $('page-title').textContent=t(titles[tab]);
@@ -969,7 +978,7 @@ function render(){
  $('filters').innerHTML=filters;$('content').innerHTML=adSlot('top')+lead+(tab==='collective'?proScreen(m)+body:body+proScreen(m))+advancedScreen(m);
  const rs=document.querySelector('.round-strip'),on=rs?.querySelector('.on');if(rs&&on)rs.scrollLeft=on.offsetLeft-(rs.clientWidth-on.offsetWidth)/2-rs.offsetLeft;
 }
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(data){if(b.dataset.tab==='game'&&tab==='game')state.gameView='board';tab=b.dataset.tab;state.opponent='';render()}}));
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(data){if(b.dataset.tab==='game'&&tab==='game')state.gameView='board';tab=b.dataset.tab;state.opponent='';state.opponent2='';state.fixture='';render()}}));
 const tipEl=document.createElement('div');tipEl.id='viz-tip';tipEl.setAttribute('role','tooltip');tipEl.hidden=true;document.body.append(tipEl);
 document.addEventListener('pointermove',e=>{const t=e.target.closest?.('[data-tip]');if(!t){tipEl.hidden=true;return}tipEl.textContent=t.dataset.tip;tipEl.hidden=false;const w=tipEl.offsetWidth,h=tipEl.offsetHeight;tipEl.style.left=Math.min(innerWidth-w-8,Math.max(8,e.clientX-w/2))+'px';tipEl.style.top=(e.clientY-h-14<8?e.clientY+18:e.clientY-h-14)+'px'});
 document.addEventListener('click',e=>{if(e.target.closest('[data-print]')){window.print();return}});
@@ -1025,7 +1034,20 @@ function scoreboard(m){
 document.addEventListener('click',e=>{if(!data)return;const r=e.target.closest('[data-round-pick]'),bd=e.target.closest('[data-board]'),fz=e.target.closest('[data-goto-fans]');
  if(r){state.gameRound=r.dataset.roundPick;render();return}
  if(bd){state.gameView='board';state.gameRound=bd.dataset.board;render();scrollTo(0,0);return}
- if(fz){tab='fans';render();scrollTo(0,0)}});
+ if(fz){tab='fans';state.fixture=fz.dataset.fixtureId||'';render();if(state.fixture)focusFixture(state.fixture);else scrollTo(0,0)}});
+// Place le focus sur l'affiche visée dans l'Espace fans, une fois le calendrier chargé. Si l'affiche a déjà
+// son résultat importé, ouvre la fiche du match ; si elle est introuvable, l'explique.
+function focusFixture(id,tries=0){
+ if(tab!=='fans'||state.fixture!==String(id))return;
+ const fs=fixturesState(state.season);
+ if(fs.status==='loading'){if(tries<40)setTimeout(()=>focusFixture(id,tries+1),150);return}
+ const f=(fs.fixtures??[]).find(x=>String(x.id)===String(id));
+ if(f?.result?.match_id!=null&&data.matches.some(x=>String(x.id)===String(f.result.match_id))){tab='game';state.game=String(f.result.match_id);state.gameView='detail';state.fixture='';render();scrollTo(0,0);return}
+ const el=document.getElementById('fx-'+id);
+ if(!el){if(fs.status==='ok'&&tries<40&&f){setTimeout(()=>focusFixture(id,tries+1),150);return}
+  const n=document.createElement('p');n.className='notice';n.setAttribute('role','status');n.textContent=t('Cette affiche n’est plus disponible : voici l’espace fans de la saison.');$('content').prepend(n);scrollTo(0,0);return}
+ el.scrollIntoView({block:'center'});const target=el.querySelector('input:not([disabled]),button:not([disabled])')??el;if(target===el)el.setAttribute('tabindex','-1');target.focus({preventScroll:true});
+}
 document.addEventListener('change',e=>{if(!e.target.matches?.('[data-hide-scores]'))return;hideScores=e.target.checked;try{localStorage.setItem('btn-hide-scores',hideScores?'1':'0')}catch{}if(data)render()});
 // ---- Récits et records (inspirés des pages match NBA et records de club ACB) ----
 function recapBlock(g,m){
@@ -1216,5 +1238,5 @@ $('login-back').addEventListener('click',()=>{if(data&&access==='public'){$('log
 document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g&&data){e.preventDefault();tab=g.dataset.goto;render();scrollTo(0,0)}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login]')){$('login-error').textContent='';showLogin()}});
 initProfiles({rerender:()=>{if(data){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
-initFans({rerender:()=>{if(data&&tab==='fans'){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
+initFans({rerender:()=>{if(data&&(tab==='fans'||(tab==='game'&&state.gameView==='board'))){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
 start();
