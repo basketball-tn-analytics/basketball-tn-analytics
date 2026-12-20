@@ -30,7 +30,7 @@ const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['stea
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
 let networkDown=false,serverDown=false;
-let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:'',gview:'summary',lcat:'pts',lteam:'all',ssort:'points',sfull:'',qp:'',split:'all',csec:'overview',scat:'',article:'',nkind:''};
+let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:'',gview:'summary',lcat:'pts',lteam:'all',ssort:'points',sfull:'',qp:'',split:'all',csec:'overview',psec:'summary',lfull:'',scat:'',article:'',nkind:''};
 const STATE0={...state};
 const titles={home:'La journée',news:'Actualités',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Clubs',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
 function stats(rs){
@@ -351,8 +351,8 @@ function gloss(key){const k=glossaryAlias[key]??String(key).replace(/^t_/,'');re
 function glossaryScreen(){
  const cats=glossaryCats.filter(([c])=>state.gcat==='all'||c===state.gcat);
  const card=g=>'<article class="gl-card" id="gl-'+esc(g.id)+'" data-name="'+esc((g.abbr+' '+g.name+' '+g.formula+' '+g.read).toLowerCase())+'"><div class="gl-head"><span class="gl-abbr">'+esc(g.abbr)+'</span><h3>'+esc(g.name)+'</h3></div><dl><dt>Calcul</dt><dd class="gl-formula">'+esc(g.formula)+'</dd><dt>Lecture</dt><dd>'+esc(g.read)+'</dd>'+(g.limits&&g.limits!=='—'?'<dt>Limites</dt><dd class="muted">'+esc(g.limits)+'</dd>':'')+'</dl></article>';
- return '<div class="stats-bar"><input id="gl-search" type="search" placeholder="Rechercher un indicateur (TS%, usage, possessions…)" aria-label="Rechercher un indicateur"><span class="muted">'+glossary.length+' indicateurs</span></div>'+
-  cats.map(([c,l])=>{const items=glossary.filter(g=>g.cat===c);return items.length?'<section class="panel gl-section" data-cat="'+c+'"><h2>'+esc(l)+'</h2><div class="gl-grid">'+items.map(card).join('')+'</div></section>':''}).join('')+
+ return '<div class="stats-bar"><input id="gl-search" type="search" placeholder="Rechercher un indicateur (TS%, usage, possessions…)" aria-label="Rechercher un indicateur"><span class="muted">'+glossary.length+' indicateurs</span></div>'+(state.gcat==='all'?'<nav class="gl-index" aria-label="'+esc(t('Catégories du lexique'))+'">'+cats.filter(([c])=>glossary.some(g=>g.cat===c)).map(([c,l])=>'<button type="button" class="chip-btn" data-gl-jump="'+c+'">'+esc(l)+'</button>').join('')+'</nav>':'')+
+  cats.map(([c,l])=>{const items=glossary.filter(g=>g.cat===c);return items.length?'<section class="panel gl-section" data-cat="'+c+'" id="gl-sec-'+c+'" tabindex="-1"><h2>'+esc(l)+'</h2><div class="gl-grid">'+items.map(card).join('')+'</div></section>':''}).join('')+
   '<p class="muted gl-empty" hidden>Aucun indicateur ne correspond.</p><p class="muted">Formules telles que calculées par le dashboard à partir des feuilles de match FIBA. Les indicateurs « estimés » sont des approximations box score : pas de play-by-play ni de tracking.</p>';
 }
 
@@ -479,7 +479,7 @@ function quickPlayer(g,m,rows){
 }
 // « Comparer » depuis l'accueil : comparateur prérempli (équipes ou joueurs), lien partageable.
 document.addEventListener('click',e=>{const c=e.target.closest('[data-compare]');if(!c||!data)return;const p=c.dataset.compare.split('|');
- if(p.length===2){tab='team';state.team=p[0];state.opponent=p[1]}else if(p[0]==='team'){tab='team';state.team=p[1];state.opponent=p[2]}else{tab='player';state.player=p[1];state.opponent=p[2];state.team=p[1].split(':')[0]}
+ if(p.length===2){tab='team';state.team=p[0];state.opponent=p[1]}else if(p[0]==='team'){tab='team';state.team=p[1];state.opponent=p[2]}else{tab='player';state.player=p[1];state.opponent=p[2];state.psec='compare';state.team=p[1].split(':')[0]}
  render();scrollTo(0,0)});
 let qpReturn=null;
 document.addEventListener('click',e=>{if(!data||tab!=='game')return;
@@ -491,7 +491,7 @@ document.addEventListener('click',e=>{if(!data||tab!=='game')return;
  if(sf){state.sfull=state.sfull?'':'1';render();return}
  if(qo){qpReturn={id:qo.dataset.qp,y:scrollY};state.qp=qo.dataset.qp;render();scrollTo(0,qpReturn.y);document.querySelector('.qp-close')?.focus();return}
  if(qc){closeQuickPlayer();return}
- if(qf){state.qp='';tab='player';state.player=qf.dataset.qpFull;render();scrollTo(0,0)}});
+ if(qf){state.qp='';tab='player';state.psec='summary';state.player=qf.dataset.qpFull;render();scrollTo(0,0)}});
 // Fermer la fiche rapide restaure la vue, le filtre, la position et le focus.
 function closeQuickPlayer(){const back=qpReturn;state.qp='';render();if(back){scrollTo(0,back.y);document.querySelector('[data-qp="'+CSS.escape(back.id)+'"]')?.focus({preventScroll:true})}qpReturn=null}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.qp&&document.querySelector('.qp-sheet')){e.preventDefault();closeQuickPlayer()}});
@@ -971,13 +971,13 @@ function statsScreen(m){
 }
 // Liens partagés : l'adresse garde l'écran et ses réglages (comparateur, seuil, affiche visée).
 // Un changement d'écran (onglet, match, joueur, vue) crée une entrée d'historique ; un réglage local la remplace.
-const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fixture','gameView','gameRound','game','gview','lcat','lteam','ssort','qp','split','csec','scat','article','nkind'];
+const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fixture','gameView','gameRound','game','gview','lcat','lteam','ssort','qp','split','csec','psec','lfull','scat','article','nkind'];
 const screenKey=()=>[tab,state.gameView,state.game,state.gview,state.qp,state.player,state.fixture,state.article].join('|');
 let lastScreen=null,fromHistory=false;
 function saveHash(){try{const q=new URLSearchParams({tab});for(const k of hashKeys)if(state[k])q.set(k,state[k]);const url='#'+q,sk=screenKey();
  if(url===location.hash){lastScreen=sk;return}
  if(lastScreen!==null&&sk!==lastScreen&&!fromHistory)history.pushState(null,'',url);else history.replaceState(null,'',url);lastScreen=sk}catch{}}
-function loadHash(reset=false){try{const q=new URLSearchParams(location.hash.slice(1));if(q.get('tab')&&titles[q.get('tab')])tab=q.get('tab');else if(reset)tab='home';for(const k of hashKeys)if(q.has(k))state[k]=q.get(k);else if(reset)state[k]=STATE0[k]}catch{}}
+function loadHash(reset=false){try{const q=new URLSearchParams(location.hash.slice(1));if(q.get('tab')&&titles[q.get('tab')])tab=q.get('tab');else if(reset)tab='home';for(const k of hashKeys)if(q.has(k))state[k]=q.get(k);else if(reset)state[k]=STATE0[k];if(q.get('opponent')&&!q.has('psec'))state.psec='compare'}catch{}}
 // Retour / avance du navigateur : on relit l'adresse sans créer de nouvelle entrée.
 addEventListener('popstate',()=>{if(!data)return;loadHash(true);fromHistory=true;try{render()}finally{fromHistory=false}});
 function render(){
@@ -1034,7 +1034,9 @@ function render(){
  }else if(tab==='leader'){
    filters+=field('team','Équipe',choose('team',[opt('all','Toutes'),...teamList]))+field('mode','Classement',[opt('player','Joueurs'),opt('team','Équipes')])+field('min','Minimum matchs',[opt('1','1'),opt('3','3'),opt('5','5'),opt('10','10')]);
    const ps=(state.mode==='team'?m.teams:m.players).filter(p=>(state.team==='all'||p.team===state.team)&&p.games>=Number(state.min));
-   body='<div class="grid">'+metrics.map(([k,l])=>{
+   // Trois catégories phares d'abord ; le reste sur demande (page moins longue sur mobile).
+   const lm=state.lfull?metrics:metrics.slice(0,3);
+   body='<div class="panel-head leader-head"><h2>'+esc(t(state.lfull?'Toutes les catégories':'Catégories phares'))+'</h2><button type="button" class="secondary" data-lfull="'+(state.lfull?'':'1')+'" aria-expanded="'+(state.lfull?'true':'false')+'">'+esc(t(state.lfull?'Revenir aux 3 catégories':'Toutes les catégories'))+'</button></div><div class="grid">'+lm.map(([k,l])=>{
     const ranked=ps.filter(p=>Number.isFinite(p[k])&&(!isPct(k)||((k==='fg_pct'?p.fga_total:k==='tp_pct'?p.tpa_total:p.fta_total)??0)>=5)).sort((a,b)=>b[k]-a[k]).slice(0,5);
     const top=Math.abs(ranked[0]?.[k]??0)||1;
     return '<section class="panel"><h3>'+esc(l)+'</h3>'+ranked.map((p,i)=>'<div class="rank'+(i===0?' lead':'')+'" style="--club:'+clubColor(p.team)+';--w:'+Math.round(100*Math.abs(p[k])/top)+'%"><span>'+medal(i)+'</span><span>'+(state.mode==='player'?esc(p.name)+(!p.linked?' *':''):teamTag(p.team))+'</span><span>'+(state.mode==='player'?crest(p.team,'xs'):'')+'</span><span>'+esc(display(p[k],k))+'</span></div>').join('')+(ranked.length?'':'<p class="muted">Aucune donnée.</p>')+'</section>'
@@ -1047,20 +1049,21 @@ function render(){
    if(!a)body=panel('Performance','Aucun joueur disponible.');
    else{
      const bs=m.players.filter(p=>p.key!==a.key).sort((x,y)=>(x.team+' '+x.name).localeCompare(y.team+' '+y.name));
-     filters+=field('opponent','Comparer à',choose('opponent',[opt('','Aucun'),...bs.map(p=>opt(p.key,p.name+' · '+p.team))]));
-     const b=bs.find(p=>p.key===state.opponent);
+     if(!PLAYER_SECS.some(([k])=>k===state.psec))state.psec='summary';
+     const sec=state.psec;
+     if(sec==='compare')filters+=field('opponent','Comparer à',choose('opponent',[opt('','Aucun'),...bs.map(p=>opt(p.key,p.name+' · '+p.team))]));
+     const b=sec==='compare'?bs.find(p=>p.key===state.opponent):null;
      if(b)filters+=field('opponent2','Comparer aussi à',choose('opponent2',[opt('','Aucun'),...bs.filter(p=>p.key!==b.key).map(p=>opt(p.key,p.name+' · '+p.team))]));
      const c=b?bs.find(p=>p.key===state.opponent2&&p.key!==b.key):null;
      const ref=state.reference==='team'?m.prs.filter(r=>r.team_code===a.team):m.prs;
      const base=stats(ref);
      let rs=a.rs.slice().sort((x,y)=>m.matchMap.get(x.match_id).round_no-m.matchMap.get(y.match_id).round_no).slice(-Number(state.last));
-     lead=playerHero(a,m);
-     // Ordre : l'essentiel d'abord (stats, tendance, matchs), la fiche et l'analyse ensuite.
-     body='<div class="share-row">'+followPlayerBtn(a)+shareBtn('player')+'</div>'+panel('Performance par match',table(headers,[statRow(a)]))+appearancesPanel(a,m)+(b?compareTools():'')+
-     '<div class="two">'+panel('Index de performance vs moyenne',field('reference','Référence',[opt('team','Équipe'),opt('league','Championnat')])+radar(a,null,base))+panel('Tendance des derniers matchs',field('trend','Indicateur',metrics.map(([k,l])=>opt(k,l)))+field('last','Nombre de matchs',[opt('5'),opt('10'),opt('17')])+trend([{name:a.name,color:clubColor(a.team),values:rs.map(r=>stats([r])[state.trend])}],rs.map(r=>'J'+m.matchMap.get(r.match_id).round_no),state.trend))+'</div>'+
-     panel('Game log · '+a.name,playerGameLog(a,m))+playerProfilePanel(a.linked?a.key.slice(a.team.length+1):null,a.name)+panel('Splits',playerSplits(a,m))+
-     (b?'<div class="two">'+panel('Comparaison des joueurs',compare(a,b))+panel('Index comparatif (moyenne ligue)',radar(a,b,stats(m.prs)))+'</div>':'')+
-     (b?panel('Comparaison '+(c?'à trois':'côte à côte'),playerCompare([a,b,c].filter(Boolean),m)):'')+playerClusterPanel(a);
+     lead=playerHero(a,m)+'<div class="share-row">'+followPlayerBtn(a)+shareBtn('player')+'</div>'+playerTabs();
+     // Sous-navigation du joueur (comme le club) : Résumé, Matchs, Tendances, Comparer.
+     if(sec==='games')body=panel('Game log · '+a.name,playerGameLog(a,m))+panel('Splits',playerSplits(a,m));
+     else if(sec==='trends')body='<div class="two">'+panel('Index de performance vs moyenne',field('reference','Référence',[opt('team','Équipe'),opt('league','Championnat')])+radar(a,null,base))+panel('Tendance des derniers matchs',field('trend','Indicateur',metrics.map(([k,l])=>opt(k,l)))+field('last','Nombre de matchs',[opt('5'),opt('10'),opt('17')])+trend([{name:a.name,color:clubColor(a.team),values:rs.map(r=>stats([r])[state.trend])}],rs.map(r=>'J'+m.matchMap.get(r.match_id).round_no),state.trend))+'</div>'+playerClusterPanel(a);
+     else if(sec==='compare')body=b?compareTools()+'<div class="two">'+panel('Comparaison des joueurs',compare(a,b))+panel('Index comparatif (moyenne ligue)',radar(a,b,stats(m.prs)))+'</div>'+panel('Comparaison '+(c?'à trois':'côte à côte'),playerCompare([a,b,c].filter(Boolean),m)):panel('Comparer',esc(t('Choisis un joueur dans « Comparer à » pour afficher le face-à-face.')));
+     else body=panel('Performance par match',table(headers,[statRow(a)]))+appearancesPanel(a,m)+playerProfilePanel(a.linked?a.key.slice(a.team.length+1):null,a.name);
    }
  }else if(tab==='collective'){
    filters+=field('team','Équipe',choose('team',teamList));
@@ -1100,12 +1103,12 @@ function render(){
  }
  saveHash();
  $('filters').innerHTML=foldFilters(filters);// Fiche match : les panneaux pro du match (Four Factors, stats avancées) vont dans la vue Analyse.
- const proHere=!(tab==='game'&&state.gameView==='detail'&&state.gview!=='analysis')&&!(tab==='team'&&state.csec!=='stats');
+ const proHere=!(tab==='game'&&state.gameView==='detail'&&state.gview!=='analysis')&&!(tab==='team'&&state.csec!=='stats')&&!(tab==='player'&&state.psec!=='trends');
  $('content').innerHTML=adSlot('top')+lead+(tab==='collective'?proScreen(m)+body:body+(proHere?proScreen(m):''))+(proHere?advancedScreen(m):'');
  const hd=document.querySelector('header');if(hd)document.documentElement.style.setProperty('--hdr',hd.offsetHeight+'px');
  const rs=document.querySelector('.round-strip'),on=rs?.querySelector('.on');if(rs&&on)rs.scrollLeft=on.offsetLeft-(rs.clientWidth-on.offsetWidth)/2-rs.offsetLeft;
 }
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(data){if(b.dataset.tab==='game'&&tab==='game')state.gameView='board';tab=b.dataset.tab;state.article='';state.opponent='';state.opponent2='';state.fixture='';render()}}));
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(data){if(b.dataset.tab==='game'&&tab==='game')state.gameView='board';tab=b.dataset.tab;state.article='';if(state.psec==='compare')state.psec='summary';state.opponent='';state.opponent2='';state.fixture='';render()}}));
 const tipEl=document.createElement('div');tipEl.id='viz-tip';tipEl.setAttribute('role','tooltip');tipEl.hidden=true;document.body.append(tipEl);
 document.addEventListener('pointermove',e=>{const t=e.target.closest?.('[data-tip]');if(!t){tipEl.hidden=true;return}tipEl.textContent=t.dataset.tip;tipEl.hidden=false;const w=tipEl.offsetWidth,h=tipEl.offsetHeight;tipEl.style.left=Math.min(innerWidth-w-8,Math.max(8,e.clientX-w/2))+'px';tipEl.style.top=(e.clientY-h-14<8?e.clientY+18:e.clientY-h-14)+'px'});
 document.addEventListener('click',e=>{if(e.target.closest('[data-print]')){window.print();return}});
@@ -1226,7 +1229,7 @@ function favoritesPanel(m){
 }
 function compareTools(){return '<div class="cmp-tools" role="group" aria-label="'+esc(t('Comparateur'))+'"><button type="button" class="secondary" data-cmp="swap">'+esc(t('Inverser'))+'</button><button type="button" class="secondary" data-cmp="reset">'+esc(t('Réinitialiser'))+'</button><button type="button" class="secondary" data-cmp="copy">'+esc(t('Copier le lien'))+'</button><span class="cmp-note" role="status"></span></div>'}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-follow-player]');if(!b||!data)return;try{localStorage.setItem(FAV_PLAYERS,JSON.stringify(toggleFavorite(favPlayers(),b.dataset.followPlayer)))}catch{}const k=b.dataset.followPlayer;render();document.querySelector('[data-follow-player="'+CSS.escape(k)+'"]')?.focus()});
-function openPlayer(key){const p=model().players.find(x=>x.key===key);if(!p)return;state.team=p.team;state.player=p.key;state.opponent='';state.opponent2='';tab='player';render();scrollTo(0,0)}
+function openPlayer(key){const p=model().players.find(x=>x.key===key);if(!p)return;state.team=p.team;state.player=p.key;state.opponent='';state.opponent2='';state.psec='summary';tab='player';render();scrollTo(0,0)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-open-player]');if(!b||!data)return;openPlayer(b.dataset.openPlayer)});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-cmp]');if(!b||!data)return;const k=b.dataset.cmp;
  if(k==='swap'){const m=model(),o=m.players.find(x=>x.key===state.opponent);if(!o)return;const cur=state.player;state.player=o.key;state.team=o.team;state.opponent=cur===state.opponent2?'':cur;render();return}
@@ -1246,6 +1249,11 @@ document.addEventListener('click',e=>{if(e.target.closest('#search-btn')){openSe
  else{tab='game';state.game=k;state.gameView='detail';state.team='all';render();scrollTo(0,0)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('search-sheet')&&!$('search-sheet').hidden)closeSearch()});
 
+const PLAYER_SECS=[['summary','Résumé'],['games','Matchs'],['trends','Tendances'],['compare','Comparer']];
+function playerTabs(){return '<nav class="match-tabs club-tabs player-tabs" aria-label="'+esc(t('Sections du joueur'))+'">'+PLAYER_SECS.map(([k,l])=>'<button type="button" data-psec="'+k+'"'+(k===state.psec?' aria-current="page" class="on"':'')+'>'+esc(t(l))+'</button>').join('')+'</nav>'}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-gl-jump]');if(!b)return;const sc=document.getElementById('gl-sec-'+b.dataset.glJump);if(sc){sc.scrollIntoView({block:'start'});sc.focus({preventScroll:true})}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-lfull]');if(!b||!data)return;state.lfull=b.dataset.lfull;render();document.querySelector('[data-lfull]')?.focus()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-psec]');if(!b||!data)return;state.psec=b.dataset.psec;render()});
 const CLUB_SECS=[['overview','Vue d’ensemble'],['squad','Effectif'],['games','Matchs'],['stats','Statistiques'],['records','Records']];
 function clubTabs(){return '<nav class="match-tabs club-tabs" aria-label="'+esc(t('Sections du club'))+'">'+CLUB_SECS.map(([k,l])=>'<button type="button" data-csec="'+k+'"'+(k===state.csec?' aria-current="page" class="on"':'')+'>'+esc(t(l))+'</button>').join('')+'</nav>'}
 // Vue d'ensemble : suivi local, rang avec les voisins, cinq derniers résultats, prochain match.

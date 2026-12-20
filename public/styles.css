@@ -617,3 +617,8 @@ th button,.lang-switch button,.chip-btn{min-height:0}
  .heading{flex-wrap:wrap}.heading-actions{gap:6px}
  #search-btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 }
+/* Lot 6 : pages longues (lexique indexé, leaders repliés) */
+.gl-index{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.gl-index .chip-btn{min-height:32px;font-size:var(--fs-sm)}
+.gl-section{scroll-margin-top:calc(var(--hdr,0px) + 8px)}.gl-section:focus{outline:none}
+.leader-head{margin:0 0 12px}
+@media (max-width:760px){.gl-index{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.gl-index .chip-btn{flex:0 0 auto;min-height:var(--tap)}}

@@ -249,6 +249,17 @@ try {
       const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (ov > 1) fail(`${viewport.width}px · ${tabName} : débordement horizontal de ${ov}px`);
     }
+    // Leaders : trois catégories d'abord, les neuf sur demande. Lexique : index des catégories.
+    await goTab(page, 'leader');
+    const nCat = async () => page.$$eval('#content .grid > .panel', x => x.length);
+    if ((await nCat()) !== 3) fail(`${viewport.width}px · leaders : 3 catégories attendues par défaut`);
+    await page.click('[data-lfull="1"]');
+    if ((await nCat()) < 9) fail(`${viewport.width}px · leaders : Toutes les catégories inopérant`);
+    await page.click('[data-lfull=""]');
+    await goTab(page, 'glossary'); await pick(page, '#f-gcat', 'all');
+    if (!(await page.$('.gl-index [data-gl-jump]'))) fail(`${viewport.width}px · lexique : index des catégories absent`);
+    await page.click('.gl-index [data-gl-jump]:last-child');
+    if (!(await page.evaluate(() => document.activeElement?.classList.contains('gl-section')))) fail(`${viewport.width}px · lexique : saut de catégorie inopérant`);
     // Tableau des scores façon NBA : bandeau des journées, cartes, masquer les scores, fiche puis retour.
     await goTab(page, 'game');
     if ((await page.$$('.round-strip button')).length < 2) fail(`${viewport.width}px · matchs : bandeau des journées absent`);
@@ -398,6 +409,12 @@ try {
       await page.click('[data-follow-player]');
       if (await page.evaluate(() => JSON.parse(localStorage.getItem('btn-fav-players') || '[]').length)) fail(`${viewport.width}px · joueur : retrait du suivi inopérant`);
     } else fail(`${viewport.width}px · joueur : bouton Suivre absent`);
+    // Sous-navigation joueur : Résumé par défaut, Comparer ouvre le choix de l'adversaire.
+    if (!(await page.$('.player-tabs [data-psec="summary"].on'))) fail(`${viewport.width}px · joueur : section Résumé non active`);
+    if (await page.$('#f-opponent')) fail(`${viewport.width}px · joueur : filtre Comparer affiché hors section Comparer`);
+    await page.click('.player-tabs [data-psec="games"]');
+    if (!(await page.$('.player-tabs [data-psec="games"].on')) || !(await page.textContent('#content')).includes('Splits')) fail(`${viewport.width}px · joueur : section Matchs vide`);
+    await page.click('.player-tabs [data-psec="compare"]');
     const opp = await page.$$eval('#f-opponent option', o => o.map(x => x.value).filter(Boolean)[0]).catch(() => null);
     if (opp) {
       const me = await page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get('player'));
@@ -418,6 +435,7 @@ try {
     if (!/Clusters de matchs|Données insuffisantes/.test(dnaText)) fail(`${viewport.width}px · ACP : résultat absent`);
     // Profils joueurs (ACP/clusters) : même contrat, puis k imposé via le filtre.
     await goTab(page, 'player');
+    await page.click('.player-tabs [data-psec="trends"]');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Profils joueurs') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`${viewport.width}px · ACP joueurs : calcul jamais terminé`));
     const pText = await page.textContent('#content');
     if (pText.includes('n’a pas abouti')) fail(`${viewport.width}px · ACP joueurs : erreur de l'endpoint`);
