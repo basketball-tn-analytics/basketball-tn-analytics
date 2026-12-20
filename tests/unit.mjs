@@ -1052,4 +1052,39 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.equal(roundSummary(hd, S, null, 'playoffs'), null);
   n++;
 }
+{
+  // Fiche match en quatre vues (public/matchsheet.js). Exemple fictif du plan #56.
+  const ms = await import('../public/matchsheet.js');
+  const g = {home_team: 'AAA', away_team: 'BBB', home_score: 78, away_score: 74, periods: [[18, 20], [20, 19], [24, 16], [16, 19]]};
+  const ps = ms.periodSummary(g);
+  assert.deepEqual(ps.periods.map(p => p.diff), [-2, 1, 8, -3]); assert.deepEqual(ps.periods.map(p => p.cum), [-2, -1, 7, 4]);
+  assert.equal(ps.complete, true); assert.deepEqual(ps.biggest.map(b => [b.label, b.team, b.diff]), [['Q3', 'AAA', 8]]);
+  // Égalité d'écarts absolus : les deux périodes citées ; double prolongation ; périodes incomplètes.
+  const ot = ms.periodSummary({home_team: 'AAA', away_team: 'BBB', home_score: 95, away_score: 93, periods: [[20, 15], [15, 20], [20, 20], [20, 20], [10, 10], [10, 8]]});
+  assert.deepEqual(ot.biggest.map(b => b.label), ['Q1', 'Q2']); assert.equal(ot.overtime, true); assert.equal(ot.periods.at(-1).label, 'OT2');
+  assert.equal(ms.periodSummary({...g, home_score: 80}).complete, false, 'somme ≠ score final');
+  assert.equal(ms.periodSummary({...g, periods: [[18, 20], [20, 19], [24, 16], [null, 19]]}).complete, false, 'période manquante');
+  assert.equal(ms.periodSummary({...g, periods: []}), null);
+  // Leaders : ex æquo au même rang, non-entrés exclus, catégorie à zéro sans vainqueur, filtre club.
+  const P = (id, team, extra) => ({player_id: id, name: 'Joueur ' + id, team_code: team, played: true, starter: false, points: 0, off_rebounds: 0, def_rebounds: 0, assists: 0, steals: 0, blocks: 0, efficiency: 0, ...extra});
+  const rows = [P('a', 'AAA', {off_rebounds: 4}), P('b', 'BBB', {off_rebounds: 4}), P('c', 'AAA', {off_rebounds: 2}), P('d', 'BBB', {played: false, off_rebounds: null, points: null})];
+  const ro = ms.matchLeaders(rows, 'oreb');
+  assert.deepEqual(ro.rows.map(r => [r.player_id, r.rank]), [['a', 1], ['b', 1], ['c', 3]]); assert.equal(ro.top.length, 2);
+  assert.deepEqual(ms.matchLeaders(rows, 'oreb', 'BBB').rows.map(r => r.player_id), ['b']);
+  assert.equal(ms.matchLeaders(rows, 'blk').top.length, 0, 'zéro collectif : aucun leader');
+  assert.throws(() => ms.matchLeaders(rows, 'xyz'));
+  // Points du banc : exemple du plan (78 pts, titulaires 53) ; refus si 4 titulaires ou somme incohérente.
+  const team = [...[12, 11, 10, 10, 10].map((p, i) => P('s' + i, 'AAA', {starter: true, points: p})), ...[9, 8, 8, 0].map((p, i) => P('r' + i, 'AAA', {points: p})), P('x', 'AAA', {played: false, points: null, starter: false})];
+  const bp = ms.benchPoints(team, 78);
+  assert.equal(bp.bench, 25); close(bp.share, 25 / 78); assert.equal(Math.round(bp.share * 1000) / 10, 32.1);
+  assert.equal(ms.benchPoints(team.map((r, i) => i === 0 ? {...r, starter: false} : r), 78), null, 'quatre titulaires');
+  assert.equal(ms.benchPoints(team, 80), null, 'somme ≠ total');
+  assert.equal(ms.benchPoints(team.map((r, i) => i === 0 ? {...r, starter: null} : r), 78), null, 'titulaire inconnu');
+  // Feuille : tri par numéro, titulaires d'abord, non-entrés en fin de liste.
+  const sh = [P('n1', 'AAA', {jersey: 9, points: 4}), P('n2', 'AAA', {jersey: 4, points: 10, starter: true}), P('n3', 'AAA', {jersey: 1, played: false, points: null})];
+  assert.deepEqual(ms.sortSheet(sh, 'jersey').map(r => r.player_id), ['n2', 'n1', 'n3']);
+  assert.deepEqual(ms.sortSheet(sh, 'starters').map(r => r.player_id), ['n2', 'n1', 'n3']);
+  assert.equal(ms.ratio(3, 0), null); assert.equal(ms.ratio(12, 40), 0.3);
+  n++;
+}
 console.log(`${n} tests unitaires OK`);

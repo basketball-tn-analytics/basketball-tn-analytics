@@ -20,6 +20,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'publ
 const PASSWORD = 'smoke-test';
 
 const data = mockData();
+// Captures facultatives (SHOTS=dossier) pour les PR ; jamais committées.
+const shots = process.env.SHOTS || '';
 // Mode public simulé (équivalent de PUBLIC_ACCESS=1 côté Vercel), activé pour la seconde passe.
 let publicMode = false;
 // Espace fans en mémoire, « maintenant » figé 2 jours après la dernière journée validée ; un match à venir.
@@ -163,6 +165,38 @@ try {
     await page.click('[data-hide-scores]');
     await page.click('.sb-card [data-game]');
     if (!(await page.$('.match-hero .crest'))) fail(`${viewport.width}px · matchs : fiche du match non ouverte`);
+    // Fiche match en quatre vues (lot 4) : onglets, Leaders RO avec filtre, fiche rapide puis retour au même filtre.
+    for (const v of ['sheet', 'analysis', 'leaders', 'summary']) {
+      await page.click(`[data-gview="${v}"]`);
+      if (!(await page.$(`[data-gview="${v}"].on`))) fail(`${viewport.width}px · fiche match : vue ${v} non activée`);
+      const tx = await page.textContent('#content');
+      if (/NaN|undefined|Infinity|\[object/.test(tx)) fail(`${viewport.width}px · fiche match ${v} : valeur invalide`);
+      const ovv = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (ovv > 1) fail(`${viewport.width}px · fiche match ${v} : débordement de ${ovv}px`);
+      if (shots && viewport.width === 390 && v !== 'summary') await page.screenshot({path: `${shots}/match-${v}-390.png`, fullPage: true});
+    }
+    await page.click('[data-gview="leaders"]'); await page.click('[data-lcat="oreb"]');
+    const homeCode = await page.$eval('[data-lteam]:nth-child(2)', b => b.dataset.lteam); await page.click(`[data-lteam="${homeCode}"]`);
+    if (!(await page.evaluate(() => location.hash.includes('lcat=oreb')))) fail(`${viewport.width}px · leaders : catégorie absente du lien`);
+    const qpId = await page.$eval('.ld-top [data-qp], .ld-list [data-qp]', b => b.dataset.qp).catch(() => null);
+    if (!qpId) fail(`${viewport.width}px · leaders RO : aucun joueur cliquable`);
+    else {
+      await page.click(`.ld-top [data-qp="${qpId}"], .ld-list [data-qp="${qpId}"]`);
+      await page.waitForSelector('.qp-sheet', {timeout: 3000}).catch(() => fail(`${viewport.width}px · fiche rapide non ouverte`));
+      if (!(await page.$('.qp-sheet .qp-score'))) fail(`${viewport.width}px · fiche rapide : score absent`);
+      if (shots && viewport.width === 390) await page.screenshot({path: `${shots}/match-fiche-rapide-390.png`});
+      await page.keyboard.press('Escape');
+      if (await page.$('.qp-sheet')) fail(`${viewport.width}px · fiche rapide : Échap ne ferme pas`);
+      if (!(await page.evaluate(id => document.activeElement?.dataset?.qp === id, qpId))) fail(`${viewport.width}px · fiche rapide : focus non restauré`);
+      if (!(await page.$('[data-lcat="oreb"].on'))) fail(`${viewport.width}px · fiche rapide : catégorie perdue au retour`);
+    }
+    if (shots && viewport.width === 390) {
+      await page.click('[data-lang="ar"]'); await page.click('[data-gview="summary"]');
+      await page.screenshot({path: `${shots}/match-resume-390-ar.png`, fullPage: true});
+      await page.click('[data-gview="leaders"]'); await page.screenshot({path: `${shots}/match-leaders-390-ar.png`, fullPage: true});
+      await page.click('[data-lang="fr"]');
+    }
+    if (shots && viewport.width === 1400) { await page.click('[data-gview="leaders"]'); await page.screenshot({path: `${shots}/match-leaders-1400.png`, fullPage: true}); }
+    await page.click('[data-gview="summary"]');
     await page.click('[data-board]');
     if (!(await page.$('.sb-card'))) fail(`${viewport.width}px · matchs : retour au tableau inopérant`);
     // Lot 2 (#56) : affiche à venir → « Pronostiquer » → formulaire visé ; retour et avance du navigateur ; lien collé.
