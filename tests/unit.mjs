@@ -594,25 +594,35 @@ test('facteurs de victoire : trop peu de matchs signalé', () => {
   // accès : public seulement si PUBLIC_ACCESS=1 et sans en-tête ; pro avec le bon mot de passe ; jeton club refusé si invalide.
   const sb = require('../api/_lib/supabase.js');
   const keep = {...process.env};
-  const basic = pw => 'Basic ' + Buffer.from('basketball:' + pw).toString('base64');
+  const basic = (pw, user = 'basketball') => 'Basic ' + Buffer.from(user + ':' + pw).toString('base64');
   const req = (authorization, method = 'GET') => ({method, headers: authorization ? {authorization} : {}});
   try {
     Object.assign(process.env, {SUPABASE_URL: 'https://exemple.invalid', SUPABASE_SERVICE_ROLE_KEY: 'k', DASHBOARD_PASSWORD: 'secret'});
-    delete process.env.PUBLIC_ACCESS;
+    delete process.env.PUBLIC_ACCESS; delete process.env.ADMIN_PASSWORD;
     assert.deepEqual((await sb.access(req())).error, [401, 'Mot de passe incorrect']);
     assert.equal((await sb.access(req(basic('secret')))).level, 'pro');
     assert.equal((await sb.access(req(basic('faux')))).error[0], 401);
     assert.equal((await sb.access(req('Bearer court'))).error[0], 401, 'jeton trop court refusé sans appel réseau');
+    // Administration séparée : le mot de passe pro (entrée du site) n'ouvre jamais l'administration.
+    assert.deepEqual(await sb.guard(req(basic('secret'))), [401, 'Mot de passe administrateur requis'], 'mot de passe pro refusé par guard');
+    assert.equal((await sb.access(req(basic('secret', 'admin')))).level, 'admin', 'sans ADMIN_PASSWORD, l’ancien mot de passe sert encore par l’entrée d’administration');
+    process.env.ADMIN_PASSWORD = 'autre-secret';
+    assert.equal((await sb.access(req(basic('secret', 'admin')))).error[0], 401, 'avec ADMIN_PASSWORD, l’ancien mot de passe ne suffit plus');
+    assert.equal((await sb.access(req(basic('autre-secret')))).error[0], 401, 'le mot de passe administrateur ne passe pas par l’entrée pro');
+    assert.equal((await sb.access(req(basic('autre-secret', 'admin')))).level, 'admin');
+    assert.equal((await sb.access(req(basic('secret')))).level, 'pro', 'le mot de passe pro reste valable pour l’espace pro');
+    assert.equal(await sb.guard(req(basic('autre-secret', 'admin'))), null);
     process.env.PUBLIC_ACCESS = '1';
     assert.equal((await sb.access(req())).level, 'public');
     assert.equal((await sb.access(req(basic('faux')))).error[0], 401, 'un mauvais mot de passe ne retombe pas en public');
     assert.equal((await sb.access(req(null, 'POST'))).error[0], 405);
-    assert.deepEqual(await sb.guard(req()), [401, 'Mot de passe incorrect'], 'guard reste réservé au pro');
-    assert.equal(await sb.guard(req(basic('secret'))), null);
+    assert.deepEqual(await sb.guard(req()), [401, 'Mot de passe administrateur requis'], 'guard reste réservé à l’administration');
     delete process.env.DASHBOARD_PASSWORD;
+    assert.equal((await sb.access(req(basic('autre-secret', 'admin')))).level, 'admin', 'administration sans mot de passe pro');
+    delete process.env.ADMIN_PASSWORD;
     assert.equal((await sb.access(req())).level, 'public', 'le public fonctionne sans mot de passe configuré');
     assert.equal((await sb.access(req(basic('secret')))).error[0], 503);
-  } finally { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'DASHBOARD_PASSWORD', 'PUBLIC_ACCESS']) { if (k in keep) process.env[k] = keep[k]; else delete process.env[k]; } }
+  } finally { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'DASHBOARD_PASSWORD', 'ADMIN_PASSWORD', 'PUBLIC_ACCESS']) { if (k in keep) process.env[k] = keep[k]; else delete process.env[k]; } }
   n++;
 }
 
@@ -714,16 +724,16 @@ test('jeton fan haché, code public court sans texte libre', () => {
     assert.equal((await cast(FAN_A, {action: 'team', season: '2026-2027', round_no: last.round_no, player_ids: [...five.slice(0, 4), 'XYZ-9']}))[0], 400);
   });
 
-  await atest('calendrier réservé au pro, pronostic clos au coup d’envoi', async () => {
+  await atest('calendrier réservé à l’administration, pronostic clos au coup d’envoi', async () => {
     const fx = {action: 'fixture', season: '2026-2027', round_no: 30, home_team: 'JSK', away_team: 'EST', tipoff_at: new Date(now + 86400000).toISOString()};
     assert.equal((await cast(FAN_A, fx))[0], 401);
-    assert.equal((await cast(FAN_A, fx, '1.1.1.1', 'pro'))[0], 200);
-    assert.equal((await cast(FAN_A, {...fx, home_team: 'ZZZ'}, '1.1.1.1', 'pro'))[0], 400);
+    assert.equal((await cast(FAN_A, fx, '1.1.1.1', 'admin'))[0], 200);
+    assert.equal((await cast(FAN_A, {...fx, home_team: 'ZZZ'}, '1.1.1.1', 'admin'))[0], 400);
     const id = store.tables.fixtures[0].id;
     assert.equal((await cast(FAN_A, {action: 'predict', fixture_id: id, winner: 'home', margin: 8}))[0], 200);
     assert.equal((await cast(FAN_B, {action: 'predict', fixture_id: id, winner: 'nul'}))[0], 400);
     assert.equal((await cast(FAN_B, {action: 'predict', fixture_id: id, winner: 'away', margin: 0}))[0], 400);
-    assert.equal((await cast(FAN_A, {action: 'fixture-delete', id}, '1.1.1.1', 'pro'))[0], 409, 'pronostics existants');
+    assert.equal((await cast(FAN_A, {action: 'fixture-delete', id}, '1.1.1.1', 'admin'))[0], 409, 'pronostics existants');
     const late = await fans.cast(store, SALT, {fanId: FAN_B, ip: '2.2.2.2', level: 'public', body: {action: 'predict', fixture_id: id, winner: 'away'}}, now + 2 * 86400000);
     assert.equal(late[0], 409);
   });
@@ -777,52 +787,52 @@ test('jeton fan haché, code public court sans texte libre', () => {
   const run = async () => {
     let [status, out] = await prof.save(store, 'public', {action: 'team', key: 'JSK', profile: {city: 'Kairouan'}});
     assert.equal(status, 401, 'public ne peut pas écrire');
-    [status, out] = await prof.save(store, 'pro', {action: 'team', key: 'XXX', profile: {}});
+    [status, out] = await prof.save(store, 'admin', {action: 'team', key: 'XXX', profile: {}});
     assert.equal(status, 400);
-    [status, out] = await prof.save(store, 'pro', {action: 'team', key: 'JSK', profile: {city: 'Kairouan'}});
+    [status, out] = await prof.save(store, 'admin', {action: 'team', key: 'JSK', profile: {city: 'Kairouan'}});
     assert.equal(status, 400); assert.match(out.error, /source/);
-    [status, out] = await prof.save(store, 'pro', {action: 'team', key: 'JSK', profile: {city: 'Kairouan', founded_year: '1942', logo_url: 'http://exemple.org/l.png', sources: ['https://exemple.org/club']}});
+    [status, out] = await prof.save(store, 'admin', {action: 'team', key: 'JSK', profile: {city: 'Kairouan', founded_year: '1942', logo_url: 'http://exemple.org/l.png', sources: ['https://exemple.org/club']}});
     assert.equal(status, 400); assert.match(out.error, /https/);
-    [status, out] = await prof.save(store, 'pro', {action: 'team', key: 'JSK', profile: {city: 'Kairouan', founded_year: '1942', logo_url: 'https://exemple.org/l.png', logo_rights_ok: true, sources: 'https://exemple.org/club'}});
+    [status, out] = await prof.save(store, 'admin', {action: 'team', key: 'JSK', profile: {city: 'Kairouan', founded_year: '1942', logo_url: 'https://exemple.org/l.png', logo_rights_ok: true, sources: 'https://exemple.org/club'}});
     assert.equal(status, 400); assert.match(out.error, /Crédit/);
-    [status] = await prof.save(store, 'pro', {action: 'team', key: 'JSK', profile: {city: 'Kairouan', founded_year: '1942', logo_url: 'https://exemple.org/l.png', sources: 'https://exemple.org/club https://exemple.org/club'}});
+    [status] = await prof.save(store, 'admin', {action: 'team', key: 'JSK', profile: {city: 'Kairouan', founded_year: '1942', logo_url: 'https://exemple.org/l.png', sources: 'https://exemple.org/club https://exemple.org/club'}});
     assert.equal(status, 200);
     const row = store.tables.team_profiles[0];
     assert.equal(row.founded_year, 1942); assert.deepEqual(row.sources, ['https://exemple.org/club']); assert.equal(row.logo_rights_ok, false);
     // Image sans droits vérifiés : visible en pro, masquée en public.
-    assert.equal((await prof.list(store, 'pro')).teams[0].logo_url, 'https://exemple.org/l.png');
+    assert.equal((await prof.list(store, 'admin')).teams[0].logo_url, 'https://exemple.org/l.png');
     assert.equal((await prof.list(store, 'public')).teams[0].logo_url, null);
-    [status] = await prof.save(store, 'pro', {action: 'player', key, profile: {height_cm: '300', sources: ['https://exemple.org/j']}});
+    [status] = await prof.save(store, 'admin', {action: 'player', key, profile: {height_cm: '300', sources: ['https://exemple.org/j']}});
     assert.equal(status, 400);
-    [status] = await prof.save(store, 'pro', {action: 'player', key, profile: {height_cm: '198', position: 'Pivot', photo_url: 'https://exemple.org/p.jpg', photo_credit: 'Exemple, CC BY 4.0', photo_rights_ok: true, sources: ['https://exemple.org/j']}});
+    [status] = await prof.save(store, 'admin', {action: 'player', key, profile: {height_cm: '198', position: 'Pivot', photo_url: 'https://exemple.org/p.jpg', photo_credit: 'Exemple, CC BY 4.0', photo_rights_ok: true, sources: ['https://exemple.org/j']}});
     assert.equal(status, 200);
     assert.equal((await prof.list(store, 'public')).players[0].photo_url, 'https://exemple.org/p.jpg');
-    [status] = await prof.save(store, 'pro', {action: 'player', key: 'inconnu', profile: {}});
+    [status] = await prof.save(store, 'admin', {action: 'player', key: 'inconnu', profile: {}});
     assert.equal(status, 400);
     // Faits : source obligatoire, modification et suppression.
-    [status, out] = await prof.save(store, 'pro', {action: 'fact', subject_type: 'player', subject_key: key, fact: {kind: 'transfert', label: 'Arrivée au club'}});
+    [status, out] = await prof.save(store, 'admin', {action: 'fact', subject_type: 'player', subject_key: key, fact: {kind: 'transfert', label: 'Arrivée au club'}});
     assert.equal(status, 400); assert.match(out.error, /Source/);
-    [status] = await prof.save(store, 'pro', {action: 'fact', subject_type: 'player', subject_key: key, fact: {kind: 'transfert', season: '2025-2026', label: 'Arrivée au club', source_url: 'https://exemple.org/t'}});
+    [status] = await prof.save(store, 'admin', {action: 'fact', subject_type: 'player', subject_key: key, fact: {kind: 'transfert', season: '2025-2026', label: 'Arrivée au club', source_url: 'https://exemple.org/t'}});
     assert.equal(status, 200);
     const id = store.tables.profile_facts[0].id;
-    [status] = await prof.save(store, 'pro', {action: 'fact', subject_type: 'player', subject_key: key, fact: {id, kind: 'palmares', label: 'Champion', source_url: 'https://exemple.org/t'}});
+    [status] = await prof.save(store, 'admin', {action: 'fact', subject_type: 'player', subject_key: key, fact: {id, kind: 'palmares', label: 'Champion', source_url: 'https://exemple.org/t'}});
     assert.equal(status, 200); assert.equal(store.tables.profile_facts.length, 1); assert.equal(store.tables.profile_facts[0].kind, 'palmares');
     const req = (method, body) => ({method, url: '/api/profiles', headers: {}, body});
-    const [s3, o3, cache] = await profHandle(store, req('POST', {action: 'fact-delete', id}), 'pro');
+    const [s3, o3, cache] = await profHandle(store, req('POST', {action: 'fact-delete', id}), 'admin');
     assert.equal(s3, 200); assert.equal(cache, 'private'); assert.equal(o3.profiles.facts.length, 0);
     const [s4, , c4] = await profHandle(store, req('GET'), 'public');
     assert.equal(s4, 200); assert.equal(c4, 'public');
     // Images : signature vérifiée, taille bornée, espace pro seulement.
     const png = 'data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString('base64');
-    let [si, oi] = await prof.save(store, 'pro', {action: 'image', subject_type: 'team', subject_key: 'JSK', data: png}, 1e12);
+    let [si, oi] = await prof.save(store, 'admin', {action: 'image', subject_type: 'team', subject_key: 'JSK', data: png}, 1e12);
     assert.equal(si, 200); assert.match(oi.url, /^https:\/\/exemple\.org\/stockage\/team\/[0-9a-f]{16}-[0-9a-z]+\.png$/);
-    [si, oi] = await prof.save(store, 'pro', {action: 'image', subject_type: 'team', subject_key: 'JSK', data: 'data:image/svg+xml;base64,' + Buffer.from('<svg onload="x()"/>').toString('base64')});
+    [si, oi] = await prof.save(store, 'admin', {action: 'image', subject_type: 'team', subject_key: 'JSK', data: 'data:image/svg+xml;base64,' + Buffer.from('<svg onload="x()"/>').toString('base64')});
     assert.equal(si, 400); assert.match(oi.error, /PNG/);
-    [si] = await prof.save(store, 'pro', {action: 'image', subject_type: 'team', subject_key: 'JSK', data: 'data:image/png;base64,' + Buffer.alloc(prof.MAX_IMAGE + 1, 1).toString('base64')});
+    [si] = await prof.save(store, 'admin', {action: 'image', subject_type: 'team', subject_key: 'JSK', data: 'data:image/png;base64,' + Buffer.alloc(prof.MAX_IMAGE + 1, 1).toString('base64')});
     assert.equal(si, 400);
     [si] = await prof.save(store, 'public', {action: 'image', subject_type: 'team', subject_key: 'JSK', data: png});
     assert.equal(si, 401);
-    [si] = await prof.save(store, 'pro', {action: 'image', subject_type: 'player', subject_key: 'inconnu', data: png});
+    [si] = await prof.save(store, 'admin', {action: 'image', subject_type: 'player', subject_key: 'inconnu', data: png});
     assert.equal(si, 400);
     assert.equal(store.tables.images.length, 1);
   };
@@ -1212,32 +1222,32 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.equal(news.slugify('Analyse : l’Étoile s’impose à Radès !'), 'analyse-letoile-simpose-a-rades');
   let [st, out] = await news.save(store, 'public', {action: 'save', article: {}});
   assert.equal(st, 401, 'écriture réservée à l’administrateur');
-  [st, out] = await news.save(store, 'pro', {action: 'save', article: {kind: 'analyse', title_fr: 'Ok', body_fr: 'court', author: ''}});
+  [st, out] = await news.save(store, 'admin', {action: 'save', article: {kind: 'analyse', title_fr: 'Ok', body_fr: 'court', author: ''}});
   assert.equal(st, 400);
   assert.match(out.error, /Titre \(français\)/); assert.match(out.error, /Auteur : obligatoire/);
   const base = {kind: 'analyse', origin: 'synthese', title_fr: 'Analyse fictive du match', body_fr: '## Le tournant\n\nUn texte assez long pour passer la validation.', author: 'Rédaction test', match_id: g.id};
-  [st, out] = await news.save(store, 'pro', {action: 'save', article: {...base, team_codes: ['xyz']}});
+  [st, out] = await news.save(store, 'admin', {action: 'save', article: {...base, team_codes: ['xyz']}});
   assert.equal(st, 400); assert.match(out.error, /Club inconnu : XYZ/);
-  [st, out] = await news.save(store, 'pro', {action: 'save', article: {...base, team_codes: [g.home_team]}}, Date.parse('2026-12-01T10:00:00Z'));
+  [st, out] = await news.save(store, 'admin', {action: 'save', article: {...base, team_codes: [g.home_team]}}, Date.parse('2026-12-01T10:00:00Z'));
   assert.equal(st, 200); assert.equal(out.slug, 'analyse-fictive-du-match');
   const row = store.tables.news_articles[0];
   assert.equal(row.status, 'draft'); assert.equal(row.published_at, null); assert.equal(row.round_no, g.round_no, 'journée reprise du match');
   assert.equal(row.cover_rights_ok, false);
   assert.equal((await news.list(store, 'public')).articles.length, 0, 'brouillon invisible du public');
-  assert.equal((await news.list(store, 'pro')).articles.length, 1);
-  [st] = await news.save(store, 'pro', {action: 'save', article: {...base, title_fr: 'Autre titre fictif', slug: 'analyse-fictive-du-match'}});
+  assert.equal((await news.list(store, 'admin')).articles.length, 1);
+  [st] = await news.save(store, 'admin', {action: 'save', article: {...base, title_fr: 'Autre titre fictif', slug: 'analyse-fictive-du-match'}});
   assert.equal(st, 400, 'adresse déjà prise par un autre article');
-  [st] = await news.save(store, 'pro', {action: 'save', article: {...base, id: row.id, status: 'published', cover_url: 'https://exemple.org/a.jpg', cover_credit: 'Test'}}, Date.parse('2026-12-02T10:00:00Z'));
+  [st] = await news.save(store, 'admin', {action: 'save', article: {...base, id: row.id, status: 'published', cover_url: 'https://exemple.org/a.jpg', cover_credit: 'Test'}}, Date.parse('2026-12-02T10:00:00Z'));
   assert.equal(st, 200);
   const pub = store.tables.news_articles[0].published_at;
   assert.equal(pub, '2026-12-02T10:00:00.000Z');
-  [st] = await news.save(store, 'pro', {action: 'save', article: {...base, id: row.id, status: 'published', correction: 'Score corrigé.'}}, Date.parse('2026-12-03T10:00:00Z'));
+  [st] = await news.save(store, 'admin', {action: 'save', article: {...base, id: row.id, status: 'published', correction: 'Score corrigé.'}}, Date.parse('2026-12-03T10:00:00Z'));
   assert.equal(store.tables.news_articles[0].published_at, pub, 'une correction ne change pas la date de publication');
   const [p0] = (await news.list(store, 'public')).articles;
   assert.equal(p0.cover_url, null, 'image sans droits vérifiés masquée au public');
-  [st, out] = await news.save(store, 'pro', {action: 'save', article: {...base, id: row.id, status: 'published', cover_url: 'https://exemple.org/a.jpg', cover_rights_ok: true}});
+  [st, out] = await news.save(store, 'admin', {action: 'save', article: {...base, id: row.id, status: 'published', cover_url: 'https://exemple.org/a.jpg', cover_rights_ok: true}});
   assert.equal(st, 400); assert.match(out.error, /Crédit obligatoire/);
-  [st] = await news.save(store, 'pro', {action: 'delete', id: row.id});
+  [st] = await news.save(store, 'admin', {action: 'delete', id: row.id});
   assert.equal(st, 200); assert.equal(store.tables.news_articles.length, 0);
   // Mise en forme : HTML saisi échappé, liens https/http seulement.
   const html = renderBody('## Titre <b>\n\nPara **gras** et *ital* <script>x</script>\n\n- a\n- [lien](https://exemple.org) [js](javascript:alert(1))\n\n> citation');

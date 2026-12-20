@@ -11,6 +11,10 @@
     {
       "source": "/ads.txt",
       "destination": "/api/site?file=ads.txt"
+    },
+    {
+      "source": "/admin",
+      "destination": "/administration.html"
     }
   ]
 }

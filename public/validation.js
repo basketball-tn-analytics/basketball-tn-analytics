@@ -1,4 +1,6 @@
-// Private review UI. No credentials or decisions persisted by the browser.
+// Private review UI (administration du site). Decisions are never persisted by the browser; the admin session
+// is shared with the other admin pages for this tab only (admin-session.js).
+import {adminLogin, adminLogout} from './admin-session.js';
 const $=id=>document.getElementById(id);
 const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;return n};
 const PAGE=12;
@@ -58,13 +60,11 @@ function issuesPanel(){
 function render(){
  if(!report)return;kpis();const rows=filters(),last=Math.max(0,Math.ceil(rows.length/PAGE)-1);page=Math.min(page,last);$('review-count').textContent=rows.length+' / '+report.pairs.length+' paires';const ip=issuesPanel(),host=$('review-issues-host')||(()=>{const h=el('div');h.id='review-issues-host';$('review-list').before(h);return h})();host.replaceChildren(...(ip?[ip]:[]));$('review-list').replaceChildren(...(rows.length?rows.slice(page*PAGE,(page+1)*PAGE).map(pairCard):[el('p','Aucune proposition pour ces filtres.','panel')]));$('review-page-num').textContent=(page+1)+' / '+(last+1);$('review-prev').disabled=page===0;$('review-next').disabled=page===last;$('review-simulate').disabled=busy||!decisions.size&&!corrections.size;
 }
-$('review-login-form').addEventListener('submit',async e=>{
- e.preventDefault();const p=$('review-password'),btn=e.currentTarget.querySelector('button');btn.disabled=true;$('review-login-error').textContent='Chargement…';
- try{auth='Basic '+btoa(String.fromCharCode(...new TextEncoder().encode('basketball:'+p.value)));report=await api();decisions=new Map();corrections=new Map();page=0;invalidate();
+adminLogin({form:$('review-login-form'),password:$('review-password'),error:$('review-login-error'),open:async header=>{
+ auth=header;try{report=await api()}catch(e){auth='';report=null;throw e}decisions=new Map();corrections=new Map();page=0;invalidate();
  $('review-team').replaceChildren(new Option('Toutes les équipes',''),...[...new Set(report.pairs.flatMap(p=>[...p.a.teams,...p.b.teams]))].sort().map(t=>new Option(t,t)));$('review-login').hidden=true;$('review-app').hidden=false;render();
- }catch(e){auth='';report=null;$('review-login-error').textContent=e.message}finally{p.value='';btn.disabled=false}
-});
-$('review-logout').addEventListener('click',()=>{if((decisions.size||corrections.size)&&!confirm('Quitter la session ? Les décisions non exportées seront perdues.'))return;location.reload()});
+}});
+$('review-logout').addEventListener('click',()=>{if((decisions.size||corrections.size)&&!confirm('Quitter la session ? Les décisions non exportées seront perdues.'))return;adminLogout();location.reload()});
 for(const id of ['review-team','review-confidence','review-status','review-search'])$(id).addEventListener(id==='review-search'?'input':'change',()=>{if(id==='review-confidence'&&$(id).value==='bloquée')$('review-status').value='blocked';else if(id==='review-status'&&$(id).value==='blocked')$('review-confidence').value='bloquée';else if(id==='review-confidence'&&$('review-status').value==='blocked')$('review-status').value='all';else if(id==='review-status'&&$('review-confidence').value==='bloquée'&&$(id).value!=='blocked'&&$(id).value!=='all')$('review-confidence').value='all';page=0;render()});
 $('review-prev').onclick=()=>{page--;render();$('review-list').scrollIntoView({block:'start'})};
 $('review-next').onclick=()=>{page++;render();$('review-list').scrollIntoView({block:'start'})};

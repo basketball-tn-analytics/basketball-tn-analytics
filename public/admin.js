@@ -1,4 +1,5 @@
-// Administration des fiches équipes et joueurs (espace pro). Le mot de passe reste en mémoire de l'onglet.
+// Administration des fiches équipes et joueurs. Session d'administration partagée (admin-session.js).
+import {adminLogin, adminLogout} from './admin-session.js';
 // Lecture : /api/stats (équipes, identités) et /api/profiles ; écriture : POST /api/profiles.
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -130,17 +131,14 @@ document.addEventListener('change', e => {
 $('admin-search').addEventListener('input', renderList);
 $('admin-team-filter').addEventListener('change', renderList);
 
-$('admin-login-form').addEventListener('submit', async e => {
-  e.preventDefault();
-  const pw = $('admin-password').value; $('admin-password').value = '';
-  auth = 'Basic ' + btoa(String.fromCharCode(...new TextEncoder().encode('basketball:' + pw)));
-  $('admin-login-error').textContent = 'Connexion…';
+adminLogin({form: $('admin-login-form'), password: $('admin-password'), error: $('admin-login-error'), open: async header => {
+  auth = header;
   try {
     const s = await api('/api/stats');
-    if (s.access !== 'pro') throw Error('Mot de passe incorrect');
+    if (s.access !== 'admin') throw Error('Mot de passe administrateur requis');
     [stats, profiles] = [s, await api('/api/profiles')];
-    $('admin-team-filter').innerHTML = '<option value="">Toutes les équipes</option>' + stats.teams.map(t => '<option value="' + esc(t.code) + '">' + esc(t.code) + '</option>').join('');
-    $('admin-login').hidden = true; $('admin-app').hidden = false; $('admin-login-error').textContent = ''; render();
-  } catch (err) { auth = ''; $('admin-login-error').textContent = err.message; }
-});
-$('admin-logout').addEventListener('click', () => { auth = ''; stats = profiles = null; selected = ''; $('admin-app').hidden = true; $('admin-login').hidden = false; });
+  } catch (err) { auth = ''; throw err; }
+  $('admin-team-filter').innerHTML = '<option value="">Toutes les équipes</option>' + stats.teams.map(t => '<option value="' + esc(t.code) + '">' + esc(t.code) + '</option>').join('');
+  $('admin-login').hidden = true; $('admin-app').hidden = false; render();
+}});
+$('admin-logout').addEventListener('click', () => { adminLogout(); auth = ''; stats = profiles = null; selected = ''; $('admin-app').hidden = true; $('admin-login').hidden = false; });

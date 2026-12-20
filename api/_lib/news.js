@@ -45,13 +45,13 @@ function publicView(a) {
 const newest = (a, b) => String(b.published_at ?? b.updated_at ?? '').localeCompare(String(a.published_at ?? a.updated_at ?? ''));
 
 async function list(store, level) {
-  const rows = level === 'pro' ? await store.rows('news_articles', {}, COLS) : await store.rows('news_articles', {status: 'published'}, COLS);
-  return {articles: (level === 'pro' ? rows : rows.filter(a => a.status === 'published').map(publicView)).sort(newest)};
+  const rows = level === 'admin' ? await store.rows('news_articles', {}, COLS) : await store.rows('news_articles', {status: 'published'}, COLS);
+  return {articles: (level === 'admin' ? rows : rows.filter(a => a.status === 'published').map(publicView)).sort(newest)};
 }
 
 // Écriture (administrateur du site uniquement). Renvoie [statut, corps].
 async function save(store, level, body, now = Date.now()) {
-  if (level !== 'pro') return [401, {error: 'Rédaction réservée à l’administrateur du site'}];
+  if (level !== 'admin') return [401, {error: 'Rédaction réservée à l’administrateur du site'}];
   const action = body?.action;
   if (action === 'delete') {
     if (!UUID.test(String(body.id ?? ''))) return [400, {error: 'Identifiant invalide'}];

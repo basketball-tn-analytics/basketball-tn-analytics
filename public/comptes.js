@@ -1,4 +1,5 @@
-// Gestion des comptes de l'espace pro (administrateur du site). Le mot de passe reste en mémoire de l'onglet.
+// Gestion des comptes de l'espace pro (administration du site). Session d'administration partagée (admin-session.js).
+import {adminLogin, adminLogout} from './admin-session.js';
 // Lecture : GET /api/accounts ; écriture : POST /api/accounts ; clubs : /api/stats.
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -59,15 +60,12 @@ document.addEventListener('submit', e => {
   if (f.id === 'org-form') { e.preventDefault(); act({action: 'org-save', id: selected || undefined, name: v.name, kind: v.kind, team_code: v.team_code || null, plan: v.plan, seats: v.seats === '' ? null : Number(v.seats), starts_on: v.starts_on || null, ends_on: v.ends_on || null, active: !!f.active.checked, notes: v.notes || null}, () => 'Organisation enregistrée.'); }
   if (f.id === 'member-form') { e.preventDefault(); act({action: 'member-add', org_id: selected, email: v.email, role: v.role, password: v.password || undefined}, out => out.created ? 'Compte créé : transmets le mot de passe provisoire en privé.' : 'Membre ajouté (compte existant).'); }
 });
-$('acc-login-form').addEventListener('submit', async e => {
-  e.preventDefault();
-  const pw = $('acc-password').value; $('acc-password').value = '';
-  auth = 'Basic ' + btoa(String.fromCharCode(...new TextEncoder().encode('basketball:' + pw)));
-  $('acc-login-error').textContent = 'Connexion…';
+adminLogin({form: $('acc-login-form'), password: $('acc-password'), error: $('acc-login-error'), open: async header => {
+  auth = header;
   try {
     data = await api();
     teams = (await api('GET', undefined, '/api/stats')).teams ?? [];
-    $('acc-login').hidden = true; $('acc-app').hidden = false; $('acc-login-error').textContent = ''; render();
-  } catch (err) { auth = ''; $('acc-login-error').textContent = err.message; }
-});
-$('acc-logout').addEventListener('click', () => { auth = ''; data = null; selected = ''; $('acc-app').hidden = true; $('acc-login').hidden = false; });
+  } catch (err) { auth = ''; data = null; throw err; }
+  $('acc-login').hidden = true; $('acc-app').hidden = false; render();
+}});
+$('acc-logout').addEventListener('click', () => { adminLogout(); auth = ''; data = null; selected = ''; $('acc-app').hidden = true; $('acc-login').hidden = false; });

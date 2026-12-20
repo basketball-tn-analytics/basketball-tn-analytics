@@ -38,7 +38,7 @@ Les prix ne sont pas dans le code : ils se fixent pendant le pilote (voir le pla
 
 ## Utilisation
 
-1. Ouvrir `/comptes.html` avec le mot de passe administrateur.
+1. Ouvrir `/comptes.html` (depuis `/administration.html`) avec le mot de passe administrateur.
 2. Créer l'organisation (formule, dates), puis ajouter les membres avec un mot de passe provisoire.
 3. Transmettre le mot de passe en privé ; le membre se connecte sur la page d'accueil (e-mail + mot
    de passe) et le change dans « Mon compte » (clic sur le nom de l'organisation).

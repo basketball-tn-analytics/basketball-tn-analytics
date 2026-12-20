@@ -11,7 +11,7 @@ Plateforme d’analyse statistique du championnat tunisien de basketball (Pro A)
 - Node.js 22 ou plus.
 - `npm test` vérifie la syntaxe de l’API, du front et du test de non-régression.
 - `npm run smoke` lance le test de non-régression : serveur local avec une API simulée (données synthétiques), navigateur headless sur bureau et mobile, tous les onglets et filtres, aucune erreur JS, aucune valeur invalide, pas de débordement horizontal. Nécessite `playwright` et Chromium (`npm i -D playwright && npx playwright install chromium`).
-- Variables serveur nécessaires au dashboard (à définir dans Vercel, jamais dans le dépôt) : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DASHBOARD_PASSWORD`, et en option `PUBLIC_ACCESS=1` pour ouvrir l'espace public (voir `docs/dashboard-mvp.md`).
+- Variables serveur nécessaires au dashboard (à définir dans Vercel, jamais dans le dépôt) : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DASHBOARD_PASSWORD` (espace pro), `ADMIN_PASSWORD` (administration du site, `/administration.html` ; tant qu'il n'est pas défini, l'administration accepte encore `DASHBOARD_PASSWORD`, mais seulement par sa propre entrée), et en option `PUBLIC_ACCESS=1` pour ouvrir l'espace public (voir `docs/dashboard-mvp.md`).
 
 ## Données
 Règles de qualité et de publication : [docs/data-quality.md](docs/data-quality.md). Aucun secret, PDF source ni export brut ne doit être commité.

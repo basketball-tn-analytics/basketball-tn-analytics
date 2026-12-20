@@ -19,6 +19,7 @@ const accounts = require('../api/_lib/accounts.js');
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PASSWORD = 'smoke-test';
+const ADMIN_PASSWORD = 'smoke-admin';
 
 const data = mockData();
 // Captures facultatives (SHOTS=dossier) pour les PR ; jamais committées.
@@ -68,10 +69,12 @@ async function goTab(page, k) {
 }
 const types = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'};
 const server = http.createServer(async (req, res) => {
-  const pro = req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
+  const adm = req.headers.authorization === 'Basic ' + Buffer.from('admin:' + ADMIN_PASSWORD).toString('base64');
+  const pro = adm || req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
   const pub = publicMode && !req.headers.authorization;
   const bearer = String(req.headers.authorization || '').startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
   const club = bearer ? await accounts.verify(clubDeps, bearer) : null;
+  const level = adm ? 'admin' : pro ? 'pro' : club ? 'club' : 'public';
   // Réglages publics fictifs : une régie configurée (les pubs ne doivent apparaître qu'en public).
   if (req.url.startsWith('/api/site')) {
     res.writeHead(200, {'content-type': 'application/json'});
@@ -91,25 +94,25 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.url.startsWith('/api/fans')) {
     if (!pro && !pub && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
-    return fanApi.handle(fanStore, 'sel-smoke', req, pro ? 'pro' : club ? 'club' : 'public', fanNow)
+    return fanApi.handle(fanStore, 'sel-smoke', req, level, fanNow)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); });
   }
   if (req.url.startsWith('/api/news')) {
     if (!pro && !pub && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
     let raw = ''; req.on('data', c => { raw += c; });
-    return req.on('end', () => newsApi.handle(fanStore, {method: req.method, headers: req.headers, body: raw ? JSON.parse(raw) : undefined}, pro ? 'pro' : club ? 'club' : 'public')
+    return req.on('end', () => newsApi.handle(fanStore, {method: req.method, headers: req.headers, body: raw ? JSON.parse(raw) : undefined}, level)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); }));
   }
   if (req.url.startsWith('/api/profiles')) {
     if (!pro && !pub && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
     let raw = ''; req.on('data', c => { raw += c; });
-    return req.on('end', () => profileApi.handle(fanStore, {method: req.method, url: req.url, headers: req.headers, body: raw ? JSON.parse(raw) : undefined}, pro ? 'pro' : club ? 'club' : 'public')
+    return req.on('end', () => profileApi.handle(fanStore, {method: req.method, url: req.url, headers: req.headers, body: raw ? JSON.parse(raw) : undefined}, level)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); }));
   }
   if (req.url.startsWith('/api/stats')) {
     if (bearer && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Session expirée ou abonnement inactif"}'); }
     res.writeHead(pro || pub || club ? 200 : 401, {'content-type': 'application/json'});
-    return res.end(pro || pub || club ? JSON.stringify({access: pro ? 'pro' : club ? 'club' : 'public', ...(club ? {account: {...club.org, role: club.role, perf: club.perf, email: club.email}} : {}), ...data}) : '{"error":"Mot de passe incorrect"}');
+    return res.end(pro || pub || club ? JSON.stringify({access: level, ...(club ? {account: {...club.org, role: club.role, perf: club.perf, email: club.email}} : {}), ...data}) : '{"error":"Mot de passe incorrect"}');
   }
   const file = path.join(root, req.url === '/' ? 'index.html' : decodeURIComponent(req.url.split(/[?#]/)[0]));
   if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
@@ -224,8 +227,9 @@ try {
       await pick(page, '#f-round', '');
     }
     const tabs = await page.$$eval('#tabs [data-tab]', b => b.map(x => x.dataset.tab));
-    const navLinks = await page.$$eval('.validation-link', l => l.map(x => x.textContent));
-    if (new Set(navLinks).size !== navLinks.length) fail(`${viewport.width}px · liens d'en-tête en double : ${navLinks.join(', ')}`);
+    // Administration séparée : aucun lien d'administration dans l'espace pro (mot de passe pro).
+    if (await page.$('#tabs .validation-link')) fail(`${viewport.width}px · espace pro : liens d'administration dans le menu`);
+    if (await page.isVisible('.admin-link')) fail(`${viewport.width}px · espace pro : lien Administration visible avec le mot de passe pro`);
     for (const tab of tabs) {
       await goTab(page, tab);
       await page.waitForTimeout(120);
@@ -480,7 +484,8 @@ try {
     await page.click('form[data-fan-form="predict"] .fan-chips label:nth-child(2) span').catch(() => fail(`${viewport.width}px · fans : écarts absents`));
     await page.click('form[data-fan-form="predict"] button[type=submit]').catch(() => {});
     await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Pronostic enregistré'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : pronostic non enregistré`));
-    if (!(await page.textContent('#content')).includes('Calendrier des matchs à venir')) fail(`${viewport.width}px · fans : calendrier pro absent`);
+    // Calendrier : outil d'administration, jamais visible avec le mot de passe pro (testé plus bas avec l'administration).
+    if ((await page.textContent('#content')).includes('Calendrier des matchs à venir')) fail(`${viewport.width}px · fans : calendrier d'administration visible en pro`);
     const fansText = await page.textContent('#content');
     // Logos : pastille JSK avec logo dans le pronostic JSK–EST, logo non vérifié jamais affiché.
     const fanLogos = await page.$$eval('.fan-card:has(form[data-fan-form="predict"]) .fan-logo', xs => xs.map(x => x.getAttribute('src')));
@@ -498,25 +503,27 @@ try {
     const jskBar = await page.$eval('.fan-duel-bar.l i', i => getComputedStyle(i).backgroundColor).catch(() => '');
     if (jskBar !== 'rgb(31, 122, 61)') fail(`${viewport.width}px · fans : couleur JSK absente des barres (${jskBar})`);
     if (/NaN|undefined|Infinity|\[object/.test(fansText)) fail(`${viewport.width}px · fans : valeur invalide affichée`);
-    if (viewport.width > 1000) {
-      await page.fill('#fx-round', '26');
-      await pick(page, '#fx-home', 'USM'); await pick(page, '#fx-away', 'CA');
-      await page.fill('#fx-time', '2027-01-09T18:00');
-      await page.click('form[data-fan-form="fixture"] button[type=submit]');
-      await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Match ajouté'), null, {timeout: 5000}).catch(() => fail('fans : ajout au calendrier impossible'));
-      const fx = fanStore.tables.fixtures.find(f => f.round_no === 26);
-      if (fx?.tipoff_at !== '2027-01-09T17:00:00.000Z') fail('fans : heure de Tunis mal convertie (' + fx?.tipoff_at + ')');
-    }
     // Administration des fiches : fiche club + fait sourcé, puis affichage dans l'onglet Équipes.
     {
       fanStore.tables.team_profiles = []; fanStore.tables.profile_facts = [];
       const admin = await browser.newPage({viewport});
       await admin.route('https://exemple.org/**', img);
       admin.on('pageerror', e => errors.push('admin : ' + e.message));
-      await admin.goto(base + 'admin.html');
-      await admin.fill('#admin-password', PASSWORD);
-      await admin.click('#admin-login-form button');
-      await admin.waitForSelector('#admin-app:not([hidden])', {timeout: 5000}).catch(() => fail(`${viewport.width}px · admin : connexion impossible`));
+      // Accueil de l'administration : le mot de passe pro est refusé, le mot de passe administrateur ouvre les outils,
+      // et la session suit dans les autres pages d'administration (même onglet) sans redemander le mot de passe.
+      await admin.goto(base + 'administration.html');
+      await admin.fill('#hub-password', PASSWORD);
+      await admin.click('#hub-login-form button');
+      await admin.waitForFunction(() => /incorrect|requis/.test(document.querySelector('#hub-login-error').textContent), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · administration : mot de passe pro accepté`));
+      if (await admin.isVisible('#hub-app')) fail(`${viewport.width}px · administration : ouverte avec le mot de passe pro`);
+      await admin.fill('#hub-password', ADMIN_PASSWORD);
+      await admin.click('#hub-login-form button');
+      await admin.waitForSelector('#hub-app:not([hidden])', {timeout: 5000}).catch(() => fail(`${viewport.width}px · administration : connexion impossible`));
+      if ((await admin.$$('.admin-tool')).length < 5) fail(`${viewport.width}px · administration : outils absents`);
+      const hw = await admin.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (hw > 1) fail(`${viewport.width}px · administration : débordement horizontal de ${hw}px`);
+      await admin.click('.admin-tool[href="/admin.html"]');
+      await admin.waitForSelector('#admin-app:not([hidden])', {timeout: 5000}).catch(() => fail(`${viewport.width}px · admin : session d'administration non reprise`));
       await admin.click('#admin-list [data-key="JSK"]').catch(() => fail(`${viewport.width}px · admin : équipe JSK absente`));
       await admin.fill('#profile-form [name=city]', 'Ville test');
       await admin.click('#profile-form button');
@@ -539,11 +546,33 @@ try {
       if ((await admin.$$('#admin-list [data-key]')).length < 10) fail(`${viewport.width}px · admin : liste des joueurs vide`);
       const aw = await admin.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (aw > 1) fail(`${viewport.width}px · admin : débordement horizontal de ${aw}px`);
+      // Site ouvert depuis l'administration : tous les accès, badge et lien de retour vers l'administration.
+      await admin.goto(base);
+      await admin.waitForSelector('#dashboard:not([hidden])', {timeout: 5000}).catch(() => fail(`${viewport.width}px · site depuis l'administration : non ouvert`));
+      if (!/Administration/.test(await admin.textContent('#access-badge'))) fail(`${viewport.width}px · site depuis l'administration : badge absent`);
+      if (viewport.width > 1000 && !(await admin.isVisible('.admin-link'))) fail(`${viewport.width}px · site depuis l'administration : lien Administration absent`);
+      await goTab(admin, 'fans');
+      await admin.waitForFunction(() => document.querySelector('#content').textContent.includes('Calendrier des matchs à venir'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : calendrier absent pour l'administration`));
+      if (viewport.width > 1000) {
+        await admin.fill('#fx-round', '26');
+        await pick(admin, '#fx-home', 'USM'); await pick(admin, '#fx-away', 'CA');
+        await admin.fill('#fx-time', '2027-01-09T18:00');
+        await admin.click('form[data-fan-form="fixture"] button[type=submit]');
+        await admin.waitForFunction(() => document.querySelector('#content').textContent.includes('Match ajouté'), null, {timeout: 5000}).catch(() => fail('fans : ajout au calendrier impossible'));
+        const fx = fanStore.tables.fixtures.find(f => f.round_no === 26);
+        if (fx?.tipoff_at !== '2027-01-09T17:00:00.000Z') fail('fans : heure de Tunis mal convertie (' + fx?.tipoff_at + ')');
+      }
+      await goTab(admin, 'team'); await pick(admin, '#f-team', 'JSK'); await admin.click('.club-tabs [data-csec="overview"]');
+      await admin.waitForFunction(() => document.querySelector('#content').textContent.includes('Fait de test'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · administration : fiche club absente`));
+      if (!(await admin.$('.profile-panel img'))) fail(`${viewport.width}px · administration : logo non vérifié absent`);
+      await admin.click('#logout');
+      if (await admin.evaluate(() => sessionStorage.getItem('btn-admin'))) fail(`${viewport.width}px · déconnexion : session d'administration gardée`);
       await admin.close();
       await page.reload(); await page.fill('#password', PASSWORD); await page.click('#login-form button'); await page.waitForSelector('#dashboard:not([hidden])');
       await goTab(page, 'team'); await pick(page, '#f-team', 'JSK'); await page.click('.club-tabs [data-csec="overview"]');
       await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Fait de test'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fiche club absente de l'onglet Équipes`));
-      if (!(await page.$('.profile-panel img'))) fail(`${viewport.width}px · logo absent en pro`);
+      // Logo aux droits non vérifiés : visible de l'administration seulement (vérifié plus haut), jamais d'un accès pro.
+      if (await page.$('.profile-panel img')) fail(`${viewport.width}px · logo non vérifié visible en pro`);
     }
     // L'état est conservé dans l'URL.
     await goTab(page, 'stats');

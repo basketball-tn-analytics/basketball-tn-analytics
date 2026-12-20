@@ -1,6 +1,7 @@
-// Rédaction des actualités (administrateur du site). Le mot de passe reste en mémoire de l'onglet.
+// Rédaction des actualités (administration du site). Session d'administration partagée (admin-session.js).
 // Lecture : /api/stats (matchs, équipes) et /api/news (tous les articles) ; écriture : POST /api/news.
 import {renderBody} from './news.js';
+import {adminLogin, adminLogout} from './admin-session.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -108,16 +109,13 @@ document.addEventListener('click', e => {
   else if (e.target.closest('[data-delete]')) send({action: 'delete', id: current().id}, 'Article supprimé.');
 });
 $('news-search').addEventListener('input', renderList);
-$('news-login-form').addEventListener('submit', async e => {
-  e.preventDefault();
-  const pw = $('news-password').value; $('news-password').value = '';
-  auth = 'Basic ' + btoa(String.fromCharCode(...new TextEncoder().encode('basketball:' + pw)));
-  $('news-login-error').textContent = 'Connexion…';
+adminLogin({form: $('news-login-form'), password: $('news-password'), error: $('news-login-error'), open: async header => {
+  auth = header;
   try {
     const [s, n] = await Promise.all([api('/api/stats'), api('/api/news')]);
-    if (s.access !== 'pro') throw Error('Mot de passe administrateur requis');
+    if (s.access !== 'admin') throw Error('Mot de passe administrateur requis');
     stats = s; articles = n.articles;
-    $('news-login').hidden = true; $('news-app').hidden = false; $('news-login-error').textContent = ''; render();
-  } catch (err) { auth = ''; $('news-login-error').textContent = err.message; }
-});
-$('news-logout').addEventListener('click', () => { auth = ''; stats = null; articles = []; selected = ''; draft = null; $('news-app').hidden = true; $('news-login').hidden = false; });
+  } catch (err) { auth = ''; throw err; }
+  $('news-login').hidden = true; $('news-app').hidden = false; render();
+}});
+$('news-logout').addEventListener('click', () => { adminLogout(); auth = ''; stats = null; articles = []; selected = ''; draft = null; $('news-app').hidden = true; $('news-login').hidden = false; });
