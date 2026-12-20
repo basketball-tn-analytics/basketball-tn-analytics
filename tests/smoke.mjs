@@ -268,14 +268,42 @@ try {
     { const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (ov > 1) fail(`${viewport.width}px · matchs : débordement horizontal de ${ov}px`); }
     // Logo devant le code dans le classement.
     await goTab(page, 'standings');
+    // Classement (lot 5) : liste dépliable sur téléphone, bascule Domicile recalculée, retour au général.
+    if (viewport.width === 390) {
+      if (!(await page.isVisible('.st-list')) || await page.isVisible('.st-table')) fail(`${viewport.width}px · classement : liste mobile absente`);
+      await page.click('.st-list li:first-child summary');
+      if (!(await page.isVisible('.st-list li:first-child .st-more'))) fail(`${viewport.width}px · classement : détail non déplié`);
+      if (shots) await page.screenshot({path: `${shots}/classement-390.png`, fullPage: true});
+    } else if (await page.isVisible('.st-list')) fail(`${viewport.width}px · classement : liste mobile visible sur grand écran`);
+    const gpAll = await page.$$eval('.st-list summary', xs => xs.reduce((s, x) => s + Number(x.querySelector('.st-n').textContent.replace(/\D/g, '')), 0));
+    await page.click('[data-split="home"]');
+    const gpHome = await page.$$eval('.st-list summary', xs => xs.reduce((s, x) => s + Number(x.querySelector('.st-n').textContent.replace(/\D/g, '')), 0));
+    if (!(gpHome > 0 && gpHome < gpAll)) fail(`${viewport.width}px · classement domicile non recalculé (${gpHome} / ${gpAll})`);
+    if (!(await page.evaluate(() => location.hash.includes('split=home')))) fail(`${viewport.width}px · classement : bascule absente du lien`);
+    await page.click('[data-split="all"]');
     if (!(await page.$('table.standings img.team-logo[src*="logo-ok"]'))) fail(`${viewport.width}px · classement : logo JSK absent`);
     if (await page.$('img[src*="logo-cache"]')) fail(`${viewport.width}px · classement : logo non vérifié affiché`);
     // Fiche du club : logo sans légende de crédit (choix de l'utilisateur).
     await goTab(page, 'team');
     await page.waitForSelector('.profile-panel', {timeout: 5000}).catch(() => {});
     if (await page.$('.profile-panel figcaption')) fail(`${viewport.width}px · fiche club : crédit du logo affiché`);
-    // Le panneau ACP/clusters est servi par /api/models et ne doit pas tomber en erreur.
+    // Page club (lot 5) : sections, suivi local, rang avec voisins.
+    if (!(await page.$('.club-tabs [data-csec="overview"].on'))) fail(`${viewport.width}px · club : section Vue d’ensemble non active`);
+    if (!(await page.$('.follow-box [data-follow]'))) fail(`${viewport.width}px · club : bouton Suivre absent`);
+    await page.click('.follow-box [data-follow]');
+    if (!(await page.evaluate(() => localStorage.getItem('btn-fav-team')))) fail(`${viewport.width}px · club : favori non enregistré`);
+    if (!(await page.$('.follow-box [data-follow][aria-pressed="true"]'))) fail(`${viewport.width}px · club : état suivi absent`);
+    if (shots) await page.screenshot({path: `${shots}/club-${viewport.width}.png`, fullPage: true});
+    await page.click('.follow-box [data-follow]');
+    if (await page.evaluate(() => localStorage.getItem('btn-fav-team'))) fail(`${viewport.width}px · club : retrait du favori inopérant`);
+    await page.click('.club-tabs [data-csec="records"]');
+    const otherClub = await page.$eval('.club-strip [data-club]:not(.on)', b => b.dataset.club);
+    await page.click(`.club-strip [data-club="${otherClub}"]`);
+    if (!(await page.$('.club-tabs [data-csec="records"].on'))) fail(`${viewport.width}px · club : section perdue au changement d’équipe`);
+    if (!(await page.evaluate(() => location.hash.includes('csec=records')))) fail(`${viewport.width}px · club : section absente du lien`);
+    // Le panneau ACP/clusters (section Statistiques) est servi par /api/models et ne doit pas tomber en erreur.
     await goTab(page, 'team');
+    await page.click('.club-tabs [data-csec="stats"]');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Profils de jeu') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`${viewport.width}px · ACP : calcul jamais terminé`));
     const dnaText = await page.textContent('#content');
     if (dnaText.includes('n’a pas abouti')) fail(`${viewport.width}px · ACP : erreur de l'endpoint`);
@@ -387,7 +415,7 @@ try {
       if (aw > 1) fail(`${viewport.width}px · admin : débordement horizontal de ${aw}px`);
       await admin.close();
       await page.reload(); await page.fill('#password', PASSWORD); await page.click('#login-form button'); await page.waitForSelector('#dashboard:not([hidden])');
-      await goTab(page, 'team'); await pick(page, '#f-team', 'JSK');
+      await goTab(page, 'team'); await pick(page, '#f-team', 'JSK'); await page.click('.club-tabs [data-csec="overview"]');
       await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Fait de test'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fiche club absente de l'onglet Équipes`));
       if (!(await page.$('.profile-panel img'))) fail(`${viewport.width}px · logo absent en pro`);
     }
@@ -464,6 +492,7 @@ try {
     const fxStatus = await page.evaluate(() => fetch('/api/fans', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Fan-Id': 'f'.repeat(32)}, body: JSON.stringify({action: 'fixture', season: '2026-2027', round_no: 40, home_team: 'JSK', away_team: 'CA', tipoff_at: '2027-02-01T18:00:00+01:00'})}).then(r => r.status));
     if (fxStatus !== 401) fail(`public ${viewport.width}px : calendrier modifiable sans mot de passe (${fxStatus})`);
     await goTab(page, 'team');
+    await page.click('.club-tabs [data-csec="stats"]');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Profils de jeu') && !t.includes('Calcul en cours'); }, null, {timeout: 10000}).catch(() => fail(`public ${viewport.width}px · ACP : calcul jamais terminé`));
     // Accueil : carte partageable (téléchargée en headless) et lien vers la fiche du match.
     await goTab(page, 'home');
