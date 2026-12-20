@@ -1,6 +1,6 @@
 /* Thème clair « ligue pro » : fond blanc, bleu marine et rouge, titres condensés en capitales.
    Inspiration générale des sites de ligues professionnelles ; aucun logo ni élément de marque tiers. */
-:root{--bg:#f3f4f6;--surface:#fff;--surface-2:#f7f8fa;--ink:#111;--text:#222;--muted:#666d78;--border:#e1e4e8;--border-strong:#c9ced6;--navy:#1d428a;--navy-dark:#14306a;--navy-soft:#e8eef8;--red:#c8102e;--red-soft:#fbe9ec;--green:#0f7a3d;--green-soft:#e3f4ea;--gold:#9a6700;--gold-soft:#fff6db;--accent:var(--navy);--chart-grid:#e6e8ec;
+:root{--bg:#f3f4f6;--surface:#fff;--surface-2:#f7f8fa;--ink:#111;--text:#222;--muted:#5c636e;--border:#e1e4e8;--border-strong:#c9ced6;--navy:#1d428a;--navy-dark:#14306a;--navy-soft:#e8eef8;--red:#c8102e;--red-soft:#fbe9ec;--green:#0f7a3d;--green-soft:#e3f4ea;--gold:#9a6700;--gold-soft:#fff6db;--accent:var(--navy);--chart-grid:#e6e8ec;
  --font:"Barlow",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;--display:"Barlow Condensed","Arial Narrow",var(--font);
  font-family:var(--font);color:var(--text);background:var(--bg);font-size:14px;line-height:1.5;color-scheme:light
  /* Échelles communes (lot 3, #65) : rayons, tailles de texte. Toute nouvelle règle les utilise. */
@@ -247,7 +247,8 @@ nav button.locked::after{content:"PRO";display:inline-block;margin-left:6px;padd
 .fan-xp-rules{font-size:var(--fs-sm);margin:4px 0 0}
 .fan-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fan-tiles div{border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;display:grid}.fan-tiles strong{font-family:var(--display);font-size:var(--fs-4xl);line-height:1;color:var(--navy)}.fan-tiles span{font-size:var(--fs-sm);color:var(--muted)}
 .fan-badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.fan-ach{border:1px dashed var(--border-strong);border-radius:var(--r);padding:10px;display:grid;gap:3px;justify-items:center;text-align:center;opacity:.6;filter:grayscale(1)}.fan-ach.done{opacity:1;filter:none;border-style:solid;border-color:var(--gold);background:linear-gradient(180deg,var(--gold-soft),#fff)}
+.fan-ach{border:1px dashed var(--border-strong);border-radius:var(--r);padding:10px;display:grid;gap:3px;justify-items:center;text-align:center}
+.fan-ach:not(.done) .fan-ach-icon{opacity:.45;filter:grayscale(1)}.fan-ach.done{opacity:1;filter:none;border-style:solid;border-color:var(--gold);background:linear-gradient(180deg,var(--gold-soft),#fff)}
 .fan-ach-icon{font-size:var(--fs-4xl);line-height:1}.fan-ach b{font-size:var(--fs-md);color:var(--ink)}.fan-ach small{font-size:var(--fs-xs);color:var(--muted)}.fan-ach-count{font-weight:700}.fan-ach.done .fan-ach-count{color:var(--gold)}
 .fan-ach-bar{width:100%;height:5px;border-radius:var(--r-pill);background:var(--surface-2);overflow:hidden}.fan-ach-bar i{display:block;height:100%;background:var(--gold)}
 /* Cartes de match */
