@@ -1051,6 +1051,10 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.equal(j10.find(c => c.home_team === 'EEE').status, 'external');
   const late = j10.find(c => c.fixture_id === 'f4');
   assert.equal(late.status, 'pending', 'heure passée sans score : résultat en attente'); assert.equal(late.predict, false);
+  { const f4 = (base.fixtures ?? []).find(f => f.id === 'f4'); const t4 = Date.parse(f4.tipoff_at);
+    const at = now => md.matchdayCards({...base, now}).cards.find(c => c.fixture_id === 'f4');
+    assert.equal(at(t4 + 30 * 60000).live, true, 'coup d’envoi il y a 30 min : en cours'); assert.equal(at(t4 + 30 * 60000).status, 'pending');
+    assert.equal(at(t4 + 3 * 3600000).live, false, '3 h après : plus en cours'); assert.equal(at(t4 - 60000).live, false); }
   assert.equal(j10.find(c => c.fixture_id === 'f2').predict, true);
   assert.equal(day.lastPlayed, 10); assert.equal(day.nextScheduled, 10);
   // Import tardif d'un quatrième score : même nombre de cartes, même lien d'affiche.
@@ -1324,44 +1328,11 @@ test('langues : modèles de l’interface complets et textes construits traduits
     assert.ok(all.includes('Alpha Un') && all.includes('CCC 90-60 DDD') && all.includes('AAA 80-78 BBB'), l);
   }
   assert.match(t.fr.title, /^Journée 7 : un final serré entre AAA et BBB$/);
-  assert.ok(t.fr.body.includes('154 points') && t.fr.body.includes('Bilan provisoire : 2 feuilles de match validées sur 3 matchs de la journée'));
+  assert.ok(t.fr.body.includes('154 points') && t.fr.body.includes('Bilan provisoire : 2 matchs analysés sur 3 joués dans la journée'));
   const html = roundCharts(r, {lang: 'en', color: () => '#123'});
   assert.ok(html.includes('rs-tiles') && html.includes('rs-margins') && html.includes('Team of the matchday') && html.includes('+30'));
   assert.equal(roundFacts(7, [facts[0]], [gA], []), null, 'une seule feuille : pas de bilan');
   n++;
 }
 
-// Annonces officielles FTBB : flux RSS fictif, seuls titre/date/catégorie/lien sont gardés.
-{
-  const off = require('../api/_lib/official.js');
-  const item = (title, link, date, cat, extra = '') => '<item><title>' + title + '</title><link>' + link + '</link><pubDate>' + date + '</pubDate><category><![CDATA[' + cat + ']]></category>' + extra + '</item>';
-  const a = item('Stage fictif &#038; détection', 'https://www.ftbb.org.tn/2026/12/01/stage-fictif/', 'Tue, 01 Dec 2026 10:00:00 +0000', 'Actualités', '<description><![CDATA[<p>Liste des convoqués</p>]]></description><content:encoded><![CDATA[<p>Joueur Fictif</p>]]></content:encoded>');
-  const b = item('<![CDATA[بلاغ تجريبي]]>', 'https://www.ftbb.org.tn/2026/12/05/balagh/', 'Sat, 05 Dec 2026 21:00:00 +0000', 'Communiqués');
-  const bad = item('Lien externe', 'https://exemple.org/x/', 'Sat, 05 Dec 2026 21:00:00 +0000', 'Actualités') + item('Sans date', 'https://www.ftbb.org.tn/x/', 'pas une date', 'Actualités') + item('Http', 'http://www.ftbb.org.tn/y/', 'Sat, 05 Dec 2026 21:00:00 +0000', 'Actualités');
-  const xs = off.parseRss('<rss><channel>' + a + b + bad + '</channel></rss>');
-  assert.equal(xs.length, 2, 'liens hors FTBB, non https ou sans date ignorés');
-  assert.deepEqual(xs[0], {url: 'https://www.ftbb.org.tn/2026/12/01/stage-fictif/', title: 'Stage fictif & détection', lang: 'fr', date: '2026-12-01T10:00:00.000Z', category: 'actualites'});
-  assert.equal(xs[1].lang, 'ar'); assert.equal(xs[1].category, 'communiques');
-  assert.ok(!JSON.stringify(xs).includes('convoqués') && !JSON.stringify(xs).includes('Joueur Fictif'), 'aucun texte d’article repris');
-  const m = off.merge([xs, [xs[0]], xs]);
-  assert.equal(m.length, 2, 'dédoublonnage par lien'); assert.equal(m[0].lang, 'ar', 'plus récent en premier');
-  assert.equal(off.decode('<b>x</b> &lt;y&gt; &#1576;'), 'x <y> ب');
-  // Cache 30 min, flux en panne : les éléments connus restent ; idempotent.
-  off.resetOfficial();
-  let calls = 0;
-  const rss = '<rss>' + a + b + '</rss>';
-  const fetchOk = async () => { calls++; return rss; };
-  const r1 = await off.officialNews(fetchOk, 1e12);
-  assert.equal(r1.items.length, 2); assert.equal(calls, 2, 'deux flux lus');
-  await off.officialNews(fetchOk, 1e12 + 60000); assert.equal(calls, 2, 'cache');
-  const r3 = await off.officialNews(fetchOk, 1e12 + 3600000); assert.deepEqual(r3.items, r1.items, 'relecture identique');
-  const r4 = await off.officialNews(async () => { throw Error('panne'); }, 1e12 + 7200000); assert.equal(r4.items.length, 2); assert.ok(r4.stale);
-  off.resetOfficial();
-  await assert.rejects(off.officialNews(async () => { throw Error('panne'); }, 1));
-  const api = require('../api/news.js');
-  const [st, body, cache] = await api.handle(null, {method: 'GET', url: '/api/news?official=1'}, 'public', 5, fetchOk);
-  assert.equal(st, 200); assert.equal(cache, 'official'); assert.equal(body.items.length, 2);
-  off.resetOfficial();
-  n++;
-}
 console.log(`${n} tests unitaires OK`);

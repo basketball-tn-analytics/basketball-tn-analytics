@@ -59,45 +59,15 @@ const W = {
   club: {fr: 'Club', ar: 'النادي', en: 'Club'},
   allClubs: {fr: 'Tous les clubs', ar: 'كل الأندية', en: 'All clubs'},
   more: {fr: 'Voir plus d’articles', ar: 'عرض مقالات أخرى', en: 'Show more articles'},
-  official: {fr: 'Officiel FTBB', ar: 'رسمي FTBB', en: 'FTBB official'},
-  officialTitle: {fr: 'Annonces officielles de la FTBB', ar: 'إعلانات الجامعة التونسية لكرة السلة', en: 'FTBB official announcements'},
-  officialNote: {fr: 'Titres et liens publiés par la Fédération tunisienne de basketball sur ftbb.org.tn. Les textes se lisent sur son site, dans leur langue d’origine.', ar: 'عناوين وروابط نشرتها الجامعة التونسية لكرة السلة على موقع ftbb.org.tn. تُقرأ النصوص على موقعها بلغتها الأصلية.', en: 'Headlines and links published by the Tunisian Basketball Federation on ftbb.org.tn. Read the full texts on its site, in their original language.'},
-  officialRead: {fr: 'Lire sur ftbb.org.tn', ar: 'اقرأ على ftbb.org.tn', en: 'Read on ftbb.org.tn'},
-  officialAll: {fr: 'Toutes les annonces →', ar: 'كل الإعلانات ←', en: 'All announcements →'},
-  officialError: {fr: 'Annonces de la FTBB indisponibles pour le moment.', ar: 'إعلانات الجامعة غير متاحة حاليًا.', en: 'FTBB announcements are unavailable right now.'},
 };
-const CATS = {actualites: {fr: 'Actualité', ar: 'خبر', en: 'News'}, communiques: {fr: 'Communiqué', ar: 'بلاغ', en: 'Press release'}};
 const w = k => L(W[k]);
 
 let limit = 13;
-let cache = null, offCache = null, ctx = {rerender: () => {}, getAuth: () => ''};
+let cache = null, ctx = {rerender: () => {}, getAuth: () => ''};
 const revealed = new Set();
 const feeds = [];
 export function initNews(c) { ctx = {...ctx, ...c}; }
-export function resetNews() { cache = null; offCache = null; }
-// Annonces officielles de la FTBB (titre, date, catégorie, lien), servies par /api/news?official=1.
-export function loadOfficial() {
-  if (offCache) return offCache;
-  const c = offCache = {status: 'loading', items: []};
-  const a = ctx.getAuth();
-  fetch('/api/news?official=1', {headers: a ? {Authorization: a} : {}})
-    .then(async r => { const j = await r.json().catch(() => null); if (!r.ok || !j || !Array.isArray(j.items)) throw Error(j?.error || 'HTTP ' + r.status); c.status = 'ok'; c.items = j.items.filter(x => safeUrl(x.url, true) && host(x.url) === 'ftbb.org.tn'); })
-    .catch(e => { c.status = 'error'; c.error = e.message; })
-    .finally(() => { if (offCache === c) ctx.rerender(); });
-  return c;
-}
-function officialCard(x) {
-  const l = x.lang === 'ar' ? 'ar' : 'fr';
-  return '<article class="nw-card nw-off"><div class="nw-meta"><span class="nw-kind k-officiel">' + esc(w('official')) + '</span><span class="nw-cat">' + esc(L(CATS[x.category] ?? CATS.actualites)) + '</span></div>' +
-    '<h3 data-no-tr lang="' + l + '" dir="' + (l === 'ar' ? 'rtl' : 'ltr') + '"><a href="' + esc(safeUrl(x.url, true)) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a></h3>' +
-    '<p class="nw-by"><span>' + esc(day(x.date)) + '</span><a class="nw-ext" href="' + esc(safeUrl(x.url, true)) + '" target="_blank" rel="noopener">' + esc(w('officialRead')) + ' <span aria-hidden="true">↗</span></a></p></article>';
-}
-// Bloc des dernières annonces officielles (accueil, liste) ; '' tant qu'il n'y en a pas.
-export function officialPanel(o, max = 3, more = true) {
-  const c = loadOfficial();
-  if (c.status !== 'ok' || !c.items.length) return '';
-  return '<section class="panel news-mini nw-official"><div class="panel-head"><h2>' + esc(w('officialTitle')) + '</h2>' + (more ? '<a href="#tab=news&nkind=officiel" data-goto-official="1">' + esc(w('officialAll')) + '</a>' : '') + '</div><div class="nw-grid">' + c.items.slice(0, max).map(officialCard).join('') + '</div></section>';
-}
+export function resetNews() { cache = null; }
 export function loadNews() {
   if (cache) return cache;
   const c = cache = {status: 'loading', articles: []};
@@ -144,7 +114,7 @@ export function renderBody(src) {
 const words = s => String(s ?? '').split(/\s+/).filter(Boolean).length;
 const readTime = a => Math.max(1, Math.round(words(localized(a, 'body')[0]) / 200));
 const day = iso => iso ? new Date(iso).toLocaleDateString(locale(), {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Tunis'}) : '';
-const kindLabel = k => k === 'officiel' ? w('official') : L(KINDS[k] ?? KINDS.actualite);
+const kindLabel = k => L(KINDS[k] ?? KINDS.actualite);
 
 // Articles de tous les flux, du plus récent au plus ancien.
 function allArticles(o) {
@@ -194,9 +164,7 @@ function stateBlock(c) {
 export function newsScreen(o) {
   const {c, list} = allArticles(o);
   if (o.state.article) return articleView(o, c, list);
-  const off = loadOfficial();
   const kinds = Object.keys(KINDS).filter(k => list.some(a => a.kind === k));
-  if (off.status === 'ok' && off.items.length) kinds.push('officiel');
   const kind = kinds.includes(o.state.nkind) ? o.state.nkind : 'all';
   // Filtre club : clubs cochés ou équipes du match lié.
   const teamsOf = a => a.team_codes?.length ? a.team_codes : (g => g ? [g.home_team, g.away_team] : [])(o.matches?.find(x => x.id === a.match_id));
@@ -204,18 +172,13 @@ export function newsScreen(o) {
   const team = clubs.includes(o.state.nteam) ? o.state.nteam : '';
   const all = list.filter(a => (kind === 'all' || a.kind === kind) && (!team || teamsOf(a).includes(team)));
   const shown = all.slice(0, limit);
-  const chips = kinds.length > 1 || kind === 'officiel' ? '<div class="nw-chips" role="group" aria-label="' + esc(w('filter')) + '">' + [['all', w('all')], ...kinds.map(k => [k, kindLabel(k)])].map(([k, l]) => '<button type="button" class="chip-btn' + (k === kind ? ' on' : '') + '" data-nkind="' + esc(k) + '" aria-pressed="' + (k === kind) + '">' + esc(l) + '</button>').join('') + '</div>' : '';
+  const chips = kinds.length > 1 ? '<div class="nw-chips" role="group" aria-label="' + esc(w('filter')) + '">' + [['all', w('all')], ...kinds.map(k => [k, kindLabel(k)])].map(([k, l]) => '<button type="button" class="chip-btn' + (k === kind ? ' on' : '') + '" data-nkind="' + esc(k) + '" aria-pressed="' + (k === kind) + '">' + esc(l) + '</button>').join('') + '</div>' : '';
   const [lead, ...rest] = shown;
   const body = stateBlock(c) || (!list.length ? '<p class="muted">' + esc(w('empty')) + '</p>' : !shown.length ? '<p class="muted">' + esc(w('emptyKind')) + '</p>' :
     card(lead, o, true) + (rest.length ? '<div class="nw-grid">' + rest.map(a => card(a, o)).join('') + '</div>' : ''));
   const clubSel = clubs.length > 2 ? '<label class="nw-club"><span>' + esc(w('club')) + '</span><select data-nteam="1"><option value="">' + esc(w('allClubs')) + '</option>' + clubs.map(c => '<option value="' + esc(c) + '"' + (c === team ? ' selected' : '') + '>' + esc(c + ' · ' + o.teamName(c)) + '</option>').join('') + '</select></label>' : '';
-  if (kind === 'officiel') {
-    const xs = off.items.slice(0, limit + 12);
-    return '<section class="panel news"><p class="nw-intro">' + esc(w('officialNote')) + '</p><div class="nw-tools">' + chips + '</div><div class="nw-grid nw-off-list">' + xs.map(officialCard).join('') + '</div></section>';
-  }
   const more = all.length > shown.length ? '<div class="nw-more"><button type="button" class="secondary" data-news-more="1">' + esc(w('more')) + '</button><small>' + shown.length + ' / ' + all.length + '</small></div>' : '';
-  const offErr = off.status === 'error' && kind === 'all' && !team ? '<p class="muted nw-off-err">' + esc(w('officialError')) + '</p>' : '';
-  return '<section class="panel news"><p class="nw-intro">' + esc(w('intro')) + '</p><div class="nw-tools">' + chips + clubSel + '</div>' + body + more + '</section>' + (kind === 'all' && !team ? officialPanel(o, 3) : '') + offErr;
+  return '<section class="panel news"><p class="nw-intro">' + esc(w('intro')) + '</p><div class="nw-tools">' + chips + clubSel + '</div>' + body + more + '</section>';
 }
 
 function articleView(o, c, list) {

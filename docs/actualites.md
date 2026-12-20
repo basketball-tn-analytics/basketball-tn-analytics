@@ -34,9 +34,8 @@ Sous-ensemble de Markdown, tout le reste est échappé : `## Titre`, `### Sous-t
 
 `public/roundstory.js` construit un article « Bilan de journée » pour chaque journée de la saison affichée qui compte au moins deux feuilles de match validées : résultats, chiffres clés (points par match, écart moyen, victoires à domicile, adresse à 2 pts, 3 pts et aux lancers francs, match le plus serré, plus large victoire, retournements), meilleures équipes, cinq de la journée (évaluation FIBA) et tête du classement après la journée (feuilles + résultats externes des matchs sans feuille, comme la page Classement). Graphiques : tuiles de chiffres clés, écart de chaque match, cinq de la journée. Adresse `bilan-j<journée>-<saison>`. Le mode « scores masqués » cache ces bilans.
 
-## Annonces officielles de la FTBB
+## Articles tirés des annonces de la FTBB
 
-- `GET /api/news?official=1` lit côté serveur les flux RSS publics de ftbb.org.tn (`/feed/` et `/category/communiques/feed/`, robots.txt : accès autorisé), garde seulement **titre, date, catégorie et lien** (liens https vers www.ftbb.org.tn uniquement), dédoublonne par lien, cache 30 min en mémoire et 30 min au CDN. Un flux en panne ne vide pas la liste déjà connue.
-- Aucun texte, image ou pièce jointe n'est recopié : les listes de joueurs convoqués (souvent mineurs) restent sur le site de la FTBB.
-- Affichage : rubrique « Officiel FTBB » dans Actualités, bloc « Annonces officielles de la FTBB » (trois dernières) sous la liste et sur l'accueil. Titre dans sa langue d'origine (arabe ou français), lien « Lire sur ftbb.org.tn ».
+Le site n'affiche pas les annonces de la FTBB telles quelles (décision du 20/12/2026).
+
 - Articles de la rédaction tirés d'une annonce FTBB : texte réécrit (jamais copié), source citée en fin d'article et dans `sources`, enregistrés en brouillon puis relus et publiés depuis /redaction.html.
