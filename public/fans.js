@@ -245,8 +245,14 @@ function calendarAdmin(data, season, res) {
   return section('fan-admin', 'ESPACE PRO', 'Calendrier des matchs à venir · espace pro', `<form class="fan-form fan-admin" data-fan-form="fixture" data-season="${esc(season)}"><div class="field"><label for="fx-round">Journée</label><input id="fx-round" name="round" type="number" min="1" max="99" value="${next}" required></div><div class="field"><label for="fx-home">Domicile</label><select id="fx-home" name="home" required>${teams}</select></div><div class="field"><label for="fx-away">Extérieur</label><select id="fx-away" name="away" required>${teams}</select></div><div class="field"><label for="fx-time">Coup d’envoi (heure de Tunis)</label><input id="fx-time" name="tipoff" type="datetime-local" required></div><button type="submit"${busy ? ' disabled' : ''}>Ajouter ou corriger</button></form>${note('fixture')}${rows ? `<div class="table-wrap"><table><thead><tr><th>Journée</th><th>Match</th><th>Coup d’envoi</th><th>Pronostics</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Aucun match à venir saisi.</p>'}<p class="muted">Pour corriger une heure : ressaisir le même match (même journée, domicile, extérieur) avec la bonne heure. Les pronostics ferment automatiquement au coup d’envoi. Un match qui a déjà des pronostics ne peut plus être retiré. Le résultat est lu dans les matchs importés.</p>`);
 }
 
-// Matchs à venir (calendrier saisi), partagés avec le tableau des scores de l'onglet Matchs. null pendant le chargement.
-export function upcomingFixtures(season) { const c = loadResults(season); return c.status === 'ok' ? c.data.fixtures.filter(f => !f.result) : c.status === 'error' ? [] : null; }
+// Toutes les affiches de la saison (avec ou sans résultat) et l'heure du serveur, pour public/matchday.js.
+// status : loading | ok | error. Une indisponibilité du calendrier laisse les résultats consultables.
+export function fixturesState(season) {
+  const c = loadResults(season);
+  if (c.status !== 'ok') return {status: c.status, fixtures: c.status === 'error' ? [] : null, now: Date.now()};
+  const skew = c.data.now ? Date.parse(c.data.now) - (c.at ??= Date.now()) : 0;
+  return {status: 'ok', fixtures: c.data.fixtures ?? [], now: Date.now() + (Number.isFinite(skew) ? skew : 0)};
+}
 export const fixtureWhen = iso => when(iso);
 export function fansScreen(data, season, roundNo, access) {
   teamNames = new Map(data.teams.map(t => [t.code, t.name || t.code]));

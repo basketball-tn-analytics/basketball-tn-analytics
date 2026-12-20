@@ -1,7 +1,8 @@
 import {glossary,glossaryCats} from './glossary.js';
 import {phaseLabel,comparePhases} from './phases.js';
 import {methodScreen,reportUrl} from './method.js';
-import {fansScreen,fanRounds,initFans,resetFans,upcomingFixtures,fixtureWhen} from './fans.js';
+import {fansScreen,fanRounds,initFans,resetFans,fixturesState,fixtureWhen} from './fans.js';
+import {matchdayCards,pickRound,roundCounts} from './matchday.js';
 import {roundSummary} from './home.js';
 import {project} from './projection.js';
 import {shareCard} from './share.js';
@@ -874,7 +875,7 @@ function render(){
    const rs=fanRounds(data,state.season);filters+=field('fanRound','Journée',choose('fanRound',rs.map(r=>opt(r,'J'+r))));
    $('filters').innerHTML=filters;saveHash();$('content').innerHTML=adSlot('top')+fansScreen(data,state.season,state.fanRound,access);return;
  }else if(tab==='home'){
-   const rs=roundSummary(data,state.season)?.rounds??[];
+   const rs=roundSummary(data,state.season,null,state.phase)?.rounds??[];
    filters+=field('round','Journée',choose('round',[opt('','Dernière journée'),...rs.map(r=>opt(r,t('Journée')+' '+r))]));
    body=homeScreen(m);
  }else if(tab==='method'){
@@ -981,34 +982,45 @@ function recordAt(m,code,round){let w=0,l=0;for(const g of m.matches){if((g.roun
 function formOf(m,code){const games=m.matches.filter(g=>(g.home_team===code||g.away_team===code)&&Number.isFinite(g.home_score)&&g.home_score!==g.away_score).sort((a,b)=>(a.round_no??0)-(b.round_no??0)).map(g=>{const h=g.home_team===code;return {opp:h?g.away_team:g.home_team,pf:h?g.home_score:g.away_score,pa:h?g.away_score:g.home_score,round:g.round_no}});const w=games.filter(x=>x.pf>x.pa).length;return {w,l:games.length-w,n:games.length,games}}
 function topScorer(m,g,code){const r=m.prs.filter(r=>r.match_id===g.id&&r.team_code===code).sort((a,b)=>(b.points??-1)-(a.points??-1)||(b.efficiency??-99)-(a.efficiency??-99))[0];return r?{name:r.name,line:(r.points??0)+' '+t('pts')+' · '+(add(r.off_rebounds,r.def_rebounds)??0)+' '+t('reb')+' · '+(r.assists??0)+' '+t('pd')}:null}
 function seasonLeader(m,code){const p=m.players.filter(p=>p.team===code&&p.games>=3).sort((a,b)=>(b.points??0)-(a.points??0))[0];return p?{name:p.name,line:fmt(p.points)+' '+t('pts')+' · '+fmt(p.reb)+' '+t('reb')+' · '+fmt(p.assists)+' '+t('pd')}:null}
+// Journée : cartes réunies par public/matchday.js (feuilles, résultats externes, calendrier), filtrées par la phase active.
+function matchday(){const fs=fixturesState(state.season);return {...matchdayCards({season:state.season,phase:state.phase,matches:data.matches,rounds:data.rounds,fixtures:fs.fixtures??[],externalResults:data.externalResults??[],now:fs.now}),calendar:fs.status}}
 function scoreboard(m){
- const fx=(upcomingFixtures(state.season)??[]).filter(f=>f.season_code===undefined||f.season_code===state.season);
- const rounds=[...new Set([...m.matches.map(g=>g.round_no),...fx.map(f=>f.round_no)].filter(Number.isFinite))].sort((a,b)=>a-b);
- if(!rounds.length)return panel('Matchs','<p class="muted">'+esc(t('Aucun match pour cette saison.'))+'</p>');
- const played=m.matches.map(g=>g.round_no).filter(Number.isFinite),last=played.length?Math.max(...played):rounds[0];
- let r=Number(state.gameRound);if(!rounds.includes(r))r=last;state.gameRound=String(r);
- const count=k=>m.matches.filter(g=>g.round_no===k).length+fx.filter(f=>f.round_no===k&&!m.matches.some(g=>g.round_no===k&&g.home_team===f.home_team&&g.away_team===f.away_team)).length;
- const strip='<nav class="round-strip" aria-label="'+esc(t('Journée'))+'">'+rounds.map(k=>'<button type="button" data-round-pick="'+k+'" class="'+(k===r?'on':'')+(k>last?' next':'')+'"'+(k===r?' aria-current="true"':'')+'><b>J'+k+'</b><small>'+count(k)+' '+esc(t(count(k)>1?'matchs':'match'))+'</small></button>').join('')+'</nav>';
+ const day=matchday();
+ if(!day.rounds.length)return panel('Matchs','<p class="muted">'+esc(t(day.calendar==='loading'?'Chargement du calendrier…':'Aucun match pour cette saison.'))+'</p>');
+ const r=pickRound(day,state.gameRound);state.gameRound=String(r);
+ const strip='<nav class="round-strip" aria-label="'+esc(t('Journée'))+'">'+day.rounds.map(k=>{const c=roundCounts(day,k);return '<button type="button" data-round-pick="'+k+'" class="'+(k===r?'on':'')+(!c.scored?' next':'')+'"'+(k===r?' aria-current="true"':'')+'><b>J'+k+'</b><small>'+c.cards+' '+esc(t(c.cards>1?'matchs':'match'))+'</small></button>'}).join('')+'</nav>';
  const tools='<div class="board-tools"><label class="switch"><input type="checkbox" data-hide-scores'+(hideScores?' checked':'')+'> '+esc(t('Masquer les scores'))+'</label></div>';
- const side=(code,score,win,rec)=>'<div class="sb-team'+(win?' win':'')+'">'+crest(code,'xs')+'<abbr class="team-code" title="'+esc(teamName(code))+'">'+esc(code)+'</abbr><small dir="ltr">'+esc(rec)+'</small><strong dir="ltr">'+(score==null?'':hideScores?'•••':esc(score))+'</strong></div>';
+ const calNote=day.calendar==='error'?'<p class="muted sb-note">'+esc(t('Calendrier indisponible : seuls les résultats sont affichés.'))+'</p>':'';
+ const side=(code,score,win,rec)=>'<div class="sb-team'+(win&&!hideScores?' win':'')+'">'+crest(code,'xs')+'<abbr class="team-code" title="'+esc(teamName(code))+'">'+esc(code)+'</abbr><small dir="ltr">'+esc(rec)+'</small><strong dir="ltr">'+(score==null?'':hideScores?'•••':esc(score))+'</strong></div>';
  const leader=(code,x)=>x?'<li style="--club:'+clubColor(code)+'"><b>'+esc(code)+'</b><span>'+esc(x.name)+'</span><em dir="ltr">'+esc(x.line)+'</em></li>':'';
- const games=m.matches.filter(g=>g.round_no===r).sort((a,b)=>String(a.played_on).localeCompare(String(b.played_on))||a.id-b.id);
- const cards=games.map(g=>{
-  const fin=Number.isFinite(g.home_score)&&Number.isFinite(g.away_score),hw=fin&&g.home_score>g.away_score;
-  const lines=fin?recap(g,{teamRows:m.trs.filter(x=>x.match_id===g.id),playerRows:g.verified?m.prs.filter(x=>x.match_id===g.id):[],history:m.matches.filter(x=>(x.round_no??0)<=r)}):[];
-  const lh=g.verified?topScorer(m,g,g.home_team):null,la=g.verified?topScorer(m,g,g.away_team):null;
-  return '<article class="sb-card"><p class="sb-status"><span>'+esc(frDay(g.played_on))+'</span><b>'+esc(fin?t('Terminé'):t('À venir'))+'</b></p>'+side(g.home_team,fin?g.home_score:null,fin&&hw,recordAt(m,g.home_team,r))+side(g.away_team,fin?g.away_score:null,fin&&!hw,recordAt(m,g.away_team,r))+
-   (hideScores?'':(lh||la?'<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs du match'))+'</small><ul>'+leader(g.home_team,lh)+leader(g.away_team,la)+'</ul></div>':(fin?'<p class="muted sb-note">'+esc(t('Feuille individuelle non validée.'))+'</p>':''))+(lines[0]?'<p class="sb-recap">'+esc(lines[0])+'</p>':''))+
-   '<button type="button" class="secondary sb-open" data-game="'+esc(g.id)+'">'+esc(t('Fiche du match'))+' '+(lang==='ar'?'←':'→')+'</button></article>';
+ const note=x=>'<p class="muted sb-note">'+esc(t(x))+'</p>';
+ const flags=c=>(c.conflict==='reversed'?note('Domicile et extérieur inversés par rapport au calendrier : à vérifier, pronostics non réattribués.'):'')+(c.phaseKnown?'':note('Phase de la journée non renseignée.'));
+ const status={scheduled:'À venir',pending:'Résultat en attente',external:'Résultat externe',final:'Terminé',verified:'Terminé'};
+ const arrow=lang==='ar'?'←':'→',matches=new Map(m.matches.map(g=>[g.id,g]));
+ const cards=day.cards.filter(c=>c.round_no===r).map(c=>{
+  const head='<p class="sb-status"><span>'+esc(c.played_on?frDay(c.played_on):c.tipoff_at?fixtureWhen(c.tipoff_at):'')+'</span><b>'+esc(t(status[c.status]))+'</b></p>';
+  const g=c.match_id!=null?matches.get(c.match_id):null;
+  if(g&&(c.status==='final'||c.status==='verified')){
+   const hw=g.home_score>g.away_score;
+   const lines=recap(g,{teamRows:m.trs.filter(x=>x.match_id===g.id),playerRows:g.verified?m.prs.filter(x=>x.match_id===g.id):[],history:m.matches.filter(x=>(x.round_no??0)<=r)});
+   const lh=g.verified?topScorer(m,g,g.home_team):null,la=g.verified?topScorer(m,g,g.away_team):null;
+   return '<article class="sb-card">'+head+side(g.home_team,g.home_score,hw,recordAt(m,g.home_team,r))+side(g.away_team,g.away_score,!hw,recordAt(m,g.away_team,r))+
+    (hideScores?'':(lh||la?'<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs du match'))+'</small><ul>'+leader(g.home_team,lh)+leader(g.away_team,la)+'</ul></div>':note('Feuille individuelle non validée.'))+(lines[0]?'<p class="sb-recap">'+esc(lines[0])+'</p>':''))+flags(c)+
+    '<button type="button" class="secondary sb-open" data-game="'+esc(g.id)+'">'+esc(t('Fiche du match'))+' '+arrow+'</button></article>';
+  }
+  if(c.status==='external'){
+   const hw=c.home_score>c.away_score;
+   return '<article class="sb-card external">'+head+side(c.home_team,c.home_score,hw,recordAt(m,c.home_team,r))+side(c.away_team,c.away_score,!hw,recordAt(m,c.away_team,r))+note('Score provisoire relevé sur une source externe, sans feuille de match.')+flags(c)+'</article>';
+  }
+  const a=formOf(m,c.home_team),b=formOf(m,c.away_team);
+  if(c.status==='pending')return '<article class="sb-card upcoming pending">'+head+side(c.home_team,null,false,a.w+'-'+a.l)+side(c.away_team,null,false,b.w+'-'+b.l)+note('Heure du match passée, score pas encore importé. Pronostics clos.')+flags(c)+'</article>';
+  const pv=preview(c.home_team,c.away_team,a,b);
+  return '<article class="sb-card upcoming">'+head+side(c.home_team,null,false,a.w+'-'+a.l)+side(c.away_team,null,false,b.w+'-'+b.l)+
+   '<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs de la saison'))+'</small><ul>'+leader(c.home_team,seasonLeader(m,c.home_team))+leader(c.away_team,seasonLeader(m,c.away_team))+'</ul></div>'+(pv?'<p class="sb-recap">'+esc(pv)+'</p>':'')+flags(c)+
+   (c.predict?'<button type="button" class="secondary sb-open" data-goto-fans="1" data-fixture-id="'+esc(c.fixture_id)+'">'+esc(t('Pronostiquer'))+' '+arrow+'</button>':note('Pronostics clos.'))+'</article>';
  });
- for(const f of fx.filter(f=>f.round_no===r&&!games.some(g=>g.home_team===f.home_team&&g.away_team===f.away_team))){
-  const a=formOf(m,f.home_team),b=formOf(m,f.away_team),pv=preview(f.home_team,f.away_team,a,b);
-  cards.push('<article class="sb-card upcoming"><p class="sb-status"><span>'+esc(fixtureWhen(f.tipoff_at))+'</span><b>'+esc(t('À venir'))+'</b></p>'+side(f.home_team,null,false,a.w+'-'+a.l)+side(f.away_team,null,false,b.w+'-'+b.l)+
-   '<div class="sb-leaders"><small>'+esc(t('Meilleurs marqueurs de la saison'))+'</small><ul>'+leader(f.home_team,seasonLeader(m,f.home_team))+leader(f.away_team,seasonLeader(m,f.away_team))+'</ul></div>'+(pv?'<p class="sb-recap">'+esc(pv)+'</p>':'')+
-   '<button type="button" class="secondary sb-open" data-goto-fans="1">'+esc(t('Pronostiquer'))+' '+(lang==='ar'?'←':'→')+'</button></article>');
- }
  const ad=adSlot('feed');if(ad&&cards.length>4)cards.splice(4,0,ad);
- return strip+tools+'<div class="sb-grid">'+(cards.join('')||'<p class="muted">'+esc(t('Aucun match pour cette journée.'))+'</p>')+'</div>';
+ return strip+tools+calNote+'<div class="sb-grid">'+(cards.join('')||'<p class="muted">'+esc(t('Aucun match pour cette journée.'))+'</p>')+'</div>';
 }
 document.addEventListener('click',e=>{if(!data)return;const r=e.target.closest('[data-round-pick]'),bd=e.target.closest('[data-board]'),fz=e.target.closest('[data-goto-fans]');
  if(r){state.gameRound=r.dataset.roundPick;render();return}
@@ -1071,7 +1083,7 @@ const teamTag=code=>{const n=teamName(code);return logoImg(code,'team-logo')+'<a
 const frDay=d=>d?new Date(d+'T12:00:00Z').toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}):'';
 const shareBtn=k=>'<button type="button" class="secondary share-btn" data-share="'+k+'">'+t('Partager l’image')+'</button>';
 function homeScreen(m){
- const sm=roundSummary(data,state.season,state.round?Number(state.round):null);
+ const sm=roundSummary(data,state.season,state.round?Number(state.round):null,state.phase);
  if(!sm)return panel('La journée','<p class="muted">Aucun match pour cette saison.</p>');
  const table_=standings(m);homeCache={sm,table:table_,season:state.season};
  const when=sm.first&&sm.last&&sm.first!==sm.last?frDay(sm.first)+' – '+frDay(sm.last):frDay(sm.first);

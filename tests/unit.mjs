@@ -983,4 +983,70 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.equal(ads.adsConfig({ads: null}, 'public'), false);
   n++;
 }
+{
+  // Cartes de journée (public/matchday.js) : une seule source pour l'accueil, l'onglet Matchs et les fans. Données fictives.
+  const md = await import('../public/matchday.js');
+  const S = '2026-2027', NOW = Date.parse('2026-12-20T12:00:00Z');
+  const rounds = [{season_code: S, round_no: 9, phase: 'aller'}, {season_code: S, round_no: 10, phase: 'retour'}];
+  const M = (id, r, h, a, hs, as, verified) => ({id, season_code: S, round_no: r, home_team: h, away_team: a, home_score: hs, away_score: as, played_on: '2026-12-1' + (id % 10), verified});
+  const F = (id, r, h, a, tip, extra = {}) => ({id, season_code: S, round_no: r, home_team: h, away_team: a, tipoff_at: tip, open: Date.parse(tip) > NOW, ...extra});
+  // Journée mixte : 6 rencontres connues, 3 scores dont 2 feuilles validées, 1 externe, 2 affiches futures, 1 heure passée sans score.
+  const matches = [M(1, 10, 'AAA', 'BBB', 78, 74, true), M(2, 10, 'CCC', 'DDD', 70, 81, true), M(3, 9, 'AAA', 'CCC', 60, 65, false)];
+  const ext = [{season_code: S, round_no: 10, home_team: 'EEE', away_team: 'FFF', home_score: 90, away_score: 88}];
+  const fixtures = [F('f1', 10, 'AAA', 'BBB', '2026-12-14T15:00:00Z', {result: {match_id: 1}}), F('f2', 10, 'GGG', 'HHH', '2026-12-21T15:00:00Z'),
+    F('f3', 10, 'III', 'JJJ', '2026-12-22T15:00:00Z'), F('f4', 10, 'KKK', 'LLL', '2026-12-20T10:00:00Z'), F('f5', 10, 'EEE', 'FFF', '2026-12-15T15:00:00Z')];
+  const base = {season: S, matches, rounds, fixtures, externalResults: ext, now: NOW};
+  let day = md.matchdayCards(base);
+  const j10 = day.cards.filter(c => c.round_no === 10);
+  assert.equal(j10.length, 6, '2 feuilles + 1 externe + 2 futures + 1 en attente : 6 cartes');
+  assert.deepEqual(md.roundCounts(day, 10), {cards: 6, scored: 3, verified: 2, pending: 1, scheduled: 2});
+  assert.equal(j10.filter(c => c.match_id === 1).length, 1, 'une affiche importée remplace sa carte prévue');
+  assert.equal(j10.find(c => c.match_id === 1).fixture_id, 'f1', 'le lien de l’affiche est conservé après import');
+  assert.equal(j10.filter(c => c.home_team === 'EEE').length, 1, 'un score externe concordant ne crée pas de seconde carte');
+  assert.equal(j10.find(c => c.home_team === 'EEE').status, 'external');
+  const late = j10.find(c => c.fixture_id === 'f4');
+  assert.equal(late.status, 'pending', 'heure passée sans score : résultat en attente'); assert.equal(late.predict, false);
+  assert.equal(j10.find(c => c.fixture_id === 'f2').predict, true);
+  assert.equal(day.lastPlayed, 10); assert.equal(day.nextScheduled, 10);
+  // Import tardif d'un quatrième score : même nombre de cartes, même lien d'affiche.
+  const later = md.matchdayCards({...base, matches: [...matches, M(4, 10, 'GGG', 'HHH', 80, 70, false)]});
+  assert.equal(later.cards.filter(c => c.round_no === 10).length, 6);
+  const g4 = later.cards.find(c => c.match_id === 4);
+  assert.equal(g4.fixture_id, 'f2'); assert.equal(g4.status, 'final'); assert.equal(g4.predict, false);
+  // Le serveur ferme le pronostic : la carte ne le propose pas, même avant l'heure.
+  assert.equal(md.matchdayCards({...base, fixtures: [F('f9', 10, 'GGG', 'HHH', '2026-12-21T15:00:00Z', {open: false})]}).cards.find(c => c.fixture_id === 'f9').predict, false);
+  // Phase : « aller » ne garde que la J9 ; la J10 (retour) disparaît partout.
+  const aller = md.matchdayCards({...base, phase: 'aller'});
+  assert.deepEqual(aller.rounds, [9]); assert.equal(aller.lastPlayed, 9); assert.equal(md.pickRound(aller, '10'), 9, 'journée hors phase ignorée');
+  assert.equal(md.pickRound(day, '9'), 9, 'lien de journée explicite respecté'); assert.equal(md.pickRound(day, ''), 10);
+  // Journée sans phase connue : seulement dans « Toutes », avec indication.
+  const unk = md.matchdayCards({...base, fixtures: [F('u1', 11, 'AAA', 'DDD', '2026-12-28T15:00:00Z')]});
+  assert.equal(unk.cards.find(c => c.round_no === 11).phaseKnown, false);
+  assert.equal(md.matchdayCards({...base, phase: 'retour', fixtures: [F('u1', 11, 'AAA', 'DDD', '2026-12-28T15:00:00Z')]}).cards.some(c => c.round_no === 11), false);
+  // Inversion domicile/extérieur entre calendrier et feuille : signalée, pronostics non rattachés.
+  const rev = md.matchdayCards({...base, fixtures: [F('r1', 10, 'BBB', 'AAA', '2026-12-14T15:00:00Z')]});
+  const rc = rev.cards.find(c => c.match_id === 1);
+  assert.equal(rc.conflict, 'reversed'); assert.equal(rc.fixture_id, null); assert.equal(rc.home_team, 'AAA', 'orientation de la feuille conservée');
+  assert.deepEqual(rev.conflicts.map(c => c.type), ['reversed']); assert.equal(rev.cards.filter(c => c.round_no === 10 && c.home_team === 'BBB').length, 0);
+  // Externe inversé par rapport à l'affiche : une seule carte, signalée, sans lien de pronostic.
+  const rex = md.matchdayCards({...base, fixtures: [F('x1', 10, 'FFF', 'EEE', '2026-12-15T15:00:00Z')]});
+  assert.equal(rex.cards.filter(c => c.round_no === 10 && [c.home_team, c.away_team].includes('EEE')).length, 1);
+  assert.equal(rex.cards.find(c => c.home_team === 'EEE').conflict, 'reversed');
+  // Un externe qui double une feuille importée (même inversé) est ignoré.
+  const dup = md.matchdayCards({...base, externalResults: [{season_code: S, round_no: 10, home_team: 'BBB', away_team: 'AAA', home_score: 74, away_score: 78}]});
+  assert.equal(dup.cards.filter(c => c.round_no === 10 && c.home_team === 'BBB').length, 0);
+  // Calendrier indisponible : les résultats restent consultables.
+  const off = md.matchdayCards({...base, fixtures: null});
+  assert.deepEqual(md.roundCounts(off, 10), {cards: 3, scored: 3, verified: 2, pending: 0, scheduled: 0});
+  // Affiche en double dans le calendrier : une carte, conflit signalé.
+  const twice = md.matchdayCards({...base, fixtures: [F('d1', 10, 'GGG', 'HHH', '2026-12-21T15:00:00Z'), F('d2', 10, 'HHH', 'GGG', '2026-12-21T18:00:00Z')]});
+  assert.equal(twice.cards.filter(c => c.home_team === 'GGG' || c.home_team === 'HHH').length, 1); assert.equal(twice.conflicts[0].type, 'duplicate-fixture');
+  assert.throws(() => md.matchdayCards({season: S}), /heure de référence/);
+  // Accueil : la journée par défaut suit la phase, comme le classement.
+  const hd = {matches, rounds, playerStats: [], links: []};
+  assert.equal(roundSummary(hd, S).round, 10); assert.equal(roundSummary(hd, S, null, 'aller').round, 9);
+  assert.equal(roundSummary(hd, S, 10, 'aller').round, 9, 'journée demandée hors phase : repli sur la phase');
+  assert.equal(roundSummary(hd, S, null, 'playoffs'), null);
+  n++;
+}
 console.log(`${n} tests unitaires OK`);
