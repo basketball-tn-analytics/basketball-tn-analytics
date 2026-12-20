@@ -99,25 +99,106 @@ const line = (p, l) => {
 };
 const dd = p => [p.pts, p.reb, p.ast, p.stl, p.blk].filter(x => fin(x) && x >= 10).length >= 2;
 
+// Variété éditoriale : chaque match reçoit un angle et des tournures choisis de façon stable (hachage de son id),
+// pour que deux analyses de la même journée ne se ressemblent pas et qu'un article ne change pas à chaque visite.
+const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const pickV = (f, salt, xs) => xs[hash(f.id + ':' + salt) % xs.length];
+const fill = (tpl, v) => tpl.replace(/\{(\w+)\}/g, (_, k) => v[k]);
+// Angle du titre : prolongation et retournement d'abord ; sinon au choix entre l'écart, le meilleur marqueur (≥ 25 pts)
+// et la clé statistique quand elle est nette.
+export function storyAngle(f, s = storyline(f), k = keyFactor(f)) {
+  if (s?.overtime) return 'ot';
+  if (s?.comeback) return 'comeback';
+  const tw = f.top[f.winner]?.[0], c = ['margin'];
+  if (tw && tw.pts >= 25) c.push('star', 'star');
+  if (k && k.s >= 1.5) c.push('key');
+  return pickV(f, 'angle', c);
+}
+const TITLES = {
+  fr: {
+    ot: ['{W} s’impose en prolongation face à {L}', 'Prolongation fatale à {L}, {W} l’emporte', '{W} fait la décision en prolongation contre {L}'],
+    comeback: ['{W} renverse {L}', 'Mené à la pause, {W} retourne le match contre {L}', 'Le retour gagnant de {W} face à {L}'],
+    star: ['{P} porte {W} face à {L}', '{P} et ses {pts} points guident {W} contre {L}', 'Soirée à {pts} points pour {P}, {W} bat {L}'],
+    close: ['{W} arrache la victoire face à {L}', '{W} s’en sort de justesse contre {L}', 'Victoire à l’arraché de {W} contre {L}'],
+    big: ['{W} déroule face à {L}', 'Démonstration de {W} contre {L}', '{W} écrase {L}'],
+    mid: ['{W} prend le dessus sur {L}', '{W} s’impose face à {L}', '{W} dispose de {L}', '{W} bat {L} avec autorité'],
+    reb: ['{W} domine {L} au rebond', 'Maître des rebonds, {W} s’offre {L}'],
+    oreb: ['Les secondes chances font gagner {W} contre {L}', 'Au rebond offensif, {W} fait plier {L}'],
+    tov: ['{W} punit les pertes de balle de {L}', 'Plus propre ballon en main, {W} bat {L}'],
+    fg3: ['{W} fait mouche à trois points contre {L}', 'Adroit de loin, {W} bat {L}'],
+    fg2: ['{W} s’impose dans la raquette face à {L}', 'Efficace près du cercle, {W} bat {L}'],
+    ft: ['{W} fait la différence sur la ligne contre {L}', 'Les lancers francs donnent la victoire à {W} face à {L}'],
+    ast: ['Le collectif de {W} vient à bout de {L}', 'Le ballon circule, {W} bat {L}'],
+    stl: ['La défense de {W} étouffe {L}', 'Les interceptions de {W} font plier {L}'],
+  },
+  ar: {
+    ot: ['{W} يحسم مواجهة {L} في الوقت الإضافي', 'الوقت الإضافي يبتسم لـ{W} أمام {L}', '{W} يفوز على {L} بعد التمديد'],
+    comeback: ['{W} يقلب الطاولة على {L}', 'متأخرًا في الاستراحة، {W} يعود ويهزم {L}', 'عودة رائعة لـ{W} أمام {L}'],
+    star: ['{P} يقود {W} للفوز على {L}', '{pts} نقطة لـ{P} و{W} يتجاوز {L}', 'سهرة {P} تمنح {W} الفوز على {L}'],
+    close: ['{W} ينتزع الفوز أمام {L}', '{W} يفلت بالفوز أمام {L}', 'فوز صعب لـ{W} على {L}'],
+    big: ['{W} يكتسح {L}', 'عرض قوي لـ{W} أمام {L}', '{W} يسحق {L}'],
+    mid: ['{W} يتفوّق على {L}', '{W} يفوز على {L}', '{W} يتجاوز {L}', '{W} يهزم {L} بثبات'],
+    reb: ['{W} يسيطر على المتابعات ويهزم {L}', 'سيّد المتابعات، {W} يتفوّق على {L}'],
+    oreb: ['الفرص الثانية تمنح {W} الفوز على {L}', 'بالمتابعات الهجومية، {W} يُخضع {L}'],
+    tov: ['{W} يعاقب كرات {L} الضائعة', 'أكثر انضباطًا بالكرة، {W} يهزم {L}'],
+    fg3: ['ثلاثيات {W} تُسقط {L}', 'دقيق من بعيد، {W} يهزم {L}'],
+    fg2: ['{W} يفرض نفسه تحت السلة أمام {L}', 'فعّال قرب السلة، {W} يهزم {L}'],
+    ft: ['الرميات الحرة تحسم مواجهة {W} و{L}', 'من خط الرميات الحرة، {W} يهزم {L}'],
+    ast: ['جماعية {W} تتغلّب على {L}', 'الكرة تدور و{W} يهزم {L}'],
+    stl: ['دفاع {W} يخنق {L}', 'اعتراضات {W} تُسقط {L}'],
+  },
+  en: {
+    ot: ['{W} beats {L} in overtime', '{W} outlasts {L} in overtime', 'Overtime goes {W}’s way against {L}'],
+    comeback: ['{W} comes back to beat {L}', 'Down at the half, {W} turns it around against {L}', '{W} rallies past {L}'],
+    star: ['{P} carries {W} past {L}', '{P} scores {pts} as {W} beats {L}', '{pts}-point night for {P}, {W} tops {L}'],
+    close: ['{W} edges {L}', '{W} holds off {L}', '{W} survives {L}'],
+    big: ['{W} routs {L}', '{W} cruises past {L}', '{W} overwhelms {L}'],
+    mid: ['{W} beats {L}', '{W} gets past {L}', '{W} handles {L}', '{W} takes care of {L}'],
+    reb: ['{W} owns the boards against {L}', 'Rebounding edge lifts {W} over {L}'],
+    oreb: ['Second chances lift {W} over {L}', '{W} crashes the glass to beat {L}'],
+    tov: ['{W} punishes {L} turnovers', 'Cleaner with the ball, {W} beats {L}'],
+    fg3: ['{W} shoots past {L} from deep', 'Hot from three, {W} beats {L}'],
+    fg2: ['{W} wins the paint against {L}', 'Efficient inside, {W} beats {L}'],
+    ft: ['{W} wins it at the line against {L}', 'Free throws carry {W} past {L}'],
+    ast: ['{W} shares the ball to beat {L}', 'Team play lifts {W} over {L}'],
+    stl: ['The {W} defence smothers {L}', 'Steals power {W} past {L}'],
+  },
+};
+const HEADS = {
+  fr: {flow: ['Le fil du match', 'Le film du match', 'Quart par quart'], key: ['La clé statistique', 'Le chiffre qui compte', 'Là où le match s’est joué'], men: ['Les hommes du match', 'Les joueurs à retenir', 'Ils ont marqué la rencontre']},
+  ar: {flow: ['مجريات المباراة', 'شريط المباراة', 'ربعًا بعد ربع'], key: ['المفتاح الإحصائي', 'الرقم الفاصل', 'أين حُسمت المباراة'], men: ['رجال المباراة', 'لاعبون بارزون', 'نجوم اللقاء']},
+  en: {flow: ['How the game unfolded', 'Game story', 'Quarter by quarter'], key: ['The key stat', 'The number that mattered', 'Where it was won'], men: ['Players of the game', 'Standouts', 'Who made the difference']},
+};
+const bucketOf = (f, s = storyline(f), k = keyFactor(f)) => { const a = storyAngle(f, s, k); return a === 'margin' ? (f.margin <= 5 ? 'close' : f.margin >= 20 ? 'big' : 'mid') : a === 'key' ? k.k : a; };
+// Les matchs d'une même journée qui partagent un angle prennent des tournures différentes (rang dans la journée).
+function titleOf(f, l, s, k, score, siblings) {
+  const bucket = bucketOf(f, s, k), tw = f.top[f.winner]?.[0], xs = TITLES[l][bucket];
+  const same = siblings.filter(x => x.round === f.round && x.season === f.season && bucketOf(x) === bucket).map(x => String(x.id)).sort();
+  const rank = same.indexOf(String(f.id));
+  const tpl = rank < 0 ? pickV(f, 'title', xs) : xs[(hash(f.season + ':' + f.round + ':' + bucket) + rank) % xs.length];
+  return fill(tpl, {W: f.winner, L: f.loser, P: tw?.name ?? '', pts: tw?.pts ?? ''}) + ' (' + score + ')';
+}
+const head = (f, l, part) => '## ' + pickV(f, 'h-' + part, HEADS[l][part]);
+
 // Article d'analyse en trois langues (Markdown simple rendu par news.js).
-export function writeAnalysis(f) {
+// siblings : faits des autres matchs de la journée (facultatif), pour éviter deux titres identiques.
+export function writeAnalysis(f, {siblings = []} = {}) {
   const s = storyline(f), k = keyFactor(f), W = f.winner, L = f.loser;
   const tw = f.top[W]?.[0], tl = f.top[L]?.[0];
   const bestEval = f.players.filter(p => fin(p.eval)).sort((a, b) => b.eval - a.eval)[0];
   const doubles = f.players.filter(dd);
-  const close = f.margin <= 5, big = f.margin >= 20;
   const score = f.homeWon ? f.hs + '-' + f.as : f.as + '-' + f.hs;
   const out = {};
   // Français
   {
-    const verb = close ? 'arrache la victoire face à' : big ? 'déroule face à' : 'prend le dessus sur';
-    const title = W + ' ' + verb + ' ' + L + ' (' + score + ')';
+    const title = titleOf(f, 'fr', s, k, score, siblings);
     const lead = [];
-    if (s?.comeback) lead.push('Mené à la pause (' + s.half[0] + '-' + s.half[1] + '), ' + W + ' a renversé la rencontre');
-    else if (s) lead.push(W + ' a fait la différence dans ' + qName(s.best.i, 'fr') + ' (' + s.best.w + '-' + s.best.l + ')');
-    else lead.push(W + ' s’impose de ' + f.margin + ' points ' + (f.homeWon ? 'à domicile' : 'à l’extérieur'));
-    const sum = lead[0] + '.' + (tw ? ' ' + tw.name + ' termine avec ' + line(tw, 'fr') + '.' : '');
-    const b = ['## Le fil du match', ''];
+    const hv = {W, L, h0: s?.half[0], h1: s?.half[1], q: s ? qName(s.best.i, 'fr') : '', qw: s?.best.w, ql: s?.best.l, m: f.margin, where: f.homeWon ? 'à domicile' : 'à l’extérieur'};
+    if (s?.comeback) lead.push(fill(pickV(f, 'lead', ['Mené à la pause ({h0}-{h1}), {W} a renversé la rencontre', 'Derrière à la mi-temps ({h0}-{h1}), {W} a trouvé les ressources pour l’emporter']), hv));
+    else if (s) lead.push(fill(pickV(f, 'lead', ['{W} a fait la différence dans {q} ({qw}-{ql})', 'Tout s’est joué dans {q}, remporté {qw}-{ql} par {W}', '{W} a creusé l’écart dans {q} ({qw}-{ql})']), hv));
+    else lead.push(fill(pickV(f, 'lead', ['{W} s’impose de {m} points {where}', 'Victoire de {m} points pour {W} {where}']), hv));
+    const sum = lead[0] + '.' + (tw ? ' ' + fill(pickV(f, 'sum', ['{P} termine avec {X}.', '{P} signe {X}.', 'Côté {W}, {P} a compilé {X}.']), {P: tw.name, X: line(tw, 'fr'), W}) : '');
+    const b = [head(f, 'fr', 'flow'), ''];
     if (s) {
       b.push('Score par quart-temps : ' + f.quarters.map((q, i) => (i < 4 ? 'Q' + (i + 1) : 'P' + (i - 3)) + ' ' + (f.homeWon ? q[0] + '-' + q[1] : q[1] + '-' + q[0])).join(', ') + ' (' + W + ' en premier).');
       b.push('');
@@ -126,7 +207,7 @@ export function writeAnalysis(f) {
       if (s.overtime) b.push('', 'Le match s’est décidé en prolongation.');
     } else b.push('Victoire de ' + f.margin + ' points ' + (f.homeWon ? 'à domicile' : 'à l’extérieur') + '. Le détail par quart-temps n’est pas disponible sur la feuille.');
     if (k) {
-      b.push('', '## La clé statistique', '');
+      b.push('', head(f, 'fr', 'key'), '');
       const KF = {
         reb: () => W + ' a gagné la bataille du rebond : **' + k.w + ' rebonds contre ' + k.l + '**.',
         oreb: () => W + ' a multiplié les secondes chances : **' + k.w + ' rebonds offensifs contre ' + k.l + '**.',
@@ -143,7 +224,7 @@ export function writeAnalysis(f) {
         b.push('', 'À l’inverse, ' + L + ' a dominé ' + A[k.against.k] + ', sans que cela suffise.');
       }
     }
-    b.push('', '## Les hommes du match', '');
+    b.push('', head(f, 'fr', 'men'), '');
     for (const p of [tw, tl].filter(Boolean)) b.push('- **' + p.name + '** (' + p.team + ') : ' + line(p, 'fr') + (fin(p.fgm) && fin(p.fga) ? ', ' + p.fgm + ' sur ' + p.fga + ' aux tirs' : '') + '.');
     if (bestEval && ![tw, tl].includes(bestEval)) b.push('- Meilleure évaluation : **' + bestEval.name + '** (' + bestEval.team + '), ' + bestEval.eval + '.');
     for (const p of doubles.filter(p => ![tw, tl].includes(p)).slice(0, 2)) b.push('- Double-double pour **' + p.name + '** (' + p.team + ') : ' + line(p, 'fr') + '.');
@@ -151,11 +232,11 @@ export function writeAnalysis(f) {
   }
   // العربية
   {
-    const verb = close ? 'ينتزع الفوز أمام' : big ? 'يكتسح' : 'يتفوّق على';
-    const title = W + ' ' + verb + ' ' + L + ' (' + score + ')';
-    const lead = s?.comeback ? W + ' قلب النتيجة بعد تأخّره في الاستراحة (' + s.half[0] + '-' + s.half[1] + ')' : s ? W + ' صنع الفارق في ' + qName(s.best.i, 'ar') + ' (' + s.best.w + '-' + s.best.l + ')' : W + ' يفوز بفارق ' + f.margin + ' نقطة ' + (f.homeWon ? 'على أرضه' : 'خارج أرضه');
-    const sum = lead + '.' + (tw ? ' أنهى ' + tw.name + ' المباراة بـ' + line(tw, 'ar') + '.' : '');
-    const b = ['## مجريات المباراة', ''];
+    const title = titleOf(f, 'ar', s, k, score, siblings);
+    const hv = {W, L, h0: s?.half[0], h1: s?.half[1], q: s ? qName(s.best.i, 'ar') : '', qw: s?.best.w, ql: s?.best.l, m: f.margin, where: f.homeWon ? 'على أرضه' : 'خارج أرضه'};
+    const lead = fill(pickV(f, 'lead', s?.comeback ? ['{W} قلب النتيجة بعد تأخّره في الاستراحة ({h0}-{h1})', 'رغم تأخّره في الاستراحة ({h0}-{h1})، وجد {W} الحلول للفوز'] : s ? ['{W} صنع الفارق في {q} ({qw}-{ql})', 'كل شيء حُسم في {q} الذي كسبه {W} بنتيجة {qw}-{ql}', '{W} وسّع الفارق في {q} ({qw}-{ql})'] : ['{W} يفوز بفارق {m} نقطة {where}', 'فوز بفارق {m} نقطة لـ{W} {where}']), hv);
+    const sum = lead + '.' + (tw ? ' ' + fill(pickV(f, 'sum', ['أنهى {P} المباراة بـ{X}.', 'وقّع {P} على {X}.', 'من جانب {W}، سجّل {P} ‏{X}.']), {P: tw.name, X: line(tw, 'ar'), W}) : '');
+    const b = [head(f, 'ar', 'flow'), ''];
     if (s) {
       b.push('النتيجة حسب الأرباع: ' + f.quarters.map((q, i) => (i < 4 ? 'ر' + (i + 1) : 'إ' + (i - 3)) + ' ' + (f.homeWon ? q[0] + '-' + q[1] : q[1] + '-' + q[0])).join('، ') + ' (' + W + ' أولًا).');
       b.push('');
@@ -164,7 +245,7 @@ export function writeAnalysis(f) {
       if (s.overtime) b.push('', 'حُسمت المباراة في الوقت الإضافي.');
     } else b.push('فوز بفارق ' + f.margin + ' نقطة ' + (f.homeWon ? 'على أرضه' : 'خارج أرضه') + '. تفاصيل الأرباع غير متوفرة في الورقة.');
     if (k) {
-      b.push('', '## المفتاح الإحصائي', '');
+      b.push('', head(f, 'ar', 'key'), '');
       const KF = {
         reb: () => 'كسب ' + W + ' معركة المتابعات: **' + k.w + ' متابعة مقابل ' + k.l + '**.',
         oreb: () => 'ضاعف ' + W + ' الفرص الثانية: **' + k.w + ' متابعة هجومية مقابل ' + k.l + '**.',
@@ -181,7 +262,7 @@ export function writeAnalysis(f) {
         b.push('', 'في المقابل، تفوّق ' + L + ' ' + A[k.against.k] + '، دون أن يكفي ذلك.');
       }
     }
-    b.push('', '## رجال المباراة', '');
+    b.push('', head(f, 'ar', 'men'), '');
     for (const p of [tw, tl].filter(Boolean)) b.push('- **' + p.name + '** ‏(' + p.team + '): ' + line(p, 'ar') + (fin(p.fgm) && fin(p.fga) ? '، ' + p.fgm + ' من ' + p.fga + ' في التسديد' : '') + '.');
     if (bestEval && ![tw, tl].includes(bestEval)) b.push('- أفضل تقييم: **' + bestEval.name + '** ‏(' + bestEval.team + ')، ' + bestEval.eval + '.');
     for (const p of doubles.filter(p => ![tw, tl].includes(p)).slice(0, 2)) b.push('- "دبل-دبل" لـ**' + p.name + '** ‏(' + p.team + '): ' + line(p, 'ar') + '.');
@@ -189,11 +270,11 @@ export function writeAnalysis(f) {
   }
   // English
   {
-    const verb = close ? 'edges' : big ? 'routs' : 'beats';
-    const title = W + ' ' + verb + ' ' + L + ' (' + score + ')';
-    const lead = s?.comeback ? 'Trailing at half-time (' + s.half[0] + '-' + s.half[1] + '), ' + W + ' turned the game around' : s ? W + ' made the difference in ' + qName(s.best.i, 'en') + ' (' + s.best.w + '-' + s.best.l + ')' : W + ' wins by ' + f.margin + ' points ' + (f.homeWon ? 'at home' : 'on the road');
-    const sum = lead + '.' + (tw ? ' ' + tw.name + ' finished with ' + line(tw, 'en') + '.' : '');
-    const b = ['## How the game unfolded', ''];
+    const title = titleOf(f, 'en', s, k, score, siblings);
+    const hv = {W, L, h0: s?.half[0], h1: s?.half[1], q: s ? qName(s.best.i, 'en') : '', qw: s?.best.w, ql: s?.best.l, m: f.margin, where: f.homeWon ? 'at home' : 'on the road'};
+    const lead = fill(pickV(f, 'lead', s?.comeback ? ['Trailing at half-time ({h0}-{h1}), {W} turned the game around', 'Behind at the break ({h0}-{h1}), {W} found a way to win'] : s ? ['{W} made the difference in {q} ({qw}-{ql})', 'It was all decided in {q}, won {qw}-{ql} by {W}', '{W} pulled away in {q} ({qw}-{ql})'] : ['{W} wins by {m} points {where}', 'A {m}-point win for {W} {where}']), hv);
+    const sum = lead + '.' + (tw ? ' ' + fill(pickV(f, 'sum', ['{P} finished with {X}.', '{P} put up {X}.', 'For {W}, {P} posted {X}.']), {P: tw.name, X: line(tw, 'en'), W}) : '');
+    const b = [head(f, 'en', 'flow'), ''];
     if (s) {
       b.push('Score by quarter: ' + f.quarters.map((q, i) => (i < 4 ? 'Q' + (i + 1) : 'OT' + (i - 3)) + ' ' + (f.homeWon ? q[0] + '-' + q[1] : q[1] + '-' + q[0])).join(', ') + ' (' + W + ' first).');
       b.push('');
@@ -202,7 +283,7 @@ export function writeAnalysis(f) {
       if (s.overtime) b.push('', 'The game was decided in overtime.');
     } else b.push('A ' + f.margin + '-point win ' + (f.homeWon ? 'at home' : 'on the road') + '. The quarter-by-quarter score is not available on the sheet.');
     if (k) {
-      b.push('', '## The key stat', '');
+      b.push('', head(f, 'en', 'key'), '');
       const KF = {
         reb: () => W + ' won the battle of the boards: **' + k.w + ' rebounds to ' + k.l + '**.',
         oreb: () => W + ' created extra chances: **' + k.w + ' offensive rebounds to ' + k.l + '**.',
@@ -219,7 +300,7 @@ export function writeAnalysis(f) {
         b.push('', 'On the other hand, ' + L + ' had the edge ' + A[k.against.k] + ', but it was not enough.');
       }
     }
-    b.push('', '## Players of the game', '');
+    b.push('', head(f, 'en', 'men'), '');
     for (const p of [tw, tl].filter(Boolean)) b.push('- **' + p.name + '** (' + p.team + '): ' + line(p, 'en') + (fin(p.fgm) && fin(p.fga) ? ', ' + p.fgm + ' of ' + p.fga + ' shooting' : '') + '.');
     if (bestEval && ![tw, tl].includes(bestEval)) b.push('- Best efficiency: **' + bestEval.name + '** (' + bestEval.team + '), ' + bestEval.eval + '.');
     for (const p of doubles.filter(p => ![tw, tl].includes(p)).slice(0, 2)) b.push('- Double-double for **' + p.name + '** (' + p.team + '): ' + line(p, 'en') + '.');

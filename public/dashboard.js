@@ -1590,7 +1590,7 @@ function generatedAnalyses(){
  for(const g of data.matches){
   if(!g.verified||g.season_code!==state.season||g.status&&g.status!=='final')continue;
   const f=factsOf(g.id);if(!f)continue;
-  if(!storyText.has(g.id))storyText.set(g.id,writeAnalysis(f));const x=storyText.get(g.id);
+  if(!storyText.has(g.id)){const siblings=data.matches.filter(x=>x.verified&&x.season_code===g.season_code&&x.round_no===g.round_no).map(x=>factsOf(x.id)).filter(Boolean);storyText.set(g.id,writeAnalysis(f,{siblings}))}const x=storyText.get(g.id);
   let slug=('analyse-j'+g.round_no+'-'+g.home_team+'-'+g.away_team).toLowerCase().replace(/[^a-z0-9-]/g,'');if(used.has(slug))slug+='-'+String(g.id).slice(0,6).toLowerCase();used.add(slug);
   out.push({slug,kind:'analyse',origin:'feuille',author:'',match_id:g.id,team_codes:[g.home_team,g.away_team],season_code:g.season_code,round_no:g.round_no,published_at:(g.played_on||'2000-01-01')+'T21:00:00.000Z',updated_at:(g.played_on||'2000-01-01')+'T21:00:00.000Z',sources:[],
    title_fr:x.fr.title,summary_fr:x.fr.summary,body_fr:x.fr.body,title_ar:x.ar.title,summary_ar:x.ar.summary,body_ar:x.ar.body,title_en:x.en.title,summary_en:x.en.summary,body_en:x.en.body});
