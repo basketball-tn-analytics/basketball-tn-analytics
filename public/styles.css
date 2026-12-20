@@ -622,3 +622,9 @@ th button,.lang-switch button,.chip-btn{min-height:0}
 .gl-section{scroll-margin-top:calc(var(--hdr,0px) + 8px)}.gl-section:focus{outline:none}
 .leader-head{margin:0 0 12px}
 @media (max-width:760px){.gl-index{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.gl-index .chip-btn{flex:0 0 auto;min-height:var(--tap)}}
+/* Lot 8 : pages annexes (admin, comptes, validation, rédaction, confidentialité) : même en-tête que le site */
+.annex-header{flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:12px}
+.annex-header .brand{min-width:0}.annex-header .brand>div{min-width:0}.annex-header .brand small{overflow:hidden;text-overflow:ellipsis}
+.annex-back{flex:0 0 auto;min-height:var(--tap);display:inline-flex;align-items:center;white-space:nowrap}
+.annex-header .lang-switch{flex:0 0 auto}
+@media (max-width:520px){.annex-header .brand{font-size:var(--fs-xl);gap:8px}.annex-header .brand small{letter-spacing:1px;white-space:normal}.annex-back{padding:0 10px;font-size:var(--fs-sm)}}
