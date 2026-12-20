@@ -301,6 +301,31 @@ try {
     await page.click(`.club-strip [data-club="${otherClub}"]`);
     if (!(await page.$('.club-tabs [data-csec="records"].on'))) fail(`${viewport.width}px · club : section perdue au changement d’équipe`);
     if (!(await page.evaluate(() => location.hash.includes('csec=records')))) fail(`${viewport.width}px · club : section absente du lien`);
+    // Temps fort de la journée sur l'accueil, puis centre des statistiques.
+    await goTab(page, 'home');
+    // Dernière journée sans feuille validée : pas de temps fort ; on remonte à une journée validée.
+    for (const r of await page.$$eval('#f-round option', o => o.map(x => x.value).filter(Boolean))) {
+      if (await page.$('.highlight')) break;
+      await pick(page, '#f-round', r);
+    }
+    if (!(await page.$('.highlight .hl-eval strong'))) fail(`${viewport.width}px · accueil : temps fort absent`);
+    else {
+      if (!/évaluation FIBA/i.test(await page.textContent('.highlight'))) fail(`${viewport.width}px · temps fort : mesure non nommée`);
+      if (shots) await page.screenshot({path: `${shots}/temps-fort-${viewport.width}.png`, fullPage: true});
+    }
+    await pick(page, '#f-round', '');
+    await goTab(page, 'stats');
+    if ((await page.$$('.stat-center .stat-card')).length !== 3) fail(`${viewport.width}px · stats : 3 cartes attendues`);
+    const sk = await page.$eval('.stat-card:nth-child(2) [data-stat-sort]', b => b.dataset.statSort);
+    const cardTop = await page.$eval('.stat-card:nth-child(2) li.lead b bdi', b => b.textContent);
+    await page.click('.stat-card:nth-child(2) [data-stat-sort]');
+    if (!(await page.$(`.stats-table button.sort.on[data-sort="${sk}"]`))) fail(`${viewport.width}px · stats : « Voir le classement » ne trie pas sur ${sk}`);
+    const tableTop = await page.$eval('.stats-table tbody tr:first-child td.sorted', td => td.textContent);
+    if (tableTop !== cardTop) fail(`${viewport.width}px · stats : carte (${cardTop}) et tableau (${tableTop}) divergent`);
+    await page.click('[data-scat="all"]');
+    if ((await page.$$('.stat-center .stat-card')).length <= 3) fail(`${viewport.width}px · stats : « Toutes les catégories » inopérant`);
+    if (shots) await page.screenshot({path: `${shots}/stats-centre-${viewport.width}.png`});
+    await page.click('[data-scat=""]');
     // Recherche globale (lot 5/6) : sigle → club, puis nom → joueur.
     await page.click('#search-btn');
     if (!(await page.isVisible('#search-sheet'))) fail(`${viewport.width}px · recherche : fenêtre non ouverte`);

@@ -524,3 +524,18 @@ table.standings .link-btn{text-decoration:none;color:inherit;display:inline-flex
 .cmp-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}.cmp-tools button{min-height:44px}.cmp-note{color:var(--green);font-weight:600}
 .share-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.follow-note{max-width:40ch}
 @media (max-width:760px){.icon-btn span{display:none}.icon-btn{min-width:44px;min-height:44px;justify-content:center}.ap-open{grid-template-columns:1fr;gap:2px}}
+/* Centre des statistiques et Temps fort. */
+.stat-center{margin:0 0 16px}.stat-center>.panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.stat-center>.panel-head h2{margin:0}
+.stat-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.stat-card h3{margin:0 0 8px}.stat-card ol{list-style:none;margin:0 0 10px;padding:0}
+.stat-card li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:6px;min-height:36px;border-bottom:1px solid var(--border)}
+.stat-card li .link-btn{text-align:start;text-decoration:none;color:var(--ink);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat-card li>small{grid-column:2;margin-top:-6px;color:var(--muted);font-size:11px}
+.stat-card li b{grid-column:3;grid-row:1;font-variant-numeric:tabular-nums}.stat-card li.lead b{font-size:18px;color:var(--navy)}
+.stat-card li b small{font-weight:500;color:var(--muted)}
+.stat-card>button{min-height:44px;width:100%}
+.highlight{border-top:4px solid var(--club,var(--navy))}
+.hl-body{display:flex;align-items:center;gap:14px;margin:6px 0 10px}.hl-who{flex:1;display:grid}.hl-who b{font-family:var(--display);font-size:22px}.hl-who small{color:var(--muted)}
+.hl-eval{display:grid;text-align:center}.hl-eval strong{font-family:var(--display);font-size:44px;line-height:1;color:var(--club,var(--navy))}.hl-eval small{font-weight:700;color:var(--muted)}
+.hl-line{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 10px}.hl-line div{display:grid;text-align:center;background:var(--bg,#f3f4f6);border-radius:8px;padding:8px}.hl-line b{font-size:22px;font-variant-numeric:tabular-nums}.hl-line small{color:var(--muted);font-weight:600}
+.highlight>button{min-height:44px}
