@@ -1044,6 +1044,16 @@ test('langues : modèles de l’interface complets et textes construits traduits
   // Forme réelle de /api/fans : affiches sans season_code.
   const bare = md.matchdayCards({...base, fixtures: [{id: 'b1', round_no: 11, home_team: 'AAA', away_team: 'DDD', tipoff_at: '2026-12-28T15:00:00Z', open: true, result: null}]});
   assert.equal(bare.cards.find(c => c.fixture_id === 'b1')?.status, 'scheduled', 'affiche sans season_code conservée');
+  // Affiche à la une : club suivi, sinon prochaine ouverte, sinon plus petit écart validé, puis non validé, sinon rien.
+  const j10c = day.cards.filter(c => c.round_no === 10);
+  assert.deepEqual([md.pickFeatured(j10c, {fav: 'CCC', now: NOW}).reason, md.pickFeatured(j10c, {fav: 'CCC', now: NOW}).card.match_id], ['fav', 2]);
+  assert.deepEqual([md.pickFeatured(j10c, {now: NOW}).reason, md.pickFeatured(j10c, {now: NOW}).card.fixture_id], ['next', 'f2']);
+  const done = j10c.filter(c => c.status !== 'scheduled');
+  assert.deepEqual([md.pickFeatured(done, {now: NOW}).reason, md.pickFeatured(done, {now: NOW}).card.match_id], ['closest', 1], '78–74 plus serré que 70–81, l’externe 90–88 non validé est ignoré');
+  assert.equal(md.pickFeatured(done.filter(c => c.status === 'external'), {now: NOW}), null, 'résultat externe seul : pas d’affiche');
+  const unval = done.filter(c => c.status !== 'verified').concat([{...done.find(c => c.status === 'verified'), status: 'final', match_id: 99}]);
+  assert.deepEqual([md.pickFeatured(unval, {now: NOW}).reason, md.pickFeatured(unval, {now: NOW}).card.match_id], ['closest-final', 99], 'repli sur une feuille non validée');
+  assert.equal(md.pickFeatured([], {}), null);
   assert.throws(() => md.matchdayCards({season: S}), /heure de référence/);
   // Accueil : la journée par défaut suit la phase, comme le classement.
   const hd = {matches, rounds, playerStats: [], links: []};
