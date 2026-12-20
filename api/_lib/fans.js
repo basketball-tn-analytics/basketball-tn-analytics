@@ -163,7 +163,7 @@ async function cast(store, salt, {fanId, ip, level, body}, now = Date.now()) {
 
 // Calendrier des matchs à venir, tenu depuis l'espace pro (heure saisie en heure de Tunis).
 async function fixtureAdmin(store, level, b) {
-  if (level !== 'pro') return [401, {error: 'Réservé à l’espace pro'}];
+  if (level !== 'admin') return [401, {error: 'Réservé à l’administration du site'}];
   if (b.action === 'fixture-delete') {
     if (!ID.test(String(b.id ?? ''))) return bad('Match invalide');
     const used = await store.rows('fan_predictions', {fixture_id: b.id}, 'fan_key');

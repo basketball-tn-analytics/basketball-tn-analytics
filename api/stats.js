@@ -25,6 +25,6 @@ module.exports = async function handler(req, res) {
       read('competitions', 'code,name_fr,name_ar,name_en,short_name,scope,country_code,region,data_status,sort_order', 'sort_order'),
       read('seasons', 'code,label,competition_code', 'code'),
     ]);
-    return res.status(200).json({access: a.level, ...(a.account ? {account: {...a.account.org, role: a.account.role, perf: a.account.perf, email: a.account.email}} : {}), matches, teams, rounds, teamStats, playerStats, links, externalResults, competitions, seasons});
+    return res.status(200).json({access: a.level, ...(a.level === 'admin' ? {adminPasswordSet: Boolean(process.env.ADMIN_PASSWORD)} : {}), ...(a.account ? {account: {...a.account.org, role: a.account.role, perf: a.account.perf, email: a.account.email}} : {}), matches, teams, rounds, teamStats, playerStats, links, externalResults, competitions, seasons});
   } catch (e) { console.error(e.message); return res.status(502).json({error: 'Lecture Supabase indisponible'}); }
 };

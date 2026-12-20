@@ -1,4 +1,5 @@
-// Accès serveur en lecture seule à Supabase. Espace pro derrière le mot de passe du dashboard ;
+// Accès serveur en lecture seule à Supabase. Espace pro derrière le mot de passe du dashboard,
+// administration derrière son propre mot de passe (ADMIN_PASSWORD) ;
 // lecture publique (sans mot de passe) seulement si PUBLIC_ACCESS=1. Aucune clé n'est exposée au navigateur.
 'use strict';
 const {timingSafeEqual} = require('node:crypto');
@@ -6,7 +7,9 @@ const {timingSafeEqual} = require('node:crypto');
 function equal(a, b) { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); }
 
 // Niveau d'accès d'une requête :
-// - 'pro' : mot de passe du dashboard (administrateur du site : fiches, calendrier, validation, comptes) ;
+// - 'admin' : administration du site (fiches, rédaction, calendrier, validation, comptes), Basic admin:<ADMIN_PASSWORD>.
+//   Tant que ADMIN_PASSWORD n'est pas défini, l'ancien mot de passe sert encore, mais seulement par l'entrée d'administration ;
+// - 'pro' : mot de passe de l'espace pro (Basic basketball:<DASHBOARD_PASSWORD>), tous les onglets, aucun droit d'écriture ;
 // - 'club' : compte d'une organisation abonnée (Bearer, jeton Supabase Auth), avec sa formule ;
 // - 'public' : sans en-tête Authorization, seulement si PUBLIC_ACCESS=1.
 // Renvoie {level, account?} ou {error:[statut, message]}.
@@ -22,17 +25,21 @@ async function access(req, methods = ['GET']) {
     try { m = await accounts.verify({store: supabaseStore(), auth: accounts.supabaseAuth()}, header.slice(7)); } catch (e) { console.error(e.message); return {error: [502, 'Vérification du compte indisponible']}; }
     return m ? {level: 'club', account: m} : {error: [401, 'Session expirée ou abonnement inactif']};
   }
-  if (!DASHBOARD_PASSWORD) return {error: [503, 'Configuration serveur manquante']};
-  if (!equal(header, 'Basic ' + Buffer.from('basketball:' + DASHBOARD_PASSWORD).toString('base64'))) return {error: [401, 'Mot de passe incorrect']};
-  return {level: 'pro'};
+  const admin = adminPassword();
+  if (!admin && !DASHBOARD_PASSWORD) return {error: [503, 'Configuration serveur manquante']};
+  if (admin && equal(header, basic('admin', admin))) return {level: 'admin'};
+  if (DASHBOARD_PASSWORD && equal(header, basic('basketball', DASHBOARD_PASSWORD))) return {level: 'pro'};
+  return {error: [401, 'Mot de passe incorrect']};
 }
+const basic = (user, pw) => 'Basic ' + Buffer.from(user + ':' + pw).toString('base64');
+const adminPassword = () => process.env.ADMIN_PASSWORD || process.env.DASHBOARD_PASSWORD || '';
 
-// Accès administrateur (mot de passe du dashboard) uniquement ; un compte club est refusé. Renvoie null si la requête est autorisée, sinon [statut, message].
+// Accès administrateur (entrée d'administration) uniquement ; un compte club ou le mot de passe pro sont refusés. Renvoie null si la requête est autorisée, sinon [statut, message].
 async function guard(req, methods = ['GET']) {
-  if (!process.env.DASHBOARD_PASSWORD && methods.includes(req.method)) return [503, 'Configuration serveur manquante'];
+  if (!adminPassword() && methods.includes(req.method)) return [503, 'Configuration serveur manquante'];
   const a = await access(req, methods);
   if (a.error) return a.error;
-  return a.level === 'pro' ? null : [401, 'Mot de passe incorrect'];
+  return a.level === 'admin' ? null : [401, 'Mot de passe administrateur requis'];
 }
 
 // En-têtes de cache : le public est mis en cache par le CDN, le pro jamais.

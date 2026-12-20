@@ -68,7 +68,7 @@ async function list(store, level) {
     store.rows('player_profiles', {}, 'canonical_key,' + Object.keys(PLAYER).join(',') + ',sources,updated_at'),
     store.rows('profile_facts', {}, 'id,subject_type,subject_key,kind,season,happened_on,label,source_url,source_name,created_at'),
   ]);
-  const pro = level === 'pro';
+  const pro = level === 'admin';
   const order = (a, b) => String(b.season ?? b.happened_on ?? '').localeCompare(String(a.season ?? a.happened_on ?? '')) || String(a.created_at).localeCompare(String(b.created_at));
   return {
     teams: teams.map(r => pro ? r : publicView(r, 'logo')),
@@ -79,7 +79,7 @@ async function list(store, level) {
 
 // Écriture (espace pro uniquement). Renvoie [statut, corps].
 async function save(store, level, body, now = Date.now()) {
-  if (level !== 'pro') return [401, {error: 'Espace administrateur réservé à l’espace pro'}];
+  if (level !== 'admin') return [401, {error: 'Réservé à l’administration du site'}];
   const action = body?.action;
   if (action === 'team' || action === 'player') {
     const key = String(body.key ?? '').trim();

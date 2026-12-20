@@ -603,12 +603,15 @@ th button,.lang-switch button,.chip-btn{min-height:0}
 .nav-menu-btn[aria-expanded=true]::after{transform:translateY(1px) rotate(-135deg)}
 .nav-drop{position:absolute;top:100%;inset-inline-start:0;z-index:40;display:grid;gap:2px;min-width:230px;padding:6px;background:#fff;border:1px solid var(--border);border-radius:var(--r);box-shadow:0 10px 30px #0b1a3a26}
 .nav-drop[hidden]{display:none}
-.nav-menu:last-child .nav-drop{inset-inline-start:auto;inset-inline-end:0}
+.nav-menu:last-of-type .nav-drop{inset-inline-start:auto;inset-inline-end:0}
 .nav-drop .nav-login{border-top:1px solid var(--border);border-radius:0;color:var(--navy);font-weight:800}
-.nav-drop button,.nav-drop .validation-link{min-height:var(--tap);justify-content:flex-start;text-align:start;padding:0 12px;font-family:var(--font);font-size:var(--fs-base);text-transform:none;letter-spacing:0;border:0;border-radius:var(--r-sm);box-shadow:none}
+.nav-drop button{min-height:var(--tap);justify-content:flex-start;text-align:start;padding:0 12px;font-family:var(--font);font-size:var(--fs-base);text-transform:none;letter-spacing:0;border:0;border-radius:var(--r-sm);box-shadow:none}
 .nav-drop button.active,.nav-drop button[aria-current=page]{box-shadow:inset 3px 0 var(--navy);background:var(--navy-soft)}
 [dir=rtl] .nav-drop button.active,[dir=rtl] .nav-drop button[aria-current=page]{box-shadow:inset -3px 0 var(--navy)}
-.nav-drop .validation-link{border-top:1px solid var(--border);border-radius:0}
+.admin-link{display:inline-flex;align-items:center;min-height:58px;padding:0 13px;margin-inline-start:6px;color:#fff;background:var(--navy);font-family:var(--display);font-size:var(--fs-lg);font-weight:700;text-transform:uppercase;letter-spacing:.4px;text-decoration:none;white-space:nowrap}
+.admin-link:hover{background:var(--ink)}.admin-link[hidden]{display:none}
+.access-badge.admin{background:var(--red);border-color:var(--red);color:#fff}
+#more-sheet .more-admin{display:flex;align-items:center;min-height:52px;padding:0 12px;border-radius:var(--r);background:var(--navy);color:#fff;font-weight:700;text-decoration:none}
 .filters-reset{margin-top:10px}
 /* Haut de page sur téléphone : titre et actions sur une ligne, couverture et accès public masqués. */
 @media (max-width:760px){

@@ -1,6 +1,6 @@
 # Espace administrateur : fiches joueurs et équipes
 
-Page privée `/admin.html` (mot de passe de l'espace pro). Elle enrichit les fiches affichées dans les onglets
+Page privée `/admin.html`, dans l'administration du site (`/administration.html`, mot de passe administrateur `ADMIN_PASSWORD`, distinct de l'espace pro). Elle enrichit les fiches affichées dans les onglets
 **Joueurs** et **Équipes** ; elle ne modifie jamais les statistiques ni les identités.
 
 ## Données (Supabase, migration `20261219150000_profiles.sql`)
