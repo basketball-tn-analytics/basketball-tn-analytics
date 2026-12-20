@@ -13,6 +13,7 @@ const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } ca
 
 export const KINDS = {
   analyse: {fr: 'Analyse', ar: 'تحليل', en: 'Analysis'},
+  bilan: {fr: 'Bilan de journée', ar: 'حصيلة الجولة', en: 'Matchday review'},
   'avant-match': {fr: 'Avant-match', ar: 'ما قبل المباراة', en: 'Preview'},
   actualite: {fr: 'Actualité', ar: 'خبر', en: 'News'},
   interview: {fr: 'Interview', ar: 'حوار', en: 'Interview'},
@@ -58,15 +59,45 @@ const W = {
   club: {fr: 'Club', ar: 'النادي', en: 'Club'},
   allClubs: {fr: 'Tous les clubs', ar: 'كل الأندية', en: 'All clubs'},
   more: {fr: 'Voir plus d’articles', ar: 'عرض مقالات أخرى', en: 'Show more articles'},
+  official: {fr: 'Officiel FTBB', ar: 'رسمي FTBB', en: 'FTBB official'},
+  officialTitle: {fr: 'Annonces officielles de la FTBB', ar: 'إعلانات الجامعة التونسية لكرة السلة', en: 'FTBB official announcements'},
+  officialNote: {fr: 'Titres et liens publiés par la Fédération tunisienne de basketball sur ftbb.org.tn. Les textes se lisent sur son site, dans leur langue d’origine.', ar: 'عناوين وروابط نشرتها الجامعة التونسية لكرة السلة على موقع ftbb.org.tn. تُقرأ النصوص على موقعها بلغتها الأصلية.', en: 'Headlines and links published by the Tunisian Basketball Federation on ftbb.org.tn. Read the full texts on its site, in their original language.'},
+  officialRead: {fr: 'Lire sur ftbb.org.tn', ar: 'اقرأ على ftbb.org.tn', en: 'Read on ftbb.org.tn'},
+  officialAll: {fr: 'Toutes les annonces →', ar: 'كل الإعلانات ←', en: 'All announcements →'},
+  officialError: {fr: 'Annonces de la FTBB indisponibles pour le moment.', ar: 'إعلانات الجامعة غير متاحة حاليًا.', en: 'FTBB announcements are unavailable right now.'},
 };
+const CATS = {actualites: {fr: 'Actualité', ar: 'خبر', en: 'News'}, communiques: {fr: 'Communiqué', ar: 'بلاغ', en: 'Press release'}};
 const w = k => L(W[k]);
 
 let limit = 13;
-let cache = null, ctx = {rerender: () => {}, getAuth: () => ''};
+let cache = null, offCache = null, ctx = {rerender: () => {}, getAuth: () => ''};
 const revealed = new Set();
 const feeds = [];
 export function initNews(c) { ctx = {...ctx, ...c}; }
-export function resetNews() { cache = null; }
+export function resetNews() { cache = null; offCache = null; }
+// Annonces officielles de la FTBB (titre, date, catégorie, lien), servies par /api/news?official=1.
+export function loadOfficial() {
+  if (offCache) return offCache;
+  const c = offCache = {status: 'loading', items: []};
+  const a = ctx.getAuth();
+  fetch('/api/news?official=1', {headers: a ? {Authorization: a} : {}})
+    .then(async r => { const j = await r.json().catch(() => null); if (!r.ok || !j || !Array.isArray(j.items)) throw Error(j?.error || 'HTTP ' + r.status); c.status = 'ok'; c.items = j.items.filter(x => safeUrl(x.url, true) && host(x.url) === 'ftbb.org.tn'); })
+    .catch(e => { c.status = 'error'; c.error = e.message; })
+    .finally(() => { if (offCache === c) ctx.rerender(); });
+  return c;
+}
+function officialCard(x) {
+  const l = x.lang === 'ar' ? 'ar' : 'fr';
+  return '<article class="nw-card nw-off"><div class="nw-meta"><span class="nw-kind k-officiel">' + esc(w('official')) + '</span><span class="nw-cat">' + esc(L(CATS[x.category] ?? CATS.actualites)) + '</span></div>' +
+    '<h3 data-no-tr lang="' + l + '" dir="' + (l === 'ar' ? 'rtl' : 'ltr') + '"><a href="' + esc(safeUrl(x.url, true)) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a></h3>' +
+    '<p class="nw-by"><span>' + esc(day(x.date)) + '</span><a class="nw-ext" href="' + esc(safeUrl(x.url, true)) + '" target="_blank" rel="noopener">' + esc(w('officialRead')) + ' <span aria-hidden="true">↗</span></a></p></article>';
+}
+// Bloc des dernières annonces officielles (accueil, liste) ; '' tant qu'il n'y en a pas.
+export function officialPanel(o, max = 3, more = true) {
+  const c = loadOfficial();
+  if (c.status !== 'ok' || !c.items.length) return '';
+  return '<section class="panel news-mini nw-official"><div class="panel-head"><h2>' + esc(w('officialTitle')) + '</h2>' + (more ? '<a href="#tab=news&nkind=officiel" data-goto-official="1">' + esc(w('officialAll')) + '</a>' : '') + '</div><div class="nw-grid">' + c.items.slice(0, max).map(officialCard).join('') + '</div></section>';
+}
 export function loadNews() {
   if (cache) return cache;
   const c = cache = {status: 'loading', articles: []};
@@ -113,7 +144,7 @@ export function renderBody(src) {
 const words = s => String(s ?? '').split(/\s+/).filter(Boolean).length;
 const readTime = a => Math.max(1, Math.round(words(localized(a, 'body')[0]) / 200));
 const day = iso => iso ? new Date(iso).toLocaleDateString(locale(), {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Tunis'}) : '';
-const kindLabel = k => L(KINDS[k] ?? KINDS.actualite);
+const kindLabel = k => k === 'officiel' ? w('official') : L(KINDS[k] ?? KINDS.actualite);
 
 // Articles de tous les flux, du plus récent au plus ancien.
 function allArticles(o) {
@@ -130,23 +161,25 @@ function allArticles(o) {
   return {c, list: [...c.articles, ...gen].sort((a, b) => String(b.published_at ?? b.updated_at ?? '').localeCompare(String(a.published_at ?? a.updated_at ?? '')))};
 }
 // Un article d'analyse lié à un match terminé révèle le résultat : masqué si le visiteur masque les scores.
-const spoils = (a, o) => o.hideScores && !revealed.has(a.slug) && a.match_id && (a.kind === 'analyse' || a.kind === 'interview');
+const spoils = (a, o) => o.hideScores && !revealed.has(a.slug) && ((a.match_id && (a.kind === 'analyse' || a.kind === 'interview')) || a.kind === 'bilan');
 
-function teamsLine(a, o) {
+// Clubs concernés ; sur les cartes, 4 au plus puis « +N » (liste complète dans l'article).
+function teamsLine(a, o, max = 99) {
   const codes = a.team_codes?.length ? a.team_codes : (() => { const g = o.matches?.find(x => x.id === a.match_id); return g ? [g.home_team, g.away_team] : []; })();
-  return codes.length ? '<span class="nw-teams">' + codes.map(c => o.crest(c, 'xs') + '<abbr class="team-code" title="' + esc(o.teamName(c)) + '">' + esc(c) + '</abbr>').join('') + '</span>' : '';
+  const shown = codes.length > max ? codes.slice(0, max - 1) : codes, rest = codes.length - shown.length;
+  return codes.length ? '<span class="nw-teams">' + shown.map(c => o.crest(c, 'xs') + '<abbr class="team-code" title="' + esc(o.teamName(c)) + '">' + esc(c) + '</abbr>').join('') + (rest ? '<span class="nw-more-teams" title="' + esc(codes.slice(shown.length).join(', ')) + '">+' + rest + '</span>' : '') + '</span>' : '';
 }
 function card(a, o, big = false) {
   const hide = spoils(a, o);
   const [title, tl] = a.auto ? [a.title, 'fr'] : localized(a, 'title');
   const [summary, sl] = a.auto ? [a.summary ?? '', 'fr'] : localized(a, 'summary');
   const g = o.matches?.find(x => x.id === a.match_id);
-  const shown = hide ? L(W.hiddenTitle) + (g ? ' · ' + g.home_team + ' – ' + g.away_team : '') : title;
+  const shown = hide ? (a.kind === 'bilan' ? kindLabel('bilan') + ' · J' + a.round_no : L(W.hiddenTitle) + (g ? ' · ' + g.home_team + ' – ' + g.away_team : '')) : title;
   const cover = !hide && big && safeUrl(a.cover_url, true);
   const spark = !hide && a.match_id && o.spark ? o.spark(a.match_id) : '';
   return '<article class="nw-card' + (big ? ' big' : '') + (a.status === 'draft' ? ' draft' : '') + '">' +
     (cover ? '<img class="nw-cover" src="' + esc(cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
-    '<div class="nw-meta"><span class="nw-kind k-' + esc(a.kind) + '">' + esc(kindLabel(a.kind)) + '</span>' + teamsLine(a, o) + spark + (a.status === 'draft' ? '<span class="nw-draft">' + esc(L({fr: 'Brouillon', ar: 'مسودة', en: 'Draft'})) + '</span>' : '') + '</div>' +
+    '<div class="nw-meta"><span class="nw-kind k-' + esc(a.kind) + '">' + esc(kindLabel(a.kind)) + '</span>' + teamsLine(a, o, 4) + spark + (a.status === 'draft' ? '<span class="nw-draft">' + esc(L({fr: 'Brouillon', ar: 'مسودة', en: 'Draft'})) + '</span>' : '') + '</div>' +
     '<h3 data-no-tr' + (hide ? '' : ' lang="' + tl + '" dir="' + (tl === 'ar' ? 'rtl' : 'auto') + '"') + '><button type="button" class="nw-open" data-article="' + esc(a.slug) + '">' + esc(shown) + '</button></h3>' +
     (!hide && summary && sl === tl ? '<p class="nw-sum" data-no-tr lang="' + sl + '" dir="' + (sl === 'ar' ? 'rtl' : 'auto') + '">' + esc(summary) + '</p>' : '') +
     '<p class="nw-by"><span>' + esc(day(a.published_at ?? a.updated_at)) + '</span>' + (a.author ? '<span>' + esc(w('by')) + ' <span data-no-tr>' + esc(a.author) + '</span></span>' : '') + (a.auto ? '' : '<span>' + esc(w('minutes').replace('#', readTime(a))) + '</span>') + '</p></article>';
@@ -161,7 +194,9 @@ function stateBlock(c) {
 export function newsScreen(o) {
   const {c, list} = allArticles(o);
   if (o.state.article) return articleView(o, c, list);
+  const off = loadOfficial();
   const kinds = Object.keys(KINDS).filter(k => list.some(a => a.kind === k));
+  if (off.status === 'ok' && off.items.length) kinds.push('officiel');
   const kind = kinds.includes(o.state.nkind) ? o.state.nkind : 'all';
   // Filtre club : clubs cochés ou équipes du match lié.
   const teamsOf = a => a.team_codes?.length ? a.team_codes : (g => g ? [g.home_team, g.away_team] : [])(o.matches?.find(x => x.id === a.match_id));
@@ -169,13 +204,18 @@ export function newsScreen(o) {
   const team = clubs.includes(o.state.nteam) ? o.state.nteam : '';
   const all = list.filter(a => (kind === 'all' || a.kind === kind) && (!team || teamsOf(a).includes(team)));
   const shown = all.slice(0, limit);
-  const chips = kinds.length > 1 ? '<div class="nw-chips" role="group" aria-label="' + esc(w('filter')) + '">' + [['all', w('all')], ...kinds.map(k => [k, kindLabel(k)])].map(([k, l]) => '<button type="button" class="chip-btn' + (k === kind ? ' on' : '') + '" data-nkind="' + esc(k) + '" aria-pressed="' + (k === kind) + '">' + esc(l) + '</button>').join('') + '</div>' : '';
+  const chips = kinds.length > 1 || kind === 'officiel' ? '<div class="nw-chips" role="group" aria-label="' + esc(w('filter')) + '">' + [['all', w('all')], ...kinds.map(k => [k, kindLabel(k)])].map(([k, l]) => '<button type="button" class="chip-btn' + (k === kind ? ' on' : '') + '" data-nkind="' + esc(k) + '" aria-pressed="' + (k === kind) + '">' + esc(l) + '</button>').join('') + '</div>' : '';
   const [lead, ...rest] = shown;
   const body = stateBlock(c) || (!list.length ? '<p class="muted">' + esc(w('empty')) + '</p>' : !shown.length ? '<p class="muted">' + esc(w('emptyKind')) + '</p>' :
     card(lead, o, true) + (rest.length ? '<div class="nw-grid">' + rest.map(a => card(a, o)).join('') + '</div>' : ''));
   const clubSel = clubs.length > 2 ? '<label class="nw-club"><span>' + esc(w('club')) + '</span><select data-nteam="1"><option value="">' + esc(w('allClubs')) + '</option>' + clubs.map(c => '<option value="' + esc(c) + '"' + (c === team ? ' selected' : '') + '>' + esc(c + ' · ' + o.teamName(c)) + '</option>').join('') + '</select></label>' : '';
+  if (kind === 'officiel') {
+    const xs = off.items.slice(0, limit + 12);
+    return '<section class="panel news"><p class="nw-intro">' + esc(w('officialNote')) + '</p><div class="nw-tools">' + chips + '</div><div class="nw-grid nw-off-list">' + xs.map(officialCard).join('') + '</div></section>';
+  }
   const more = all.length > shown.length ? '<div class="nw-more"><button type="button" class="secondary" data-news-more="1">' + esc(w('more')) + '</button><small>' + shown.length + ' / ' + all.length + '</small></div>' : '';
-  return '<section class="panel news"><p class="nw-intro">' + esc(w('intro')) + '</p><div class="nw-tools">' + chips + clubSel + '</div>' + body + more + '</section>';
+  const offErr = off.status === 'error' && kind === 'all' && !team ? '<p class="muted nw-off-err">' + esc(w('officialError')) + '</p>' : '';
+  return '<section class="panel news"><p class="nw-intro">' + esc(w('intro')) + '</p><div class="nw-tools">' + chips + clubSel + '</div>' + body + more + '</section>' + (kind === 'all' && !team ? officialPanel(o, 3) : '') + offErr;
 }
 
 function articleView(o, c, list) {
@@ -202,7 +242,7 @@ function articleView(o, c, list) {
     '<p class="nw-origin o-' + esc(a.origin) + '">' + esc(L(ORIGIN[a.origin] ?? ORIGIN.redaction)) + '</p>' +
     (a.correction ? '<p class="nw-correction"><b>' + esc(w('correction')) + ' :</b> <span data-no-tr>' + esc(a.correction) + '</span></p>' : '') +
     (cover ? '<figure class="nw-figure"><img src="' + esc(cover) + '" alt="" referrerpolicy="no-referrer">' + (a.cover_credit ? '<figcaption data-no-tr>' + esc(a.cover_credit) + '</figcaption>' : '') + '</figure>' : '') +
-    matchCard + (a.match_id && o.charts ? o.charts(a.match_id) : '') +
+    matchCard + (a.match_id && o.charts ? o.charts(a.match_id) : '') + (a.recap && o.recapCharts ? o.recapCharts(a.recap) : '') +
     (lang !== 'fr' && !a.auto && (tl === 'fr' || bl === 'fr') ? '<p class="notice nw-fallback">' + esc(w('fallback')) + '</p>' : '') +
     '<div class="nw-body" data-no-tr lang="' + bl + '" dir="' + dirOf(bl) + '">' + (a.auto ? (a.html ?? '') : renderBody(body)) + '</div>' +
     (srcs.length ? '<div class="nw-sources"><h3>' + esc(w('sources')) + '</h3><ul>' + srcs.map(u => '<li><a href="' + esc(u) + '" rel="noopener nofollow" target="_blank">' + esc(host(u)) + '</a></li>').join('') + '</ul></div>' : '') +
