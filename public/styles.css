@@ -474,3 +474,31 @@ body[data-screen="home"] #filters{padding-block:6px}
  .duel-grid{grid-template-columns:1fr 1fr}.duel-rows{grid-column:1/-1;grid-row:2}
 }
 @media (max-width:760px) and (prefers-reduced-motion:no-preference){.hs-row{scroll-behavior:smooth}}
+/* Lot 5 · Classement : bascule Général / Domicile / Extérieur, liste dépliable sur mobile. */
+.split-tools{margin:0 0 12px}
+.form button{font:inherit;font-size:10px;font-weight:800;width:18px;height:18px;min-height:0;padding:0;display:grid;place-items:center;border-radius:2px;border:0;color:#fff;cursor:pointer;box-shadow:none}.form button.w{background:var(--green)}.form button.l{background:var(--red)}
+.form button:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
+table.standings .link-btn{text-decoration:none;color:inherit;display:inline-flex;align-items:center;gap:6px}
+.st-list{display:none;list-style:none;margin:0;padding:0}
+@media (max-width:760px){
+ .st-table{display:none}
+ .st-list{display:block}
+ .st-list li{border-bottom:1px solid var(--border)}.st-list li.t4-cut{border-bottom:3px solid var(--ink)}.st-list li.hl summary{background:var(--navy-soft)}
+ .st-list summary{display:grid;grid-template-columns:28px minmax(0,1fr) 40px 56px 56px;align-items:center;gap:6px;min-height:48px;padding:4px 2px;cursor:pointer;list-style:none}
+ .st-list summary::-webkit-details-marker{display:none}
+ .st-list .rk{font-weight:800;color:var(--muted);text-align:center}
+ .st-club{display:flex;align-items:center;gap:8px;min-width:0}.st-club b{font-family:var(--display);font-size:17px}
+ .st-n{display:grid;text-align:end;font-variant-numeric:tabular-nums;font-weight:700}.st-n small{font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase}
+ .st-n.pos{color:var(--green)}.st-n.neg{color:var(--red)}
+ .st-more{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;margin:4px 0 10px;padding:10px;background:var(--bg,#f3f4f6);border-radius:8px}
+ .st-more div{display:grid}.st-more .wide{grid-column:1/-1}.st-more dt{font-size:11px;color:var(--muted)}.st-more dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+ .st-list details>button{margin:0 0 12px;min-height:44px}
+ .form button{width:28px;height:28px;font-size:12px}
+}
+/* Lot 5 · Page club : sections, suivi local, prochain match. */
+.club-tabs{margin:12px 0;overflow-x:auto;scrollbar-width:none}.club-tabs::-webkit-scrollbar{display:none}
+.follow-box{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}.follow-box button{min-height:44px}.follow-box small{color:var(--muted);max-width:52ch}
+.next-game .nx-line{display:flex;align-items:center;gap:8px;font-family:var(--display);font-size:22px;margin:4px 0}.next-game .nx-line span{color:var(--muted)}
+.club-tabs.match-tabs{grid-template-columns:repeat(5,minmax(max-content,1fr));margin:12px 0;background:var(--surface);border:1px solid var(--border);border-radius:8px}
+.club-tabs.match-tabs button{padding:0 10px}
+@media (max-width:760px){.club-tabs.match-tabs{margin:10px -12px;border-radius:0;border-inline:0}}
