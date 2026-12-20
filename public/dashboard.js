@@ -408,7 +408,7 @@ function matchRows(g){const links=new Map(data.links.map(l=>[l.player_id,l]));re
 function matchScreen(g,m){
  if(!VIEWS.includes(state.gview))state.gview='summary';
  const ps=periodSummary(g),arrow=lang==='ar'?'→':'←';
- const pline=ps?'<p class="mh-periods" dir="ltr">'+ps.periods.map(p=>'<span><small>'+esc(p.label)+'</small> '+p.home+'–'+p.away+'</span>').join('')+'</p>':'';
+ const pline=ps?'<p class="mh-periods" dir="ltr">'+ps.periods.map(p=>'<span><small>'+esc(p.label)+'</small> '+(lang==='ar' ? p.away+'–'+p.home : p.home+'–'+p.away)+'</span>').join('')+'</p>':'';
  const tabs='<nav class="match-tabs" aria-label="'+esc(t('Fiche du match'))+'">'+VIEWS.map(v=>'<button type="button" data-gview="'+v+'"'+(v===state.gview?' aria-current="page" class="on"':'')+'>'+esc(t(VIEW_LABELS[v]))+'</button>').join('')+'</nav>';
  const lead='<button type="button" class="secondary back-board" data-board="'+esc(g.round_no)+'">'+arrow+' '+esc(t('Tous les matchs'))+'</button><div class="match-sticky"><p class="eyebrow">J'+esc(g.round_no)+' · '+esc(g.played_on?frDay(g.played_on):t('Date inconnue'))+' · '+esc(t(g.verified?'Feuille validée':'Feuille non validée'))+'</p>'+matchHero(g)+pline+tabs+'</div>';
  const rows=g.verified?matchRows(g):[];
@@ -460,7 +460,7 @@ function leadersView(g,rows){
  const chips='<div class="sheet-tools" role="group" aria-label="'+esc(t('Catégorie'))+'">'+LCATS.map(([k,l])=>'<button type="button" class="chip-btn'+(k===cat?' on':'')+'" data-lcat="'+k+'" aria-pressed="'+(k===cat)+'">'+esc(t(l))+'</button>').join('')+'</div>';
  const teams='<div class="sheet-tools" role="group" aria-label="'+esc(t('Équipe'))+'">'+[['all','Les deux clubs'],[g.home_team,g.home_team],[g.away_team,g.away_team]].map(([k,l])=>'<button type="button" class="chip-btn'+(k===team?' on':'')+'" data-lteam="'+esc(k)+'" aria-pressed="'+(k===team)+'">'+esc(t(l))+'</button>').join('')+'</div>';
  const top=lb.top.map(r=>'<div class="ld-top" style="--club:'+clubColor(r.team_code)+'">'+crest(r.team_code,'sm')+'<div>'+qpBtn(r)+'<small>'+esc(r.team_code)+(r.jersey!=null?' · n° '+esc(r.jersey):'')+(r.starter?' · '+esc(t('titulaire')):'')+' · '+time(r.seconds_played)+' min</small></div><strong dir="ltr">'+esc(r.value)+' <small>'+esc(t(unit))+'</small></strong></div>').join('');
- const rest=lb.rows.filter(r=>r.rank>1).slice(0,9).map(r=>'<li><span class="rk">'+r.rank+'</span>'+qpBtn(r)+' <small>'+esc(r.team_code)+'</small><b dir="ltr">'+esc(r.value)+'</b></li>').join('');
+ const rest=lb.rows.filter(r=>lb.top.length&&r.rank>1&&r.rank<=10).map(r=>'<li><span class="rk">'+r.rank+'</span>'+qpBtn(r)+' <small>'+esc(r.team_code)+'</small><b dir="ltr">'+esc(r.value)+'</b></li>').join('');
  const empty=!lb.rows.length?'<p class="muted">'+esc(t('Donnée absente de la feuille pour ce match.'))+'</p>':!lb.top.length?'<p class="muted">'+esc(t('Aucun joueur au-dessus de zéro : pas de leader dans cette catégorie.'))+'</p>':'';
  return chips+teams+panel(t('Leaders du match')+' · '+t(unit),empty+top+(rest?'<ol class="ld-list">'+rest+'</ol>':'')+'<p class="muted">'+esc(t('Ex æquo au même rang. Le MVP des fans est un vote distinct.'))+'</p>');
 }
@@ -1381,5 +1381,22 @@ document.addEventListener('click',e=>{const n=e.target.closest('#bottom-nav [dat
  if(mt){openTab(mt.dataset.more);return}
  if(bd)closeMore()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('more-sheet')?.hidden){closeMore();document.querySelector('#bottom-nav [data-nav="more"]')?.focus()}});
-initFans({rerender:()=>{if(data&&(tab==='fans'||tab==='home'||(tab==='game'&&state.gameView==='board'))){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
+// Les choix personnels peuvent arriver après le calendrier. Respecter le contrôle encore actif
+// et les choix déjà modifiés, sans ramener le focus si le visiteur a quitté le formulaire.
+function refreshFans(){
+ if(!data || !(tab==='fans'||tab==='home'||(tab==='game'&&state.gameView==='board')))return;
+ const y=scrollY, active=document.activeElement;
+ const form=active?.closest('form[data-fan-form="predict"]');
+ const card=form?.closest('.fan-card');
+ const changes=form ? [...form.querySelectorAll('input:checked')].filter(el=>!el.defaultChecked) : [];
+ render();scrollTo(0,y);
+ if(!card?.id)return;
+ const next=document.getElementById(card.id)?.querySelector('form[data-fan-form="predict"]');
+ if(!next || next.dataset.season!==form.dataset.season)return;
+ const controls=[...next.elements];
+ const equivalent=old=>controls.find(el=>el.type===old.type && el.name===old.name && el.value===old.value);
+ for(const old of changes){const el=equivalent(old);if(el)el.checked=true}
+ equivalent(active)?.focus({preventScroll:true});
+}
+initFans({rerender:refreshFans,getAuth:()=>auth});
 start();

@@ -8,15 +8,28 @@ export const periodLabel = i => i < 4 ? 'Q' + (i + 1) : 'OT' + (i - 3);
 // Périodes : écarts (domicile − extérieur), écart cumulé en fin de période, plus grand écart sur une période.
 // complete : les sommes des périodes égalent le score final (sinon pas de courbe cumulée ni de récit).
 export function periodSummary(g) {
-  const q = (g.periods ?? []).filter(p => Array.isArray(p) && finite(p[0]) && finite(p[1]));
-  if (!q.length) return null;
-  const diffs = q.map(p => p[0] - p[1]);
-  const cum = []; diffs.reduce((s, d) => { cum.push(s + d); return s + d; }, 0);
-  const sums = [q.reduce((s, p) => s + p[0], 0), q.reduce((s, p) => s + p[1], 0)];
-  const complete = q.length === (g.periods ?? []).length && sums[0] === g.home_score && sums[1] === g.away_score;
-  const top = Math.max(...diffs.map(Math.abs));
-  const biggest = top ? diffs.map((d, i) => ({i, label: periodLabel(i), diff: d, team: d > 0 ? g.home_team : g.away_team})).filter(x => Math.abs(x.diff) === top) : [];
-  return {periods: q.map((p, i) => ({i, label: periodLabel(i), home: p[0], away: p[1], diff: diffs[i], cum: cum[i]})), biggest, complete, overtime: q.length > 4};
+  if (!Array.isArray(g.periods)) return null;
+  const validScore = x => Number.isSafeInteger(x) && x >= 0;
+  let home = 0, away = 0, coherent = g.periods.length >= 4;
+  const periods = [];
+  for (const [i, pair] of g.periods.entries()) {
+    // Une prolongation commence à égalité. Ne jamais renuméroter les quarts après un trou.
+    if (i >= 4 && home !== away) coherent = false;
+    if (!Array.isArray(pair) || !validScore(pair[0]) || !validScore(pair[1])) {
+      coherent = false;
+      continue;
+    }
+    const [h, a] = pair;
+    home += h; away += a;
+    periods.push({i, label: periodLabel(i), home: h, away: a, diff: h - a, cum: home - away});
+  }
+  if (!periods.length) return null;
+  const complete = coherent && home === g.home_score && away === g.away_score;
+  if (!complete) for (const p of periods) p.cum = null;
+  const top = complete ? Math.max(...periods.map(p => Math.abs(p.diff))) : 0;
+  const biggest = top ? periods.filter(p => Math.abs(p.diff) === top)
+    .map(({i, label, diff}) => ({i, label, diff, team: diff > 0 ? g.home_team : g.away_team})) : [];
+  return {periods, biggest, complete, overtime: periods.some(p => p.i >= 4)};
 }
 
 // Catégories de leaders d'un match (valeur brute de la feuille).
@@ -47,7 +60,8 @@ export function matchLeaders(rows, cat, team = 'all') {
 // Points du banc : seulement avec exactement cinq titulaires identifiés et une somme des joueurs égale au total d'équipe.
 export function benchPoints(rows, teamTotal) {
   const played = rows.filter(r => r.played !== false);
-  if (played.some(r => typeof r.starter !== 'boolean' || !finite(r.points))) return null;
+  if (rows.some(r => r.played === false && (r.starter === true || (r.points != null && r.points !== 0)))) return null;
+  if (played.some(r => typeof r.starter !== 'boolean' || !Number.isSafeInteger(r.points) || r.points < 0)) return null;
   const starters = played.filter(r => r.starter);
   if (starters.length !== 5 || !finite(teamTotal) || teamTotal <= 0) return null;
   const sum = played.reduce((s, r) => s + r.points, 0);
@@ -58,9 +72,10 @@ export function benchPoints(rows, teamTotal) {
 
 // Tri de la feuille : points (défaut), numéro, titulaires d'abord. Les non-entrés restent en fin de liste.
 export function sortSheet(rows, by = 'points') {
+  const jersey = r => /^\d+$/.test(String(r.jersey)) ? Number(r.jersey) : Infinity;
   const key = {
     points: (a, b) => (b.points ?? -1) - (a.points ?? -1),
-    jersey: (a, b) => (Number(a.jersey) || 999) - (Number(b.jersey) || 999),
+    jersey: (a, b) => jersey(a) - jersey(b),
     starters: (a, b) => (b.starter === true) - (a.starter === true) || (b.points ?? -1) - (a.points ?? -1),
   }[by] ?? ((a, b) => (b.points ?? -1) - (a.points ?? -1));
   return [...rows].sort((a, b) => (a.played === false) - (b.played === false) || key(a, b) || String(a.name ?? '').localeCompare(String(b.name ?? '')));
