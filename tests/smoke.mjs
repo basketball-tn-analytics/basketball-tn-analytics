@@ -301,6 +301,41 @@ try {
     await page.click(`.club-strip [data-club="${otherClub}"]`);
     if (!(await page.$('.club-tabs [data-csec="records"].on'))) fail(`${viewport.width}px · club : section perdue au changement d’équipe`);
     if (!(await page.evaluate(() => location.hash.includes('csec=records')))) fail(`${viewport.width}px · club : section absente du lien`);
+    // Recherche globale (lot 5/6) : sigle → club, puis nom → joueur.
+    await page.click('#search-btn');
+    if (!(await page.isVisible('#search-sheet'))) fail(`${viewport.width}px · recherche : fenêtre non ouverte`);
+    await page.fill('#search-input', 'est');
+    await page.waitForSelector('#search-results [data-sr-type="club"][data-sr-key="EST"]', {timeout: 3000}).catch(() => fail(`${viewport.width}px · recherche : club EST introuvable par sigle`));
+    await page.keyboard.press('Escape');
+    if (await page.isVisible('#search-sheet')) fail(`${viewport.width}px · recherche : Échap ne ferme pas`);
+    if (!(await page.evaluate(() => document.activeElement?.id === 'search-btn'))) fail(`${viewport.width}px · recherche : focus non restauré`);
+    await page.click('#search-btn'); await page.fill('#search-input', 'joueur');
+    await page.waitForSelector('#search-results [data-sr-type="player"]', {timeout: 3000}).catch(() => fail(`${viewport.width}px · recherche : aucun joueur`));
+    await page.click('#search-results [data-sr-type="player"]');
+    if (!(await page.evaluate(() => location.hash.includes('tab=player')))) fail(`${viewport.width}px · recherche : le joueur ne s’ouvre pas`);
+    // Page joueur : dernières apparitions cliquables, suivi local, comparateur partageable.
+    if (!(await page.$('.ap-list .ap-open[data-game]'))) fail(`${viewport.width}px · joueur : dernières apparitions absentes`);
+    const followBtn = await page.$('[data-follow-player]');
+    if (followBtn) {
+      await followBtn.click();
+      if (!(await page.$('[data-follow-player][aria-pressed="true"]'))) fail(`${viewport.width}px · joueur : suivi non enregistré`);
+      await goTab(page, 'home');
+      if (!(await page.$('.favs .fav-name'))) fail(`${viewport.width}px · accueil : joueur suivi absent`);
+      await page.click('.favs .fav-name');
+      await page.click('[data-follow-player]');
+      if (await page.evaluate(() => JSON.parse(localStorage.getItem('btn-fav-players') || '[]').length)) fail(`${viewport.width}px · joueur : retrait du suivi inopérant`);
+    } else fail(`${viewport.width}px · joueur : bouton Suivre absent`);
+    const opp = await page.$$eval('#f-opponent option', o => o.map(x => x.value).filter(Boolean)[0]).catch(() => null);
+    if (opp) {
+      const me = await page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get('player'));
+      await pick(page, '#f-opponent', opp);
+      await page.click('[data-cmp="swap"]');
+      const q = await page.evaluate(() => Object.fromEntries(new URLSearchParams(location.hash.slice(1))));
+      if (q.player !== opp || q.opponent !== me) fail(`${viewport.width}px · comparateur : Inverser inopérant`);
+      if (shots) await page.screenshot({path: `${shots}/joueur-${viewport.width}.png`, fullPage: true});
+      await page.click('[data-cmp="reset"]');
+      if (await page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get('opponent'))) fail(`${viewport.width}px · comparateur : Réinitialiser inopérant`);
+    }
     // Le panneau ACP/clusters (section Statistiques) est servi par /api/models et ne doit pas tomber en erreur.
     await goTab(page, 'team');
     await page.click('.club-tabs [data-csec="stats"]');
