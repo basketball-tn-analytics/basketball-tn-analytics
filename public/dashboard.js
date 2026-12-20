@@ -3,6 +3,7 @@ import {phaseLabel,comparePhases} from './phases.js';
 import {methodScreen,reportUrl} from './method.js';
 import {fansScreen,fanRounds,initFans,resetFans,fixturesState,fixtureWhen} from './fans.js';
 import {matchdayCards,pickRound,roundCounts} from './matchday.js';
+import {VIEWS,periodSummary,matchLeaders,benchPoints,sortSheet,ratio as safeRatio} from './matchsheet.js';
 import {roundSummary} from './home.js';
 import {project} from './projection.js';
 import {shareCard} from './share.js';
@@ -25,7 +26,7 @@ const add=(a,b)=>a==null||b==null?null:a+b;
 const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['steals','Interceptions'],['fg_pct','FG %'],['tp_pct','3P %'],['ft_pct','LF %'],['blocks','Contres'],['turnovers','Balles perdues']];
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
-let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:''};
+let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:'',gview:'summary',lcat:'pts',lteam:'all',ssort:'points',sfull:'',qp:''};
 const STATE0={...state};
 const titles={home:'La journée',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Équipes',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
 function stats(rs){
@@ -399,6 +400,92 @@ function rankBars(rows,k,label,fmtv,isTeam){
  });
  return '<div class="viz-wrap"><svg class="chart viz bars" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Top 10 '+esc(label)+'">'+svg+'</svg></div>';
 }
+// ---- Fiche match en quatre vues (plan #56, lot 4) : Résumé / Feuille / Analyse / Leaders, fiche rapide ----
+const VIEW_LABELS={summary:'Résumé',sheet:'Feuille',analysis:'Analyse',leaders:'Leaders'};
+const LCATS=[['pts','PTS'],['reb','REB'],['oreb','RO'],['ast','PD'],['eval','ÉVAL'],['stl','INT'],['blk','CTR']];
+const sgn=n=>(n>0?'+':n<0?'−':'')+Math.abs(n);
+function matchRows(g){const links=new Map(data.links.map(l=>[l.player_id,l]));return data.playerStats.filter(r=>r.match_id===g.id).map(r=>{const l=links.get(r.player_id);return {...r,name:l?.canonical_name??r.source_name,key:r.team_code+':'+(l?.canonical_key??r.player_id),linked:!!l}})}
+function matchScreen(g,m){
+ if(!VIEWS.includes(state.gview))state.gview='summary';
+ const ps=periodSummary(g),arrow=lang==='ar'?'→':'←';
+ const pline=ps?'<p class="mh-periods" dir="ltr">'+ps.periods.map(p=>'<span><small>'+esc(p.label)+'</small> '+p.home+'–'+p.away+'</span>').join('')+'</p>':'';
+ const tabs='<nav class="match-tabs" aria-label="'+esc(t('Fiche du match'))+'">'+VIEWS.map(v=>'<button type="button" data-gview="'+v+'"'+(v===state.gview?' aria-current="page" class="on"':'')+'>'+esc(t(VIEW_LABELS[v]))+'</button>').join('')+'</nav>';
+ const lead='<button type="button" class="secondary back-board" data-board="'+esc(g.round_no)+'">'+arrow+' '+esc(t('Tous les matchs'))+'</button><div class="match-sticky"><p class="eyebrow">J'+esc(g.round_no)+' · '+esc(g.played_on?frDay(g.played_on):t('Date inconnue'))+' · '+esc(t(g.verified?'Feuille validée':'Feuille non validée'))+'</p>'+matchHero(g)+pline+tabs+'</div>';
+ const rows=g.verified?matchRows(g):[];
+ const noSheet='<div class="notice">'+esc(t('Feuille individuelle non validée. Les statistiques des joueurs ne sont pas affichées'))+'.</div>';
+ let body='';
+ if(state.gview==='summary')body=summaryView(g,m,ps);
+ else if(state.gview==='sheet')body=g.verified?sheetView(g,rows):noSheet;
+ else if(state.gview==='analysis')body=analysisView(g,m,rows,ps);
+ else body=g.verified?leadersView(g,rows):noSheet;
+ return {lead,body:body+(state.qp&&g.verified?quickPlayer(g,m,rows):'')};
+}
+function summaryView(g,m,ps){
+ let facts='';
+ if(ps){
+  const bg=ps.biggest.length?'<li>'+esc(t('Plus grand écart sur une période'))+' : '+ps.biggest.map(x=>'<span>\u2066<b>+'+Math.abs(x.diff)+'</b> '+esc(x.team)+' ('+esc(x.label)+')\u2069</span>').join(' · ')+'</li>':'';
+  const cum='<li>'+esc(t('Écart cumulé en fin de période'))+' ('+esc(g.home_team)+') : '+ps.periods.map(p=>'\u2066'+p.label+' '+sgn(p.cum)+'\u2069').join(' · ')+'</li>';
+  facts='<ul class="match-facts">'+bg+(ps.complete?cum:'<li>'+esc(t('Périodes incomplètes : la courbe du score est masquée.'))+'</li>')+'</ul>';
+ }
+ const ptable=ps?'<div class="table-wrap"><table class="period-table" dir="ltr"><thead><tr><th></th>'+ps.periods.map(p=>'<th>'+esc(p.label)+'</th>').join('')+'<th>'+esc(t('Total'))+'</th></tr></thead><tbody>'+[[g.home_team,'home',g.home_score],[g.away_team,'away',g.away_score]].map(([c,k,tot])=>'<tr><th scope="row">'+esc(c)+'</th>'+ps.periods.map(p=>'<td'+((k==='home'?p.diff>0:p.diff<0)?' class="won"':'')+'>'+p[k]+'</td>').join('')+'<td><b>'+esc(tot)+'</b></td></tr>').join('')+'</tbody></table></div>':'';
+ return panel('Résumé',motm(g)+recapBlock(g,m)+ptable+facts)+(ps?.complete?gameCharts(g):'');
+}
+function qpBtn(r){return '<button type="button" class="link-btn" data-qp="'+esc(r.player_id)+'">'+esc(r.name)+'</button>'}
+function sheetView(g,rows){
+ const full=!!state.sfull,sort=['points','jersey','starters'].includes(state.ssort)?state.ssort:'points';
+ const tools='<div class="sheet-tools"><span>'+esc(t('Trier'))+' :</span>'+[['points','Points'],['jersey','Numéro'],['starters','Titulaires']].map(([k,l])=>'<button type="button" class="chip-btn'+(k===sort?' on':'')+'" data-ssort="'+k+'" aria-pressed="'+(k===sort)+'">'+esc(t(l))+'</button>').join('')+'<button type="button" class="chip-btn'+(full?' on':'')+'" data-sfull="1" aria-pressed="'+full+'">'+esc(t(full?'Vue compacte':'Toutes les colonnes'))+'</button></div>';
+ const mm=(a,b)=>finite(a)&&finite(b)?a+'/'+b:'—',v=x=>x??'—';
+ const head=['#','Joueur','MIN','PTS','REB','PD','ÉVAL',...(full?['2 PTS','3 PTS','LF','RO','RD','INT','CTR','FTE','BP','+/-']:[])];
+ const tbl=c=>{const rs=sortSheet(rows.filter(r=>r.team_code===c),sort);return '<div class="table-wrap"><table class="sheet-table"><thead><tr>'+head.map(h=>'<th>'+esc(t(h))+'</th>').join('')+'</tr></thead><tbody>'+rs.map(r=>{const dnp=r.played===false;return '<tr'+(dnp?' class="dnp"':'')+'><td>'+esc(r.jersey??'')+'</td><td class="name">'+(r.starter?'<abbr title="'+esc(t('Titulaire'))+'">★</abbr> ':'')+qpBtn(r)+'</td>'+(dnp?'<td colspan="'+(head.length-2)+'">'+esc(t('N’est pas entré en jeu'))+'</td>':'<td>'+time(r.seconds_played)+'</td><td>'+v(r.points)+'</td><td>'+v(add(r.off_rebounds,r.def_rebounds))+'</td><td>'+v(r.assists)+'</td><td>'+v(r.efficiency)+'</td>'+(full?'<td>'+mm(r.fg2_made,r.fg2_attempted)+'</td><td>'+mm(r.fg3_made,r.fg3_attempted)+'</td><td>'+mm(r.ft_made,r.ft_attempted)+'</td><td>'+v(r.off_rebounds)+'</td><td>'+v(r.def_rebounds)+'</td><td>'+v(r.steals)+'</td><td>'+v(r.blocks)+'</td><td>'+v(r.fouls)+'</td><td>'+v(r.turnovers)+'</td><td>'+v(r.plus_minus)+'</td>':''))+'</tr>'}).join('')+'</tbody></table></div>'};
+ return tools+[g.home_team,g.away_team].map(c=>'<section class="panel"><h2>'+crest(c,'xs')+' '+esc(c)+'</h2>'+tbl(c)+'</section>').join('')+'<p class="muted">'+esc(t('★ titulaire. Les joueurs non entrés ne comptent pas dans les moyennes.'))+'</p>';
+}
+function analysisView(g,m,rows,ps){
+ const tr=m.trs.filter(r=>r.match_id===g.id),ts=tr.map(r=>({name:r.team_code,...stats([r])}));
+ let out=ts.length===2?panel('Statistiques collectives',compare(ts[0],ts[1])):'';
+ if(tr.length===2){
+  const vol=(r,o)=>[[t('Tirs à 2 pts'),mmPct(r.fg2_made,r.fg2_attempted)],[t('Tirs à 3 pts'),mmPct(r.fg3_made,r.fg3_attempted)],[t('Lancers francs'),mmPct(r.ft_made,r.ft_attempted)],[t('Rebonds offensifs'),(r.off_rebounds??'—')+(safeRatio(r.off_rebounds,add(r.off_rebounds,o.def_rebounds))!=null?' ('+Math.round(100*safeRatio(r.off_rebounds,add(r.off_rebounds,o.def_rebounds)))+' %)':'')],[t('Passes décisives'),r.assists??'—'],[t('Balles perdues'),r.turnovers??'—']];
+  const [h,a]=[tr.find(r=>r.team_code===g.home_team),tr.find(r=>r.team_code===g.away_team)];
+  if(h&&a){const vh=vol(h,a),va=vol(a,h);out+=panel('Volumes du match','<div class="table-wrap"><table class="vol-table"><thead><tr><th></th><th>'+esc(g.home_team)+'</th><th>'+esc(g.away_team)+'</th></tr></thead><tbody>'+vh.map((x,i)=>'<tr><th scope="row">'+esc(x[0])+'</th><td dir="ltr">'+esc(x[1])+'</td><td dir="ltr">'+esc(va[i][1])+'</td></tr>').join('')+'</tbody></table></div><p class="muted">'+esc(t('Volume d’abord, pourcentage ensuite. Taux de rebond offensif : RO ÷ (RO + RD adverses).'))+'</p>')}
+ }
+ if(g.verified){
+  const cards=[[g.home_team,g.home_score],[g.away_team,g.away_score]].map(([c,tot])=>{const b=benchPoints(rows.filter(r=>r.team_code===c),tot);return '<div class="kpi"><small>'+esc(c)+'</small><strong>'+(b?b.bench+' <span>pts</span>':'—')+'</strong><span>'+(b?esc(Math.round(1000*b.share)/10+' % '+t('du total')):esc(t('Indisponible : titulaires ou total non vérifiés')))+'</span></div>'}).join('');
+  out+=panel('Points des remplaçants','<div class="home-leaders">'+cards+'</div><p class="muted">'+esc(t('Points des joueurs entrés sans être titulaires, sur tout le match. Ne mesure ni une rotation ni l’efficacité d’un cinq.'))+'</p>');
+ }
+ return out||panel('Analyse','<p class="muted">'+esc(t('Statistiques collectives indisponibles pour ce match.'))+'</p>');
+}
+function mmPct(a,b){return finite(a)&&finite(b)?a+'/'+b+(b>0?' ('+Math.round(100*a/b)+' %)':''):'—'}
+function leadersView(g,rows){
+ const cat=LCATS.some(([k])=>k===state.lcat)?state.lcat:'pts',team=[g.home_team,g.away_team].includes(state.lteam)?state.lteam:'all';
+ const lb=matchLeaders(rows,cat,team),unit=LCATS.find(([k])=>k===cat)[1];
+ const chips='<div class="sheet-tools" role="group" aria-label="'+esc(t('Catégorie'))+'">'+LCATS.map(([k,l])=>'<button type="button" class="chip-btn'+(k===cat?' on':'')+'" data-lcat="'+k+'" aria-pressed="'+(k===cat)+'">'+esc(t(l))+'</button>').join('')+'</div>';
+ const teams='<div class="sheet-tools" role="group" aria-label="'+esc(t('Équipe'))+'">'+[['all','Les deux clubs'],[g.home_team,g.home_team],[g.away_team,g.away_team]].map(([k,l])=>'<button type="button" class="chip-btn'+(k===team?' on':'')+'" data-lteam="'+esc(k)+'" aria-pressed="'+(k===team)+'">'+esc(t(l))+'</button>').join('')+'</div>';
+ const top=lb.top.map(r=>'<div class="ld-top" style="--club:'+clubColor(r.team_code)+'">'+crest(r.team_code,'sm')+'<div>'+qpBtn(r)+'<small>'+esc(r.team_code)+(r.jersey!=null?' · n° '+esc(r.jersey):'')+(r.starter?' · '+esc(t('titulaire')):'')+' · '+time(r.seconds_played)+' min</small></div><strong dir="ltr">'+esc(r.value)+' <small>'+esc(t(unit))+'</small></strong></div>').join('');
+ const rest=lb.rows.filter(r=>r.rank>1).slice(0,9).map(r=>'<li><span class="rk">'+r.rank+'</span>'+qpBtn(r)+' <small>'+esc(r.team_code)+'</small><b dir="ltr">'+esc(r.value)+'</b></li>').join('');
+ const empty=!lb.rows.length?'<p class="muted">'+esc(t('Donnée absente de la feuille pour ce match.'))+'</p>':!lb.top.length?'<p class="muted">'+esc(t('Aucun joueur au-dessus de zéro : pas de leader dans cette catégorie.'))+'</p>':'';
+ return chips+teams+panel(t('Leaders du match')+' · '+t(unit),empty+top+(rest?'<ol class="ld-list">'+rest+'</ol>':'')+'<p class="muted">'+esc(t('Ex æquo au même rang. Le MVP des fans est un vote distinct.'))+'</p>');
+}
+function quickPlayer(g,m,rows){
+ const r=rows.find(x=>String(x.player_id)===String(state.qp));if(!r)return '';
+ const season=r.linked?m.players.find(p=>p.key===r.key):null;
+ const cols=[['MIN',x=>x.seconds_played!=null?time(x.seconds_played):'—',p=>p.seconds_played!=null?time(p.seconds_played):'—'],['PTS',x=>x.points,p=>fmt(p.points)],['REB',x=>add(x.off_rebounds,x.def_rebounds),p=>fmt(p.reb)],['RO',x=>x.off_rebounds,p=>fmt(p.off_rebounds)],['PD',x=>x.assists,p=>fmt(p.assists)],['ÉVAL',x=>x.efficiency,p=>fmt(p.efficiency)]];
+ const tbl='<div class="table-wrap"><table class="qp-table"><thead><tr><th></th>'+cols.map(c=>'<th>'+esc(t(c[0]))+'</th>').join('')+'</tr></thead><tbody><tr><th scope="row">'+esc(t('Ce match'))+'</th>'+cols.map(c=>'<td>'+esc(c[1](r)??'—')+'</td>').join('')+'</tr>'+(season?'<tr><th scope="row">'+esc(t('Saison'))+'</th>'+cols.map(c=>'<td>'+esc(c[2](season)??'—')+'</td>').join('')+'</tr>':'')+'</tbody></table></div>';
+ const note=season?esc(t('Saison')+' : '+season.games+' '+t(season.games>1?'matchs':'match')+', '+t('moyenne par match sur feuilles validées.')):esc(t('Identité du joueur en cours de vérification : seule la ligne de ce match est affichée.'));
+ return '<div class="qp-backdrop" data-qp-close="1"></div><section class="qp-sheet" role="dialog" aria-modal="true" aria-labelledby="qp-title"><div class="qp-head">'+crest(r.team_code,'sm')+'<div><h2 id="qp-title">'+esc(r.name)+'</h2><small>'+esc(r.team_code)+(r.jersey!=null?' · n° '+esc(r.jersey):'')+'</small></div><button type="button" class="secondary qp-close" data-qp-close="1" aria-label="'+esc(t('Fermer'))+'">✕</button></div><p class="qp-score" dir="ltr">'+esc(g.home_team)+' <b>'+esc(g.home_score)+'–'+esc(g.away_score)+'</b> '+esc(g.away_team)+' · J'+esc(g.round_no)+'</p>'+tbl+'<p class="muted">'+note+'</p>'+(season?'<div class="qp-actions"><button type="button" class="secondary" data-qp-full="'+esc(season.key)+'">'+esc(t('Journal des matchs'))+'</button><button type="button" data-qp-full="'+esc(season.key)+'">'+esc(t('Fiche complète'))+'</button></div>':'')+'</section>';
+}
+let qpReturn=null;
+document.addEventListener('click',e=>{if(!data||tab!=='game')return;
+ const v=e.target.closest('[data-gview]'),lc=e.target.closest('[data-lcat]'),lt=e.target.closest('[data-lteam]'),ss=e.target.closest('[data-ssort]'),sf=e.target.closest('[data-sfull]'),qo=e.target.closest('[data-qp]'),qc=e.target.closest('[data-qp-close]'),qf=e.target.closest('[data-qp-full]');
+ if(v){state.gview=v.dataset.gview;state.qp='';render();return}
+ if(lc){state.lcat=lc.dataset.lcat;render();return}
+ if(lt){state.lteam=lt.dataset.lteam;render();return}
+ if(ss){state.ssort=ss.dataset.ssort;render();return}
+ if(sf){state.sfull=state.sfull?'':'1';render();return}
+ if(qo){qpReturn={id:qo.dataset.qp,y:scrollY};state.qp=qo.dataset.qp;render();scrollTo(0,qpReturn.y);document.querySelector('.qp-close')?.focus();return}
+ if(qc){closeQuickPlayer();return}
+ if(qf){state.qp='';tab='player';state.player=qf.dataset.qpFull;render();scrollTo(0,0)}});
+// Fermer la fiche rapide restaure la vue, le filtre, la position et le focus.
+function closeQuickPlayer(){const back=qpReturn;state.qp='';render();if(back){scrollTo(0,back.y);document.querySelector('[data-qp="'+CSS.escape(back.id)+'"]')?.focus({preventScroll:true})}qpReturn=null}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.qp&&document.querySelector('.qp-sheet')){e.preventDefault();closeQuickPlayer()}});
 function gameCharts(g){
  const q=(g.periods??[]).filter(p=>Array.isArray(p)&&finite(p[0],p[1]));
  if(q.length<2)return '';
@@ -847,8 +934,8 @@ function statsScreen(m){
 }
 // Liens partagés : l'adresse garde l'écran et ses réglages (comparateur, seuil, affiche visée).
 // Un changement d'écran (onglet, match, joueur, vue) crée une entrée d'historique ; un réglage local la remplace.
-const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fixture','gameView','gameRound','game'];
-const screenKey=()=>[tab,state.gameView,state.game,state.player,state.fixture].join('|');
+const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fixture','gameView','gameRound','game','gview','lcat','lteam','ssort','qp'];
+const screenKey=()=>[tab,state.gameView,state.game,state.gview,state.qp,state.player,state.fixture].join('|');
 let lastScreen=null,fromHistory=false;
 function saveHash(){try{const q=new URLSearchParams({tab});for(const k of hashKeys)if(state[k])q.set(k,state[k]);const url='#'+q,sk=screenKey();
  if(url===location.hash){lastScreen=sk;return}
@@ -961,21 +1048,13 @@ function render(){
    filters+=field('game','Match',choose('game',gs.map(g=>opt(g.id,'J'+g.round_no+' · '+g.home_team+' – '+g.away_team+' · '+g.home_score+'–'+g.away_score))));
    const g=gs.find(x=>String(x.id)===state.game);
    if(!g)body=panel('Box score','Aucun match.');
-   else{
-    lead='<button type="button" class="secondary back-board" data-board="'+esc(g.round_no)+'">'+(lang==='ar'?'→':'←')+' '+esc(t('Tous les matchs'))+'</button>'+panel('J'+g.round_no+' · '+(g.played_on??'Date inconnue'),matchHero(g)+motm(g)+recapBlock(g,m)+table(['Quart-temps',...((g.periods??[]).map((_,i)=>i<4?'Q'+(i+1):'OT'+(i-3)))],[[g.home_team,...(g.periods??[]).map(q=>q[0])],[g.away_team,...(g.periods??[]).map(q=>q[1])]]));
-    if(!g.verified)body+='<div class="notice">Feuille individuelle non validée. Les statistiques des joueurs ne sont pas affichées.</div>';
-    else for(const t of [g.home_team,g.away_team]){
-      const links=new Map(data.links.map(l=>[l.player_id,l]));
-      const rows=data.playerStats.filter(r=>r.match_id===g.id&&r.team_code===t).sort((a,b)=>(b.points??-1)-(a.points??-1));
-      body+=panel(t+' · Box score',table(['#','Joueur','MIN','PTS','REB','AST','STL','BLK','TOV','FG','3P','LF','+/-','EFF'],rows.map(r=>[r.jersey,(r.starter?'★ ':'')+(links.get(r.player_id)?.canonical_name??r.source_name),r.played?time(r.seconds_played):'DNP',r.points??'—',add(r.off_rebounds,r.def_rebounds)??'—',r.assists??'—',r.steals??'—',r.blocks??'—',r.turnovers??'—',r.played?add(r.fg2_made,r.fg3_made)+'/'+add(r.fg2_attempted,r.fg3_attempted):'—',r.played?r.fg3_made+'/'+r.fg3_attempted:'—',r.played?r.ft_made+'/'+r.ft_attempted:'—',r.plus_minus??'—',r.efficiency??'—'])));
-    }
-    body+=gameCharts(g);
-    const ts=m.trs.filter(r=>r.match_id===g.id).map(r=>({name:r.team_code,...stats([r])}));
-    if(ts.length===2)body+=panel('Statistiques collectives',compare(ts[0],ts[1]));
-   }
+   else{const x=matchScreen(g,m);lead=x.lead;body=x.body}
  }
  saveHash();
- $('filters').innerHTML=filters;$('content').innerHTML=adSlot('top')+lead+(tab==='collective'?proScreen(m)+body:body+proScreen(m))+advancedScreen(m);
+ $('filters').innerHTML=filters;// Fiche match : les panneaux pro du match (Four Factors, stats avancées) vont dans la vue Analyse.
+ const proHere=!(tab==='game'&&state.gameView==='detail'&&state.gview!=='analysis');
+ $('content').innerHTML=adSlot('top')+lead+(tab==='collective'?proScreen(m)+body:body+(proHere?proScreen(m):''))+(proHere?advancedScreen(m):'');
+ const hd=document.querySelector('header');if(hd)document.documentElement.style.setProperty('--hdr',hd.offsetHeight+'px');
  const rs=document.querySelector('.round-strip'),on=rs?.querySelector('.on');if(rs&&on)rs.scrollLeft=on.offsetLeft-(rs.clientWidth-on.offsetWidth)/2-rs.offsetLeft;
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(data){if(b.dataset.tab==='game'&&tab==='game')state.gameView='board';tab=b.dataset.tab;state.opponent='';state.opponent2='';state.fixture='';render()}}));
