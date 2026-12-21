@@ -12,7 +12,7 @@ import {project, phi} from '../public/projection.js';
 import {chronological, splitTeamRows} from '../public/standings.js';
 import {AR, EN, translateText, setTeamCodes} from '../public/i18n.js';
 import {UI} from '../public/i18n-ui.js';
-import {renderBody, localized} from '../public/news.js';
+import {renderBody, localized, crestCols} from '../public/news.js';
 import {chartHtml} from '../public/newscharts.js';
 import {matchFacts, storyline, keyFactor, storyAngle, writeAnalysis, matchCharts, sparkline} from '../public/matchstory.js';
 import {roundFacts, writeRoundAnalysis, roundCharts, roundHeadline} from '../public/roundstory.js';
@@ -1271,6 +1271,7 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.ok(renderBody(block({type: 'scatter', title: 'S', x: 'x', y: 'y', points: [['AAA', 1, 2], ['BBB', -1, 0]]}), 'fr', lo).split('<image ').length === 2);
   for (const bad of ['{', 'null', '{"type":"constructor","title":"x"}', '{"type":"bars","title":"x","rows":[["A","9"]]}', '{"type":"parts","title":"x","series":["A"],"rows":[["A",[-1]]]}'])
     assert.ok(chartHtml(bad).startsWith('<p class="notice">'), bad);
+  assert.deepEqual([1, 4, 6, 7, 9, 12].map(crestCols), [1, 4, 6, 4, 5, 6]);
   const html = renderBody('## Titre <b>\n\nPara **gras** et *ital* <script>x</script>\n\n- a\n- [lien](https://exemple.org) [js](javascript:alert(1))\n\n> citation');
   assert.ok(html.includes('<h3>Titre &lt;b&gt;</h3>')); assert.ok(html.includes('<strong>gras</strong>')); assert.ok(html.includes('<em>ital</em>'));
   assert.ok(!html.includes('<script>')); assert.ok(html.includes('href="https://exemple.org/"')); assert.ok(!html.includes('javascript:'));
