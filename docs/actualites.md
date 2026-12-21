@@ -31,6 +31,10 @@ Un bloc commençant par une ligne ` ```graphique ` et finissant par ` ``` `, ave
 | `columns` | évolution match par match, positive ou négative | `series: [normal, mis en évidence]`, `rows: [[étiquette, valeur, 1 si mis en évidence, détail]]` |
 | `bars` | classement d'une valeur | `rows: [[nom, valeur]]`, `mark` |
 
+Une clé, un point ou un adversaire (`détail` de `columns`) qui est le sigle d'un club affiche son logo.
+
+Logos dans l'article : les clubs cochés (`team_codes`) ont leur logo en bandeau (sans image de couverture ni match lié) et devant leur sigle écrit en **gras**. L'aperçu de la rédaction ne charge pas les logos.
+
 Les chiffres viennent des feuilles de match ; le nombre de feuilles utilisées est indiqué dans l'article ou dans `note`.
 
 ## Liens dans le site

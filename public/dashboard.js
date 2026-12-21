@@ -10,7 +10,7 @@ import {chronological,splitTeamRows} from './standings.js';
 import {project} from './projection.js';
 import {shareCard} from './share.js';
 import {t,L as pick,lang,initLang,setLang,locale,setTeamCodes,translateDocument,translateText} from './i18n.js';
-import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel,logoImg} from './profiles.js';
+import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel,logoImg,teamLogo} from './profiles.js';
 import {hero,crest,medal,clubColor,against,CLUB_COLORS} from './visual.js';
 import {recap,records,teamRecords,preview} from './insights.js';
 import {adsConfig,adSlot,fillAds,loadAnalytics} from './ads.js';
@@ -1602,7 +1602,7 @@ $('login-back').addEventListener('click',()=>{if(data&&access==='public'){$('log
 document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g&&data){e.preventDefault();tab=g.dataset.goto;state.article='';render();scrollTo(0,0)}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login],[data-nav-login]')){closeMenus();$('login-error').textContent='';showLogin()}});
 // Actualités : contexte de rendu (matchs, blasons, scores masqués) et clics propres à la rubrique.
-function newsCtx(){return {state,matches:data?.matches??[],teamName,crest,hideScores,charts:id=>{const f=factsOf(id);return f?matchCharts(f,{color:pairColor,lang}):''},spark:id=>sparkline(factsOf(id),pairColor),recapCharts:no=>roundCharts(roundRecap(no),{color:c=>clubColor(c),lang})}}
+function newsCtx(){return {state,matches:data?.matches??[],teamName,crest,logo:teamLogo,hideScores,charts:id=>{const f=factsOf(id);return f?matchCharts(f,{color:pairColor,lang}):''},spark:id=>sparkline(factsOf(id),pairColor),recapCharts:no=>roundCharts(roundRecap(no),{color:c=>clubColor(c),lang})}}
 // Analyses de matchs : faits et textes calculés une fois par jeu de données (feuilles validées uniquement).
 const pairColor=(c,o)=>o&&clubColor(c)===clubColor(o)?against(o):clubColor(c);
 let storyData=null,storyFacts=new Map(),storyText=new Map();

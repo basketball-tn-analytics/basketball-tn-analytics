@@ -1265,6 +1265,10 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.ok(chartHtml(JSON.stringify({type: 'columns', title: 'C', series: ['A', 'B'], rows: [['J1', 4], ['J2', -11, 1, '<i>']]}), 'en').includes('−11'));
   assert.ok(chartHtml(JSON.stringify({type: 'scatter', title: 'S', x: 'x', y: 'y', mark: ['A'], points: [['A', 1, 2], ['B', -1, 0]]})).includes('<svg'));
   assert.ok(!chartHtml(JSON.stringify({type: 'tiles', title: 'K', items: [{value: '<img src=x>', label: 'l'}]})).includes('<img'));
+  // Logos : seulement les clubs de l'article, dans le gras et les graphiques ; rien sans logo publié.
+  const lo = {teams: ['AAA', 'BBB'], logo: c => c === 'AAA' ? 'https://exemple.org/a.png' : '', crest: c => '<i>' + c + '</i>'};
+  assert.equal(renderBody('**AAA – BBB – CCC** AAA', 'fr', lo), '<p><strong><span class="nw-club-tag"><i>AAA</i>AAA</span> – BBB – CCC</strong> AAA</p>');
+  assert.ok(renderBody(block({type: 'scatter', title: 'S', x: 'x', y: 'y', points: [['AAA', 1, 2], ['BBB', -1, 0]]}), 'fr', lo).split('<image ').length === 2);
   for (const bad of ['{', 'null', '{"type":"constructor","title":"x"}', '{"type":"bars","title":"x","rows":[["A","9"]]}', '{"type":"parts","title":"x","series":["A"],"rows":[["A",[-1]]]}'])
     assert.ok(chartHtml(bad).startsWith('<p class="notice">'), bad);
   const html = renderBody('## Titre <b>\n\nPara **gras** et *ital* <script>x</script>\n\n- a\n- [lien](https://exemple.org) [js](javascript:alert(1))\n\n> citation');
