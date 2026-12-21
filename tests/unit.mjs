@@ -1343,4 +1343,75 @@ test('langues : modèles de l’interface complets et textes construits traduits
   n++;
 }
 
+// ---- Bêta privée : code testeur et avis ----
+{
+  const beta = require('../api/_lib/beta.js');
+  const betaHandle = require('../api/beta.js').handle;
+  const env = {PUBLIC_ACCESS: '1', BETA_CODE: 'Testeur2027'};
+  const fp = beta.fingerprint('Testeur2027');
+  const withCookie = c => ({headers: {cookie: 'autre=1; btn_beta=' + c}});
+  assert.equal(beta.admitted({headers: {}}, env), false);
+  assert.equal(beta.admitted(withCookie(fp), env), true);
+  assert.equal(beta.admitted(withCookie('x'.repeat(40)), env), false);
+  assert.equal(beta.admitted({headers: {}}, {PUBLIC_ACCESS: '1'}), true, 'sans code : public ouvert');
+  assert.equal(beta.required({BETA_CODE: 'Testeur2027'}), false, 'code sans PUBLIC_ACCESS : rien à demander');
+  assert.equal(beta.enabled({BETA_FEEDBACK: '1'}), true);
+  assert.equal(beta.enabled({BETA_CODE: 'abc'}), false, 'code trop court ignoré');
+  assert.ok(!fp.includes('Testeur2027') && fp.length === 40, 'le cookie ne contient pas le code');
+  const ok = beta.enter({code: ' testeur2027 '}, env);
+  assert.equal(ok[0], 200); assert.match(ok[2], /^btn_beta=[0-9a-f]{40}; Path=\/; Max-Age=\d+; HttpOnly; Secure; SameSite=Lax$/);
+  assert.equal(beta.enter({code: 'faux'}, env)[0], 401);
+  assert.equal(beta.enter({code: 'x'}, {})[0], 409);
+  assert.match(beta.leave()[2], /Max-Age=0/);
+
+  const store = memoryStore({matches: [], playerStats: [], teams: []});
+  const deps = {store, salt: 'sel', env, delay: 0,
+    access: async req => req.headers.authorization === 'Basic pro' ? {level: 'pro'} : beta.admitted(req, env) ? {level: 'public'} : {error: [401, 'Code testeur requis']},
+    guard: async req => req.headers.authorization === 'Basic admin' ? null : [401, 'Mot de passe administrateur requis']};
+  const call = (method, body, headers = {}, url = '/api/beta') => betaHandle(deps, {method, url, headers, body}, Date.parse('2026-12-21T10:00:00Z'));
+  assert.deepEqual((await call('GET'))[1], {beta: true, required: true, admitted: false});
+  assert.deepEqual((await call('GET', null, {cookie: 'btn_beta=' + fp}))[1], {beta: true, required: true, admitted: true});
+  assert.equal((await call('POST', {action: 'enter', code: 'faux'}))[0], 401);
+  assert.equal((await call('POST', {action: 'feedback', kind: 'bug', message: 'Le score est faux'}))[0], 401, 'avis : code testeur requis');
+  assert.equal((await call('POST', {action: 'feedback', kind: 'bug', message: 'abc'}, {cookie: 'btn_beta=' + fp}))[0], 400);
+  assert.equal((await call('POST', {action: 'feedback', kind: 'spam', message: 'Bonjour à tous'}, {cookie: 'btn_beta=' + fp}))[0], 400);
+  const sent = await call('POST', {action: 'feedback', kind: 'donnee', message: '  Fiche JSK : score J12 faux \u0007 ', contact: 'a@b.tn', page: 'Clubs · /#tab=team', lang: 'ar'}, {cookie: 'btn_beta=' + fp, 'user-agent': 'Test', 'x-forwarded-for': '1.2.3.4'});
+  assert.equal(sent[0], 200);
+  const row = store.tables.beta_feedback[0];
+  assert.equal(row.message, 'Fiche JSK : score J12 faux'); assert.equal(row.level, 'public'); assert.equal(row.status, 'nouveau'); assert.equal(row.lang, 'ar');
+  assert.ok(!JSON.stringify(row).includes('1.2.3.4'), 'adresse IP jamais enregistrée');
+  for (let i = 1; i < beta.DAILY_CAP; i++) await call('POST', {action: 'feedback', kind: 'idee', message: 'Idée numéro ' + i}, {authorization: 'Basic pro', 'x-forwarded-for': '1.2.3.4'});
+  assert.equal((await call('POST', {action: 'feedback', kind: 'idee', message: 'Encore une idée'}, {authorization: 'Basic pro', 'x-forwarded-for': '1.2.3.4'}))[0], 429, 'plafond quotidien');
+  assert.equal((await call('POST', {action: 'feedback', kind: 'idee', message: 'Autre connexion'}, {authorization: 'Basic pro', 'x-forwarded-for': '5.6.7.8'}))[0], 200);
+  assert.equal((await call('GET', null, {}, '/api/beta?feedback=1'))[0], 401, 'liste réservée à l’administration');
+  const listed = await call('GET', null, {authorization: 'Basic admin'}, '/api/beta?feedback=1');
+  assert.equal(listed[1].feedback.length, beta.DAILY_CAP + 1); assert.ok(!('ip_hash' in listed[1].feedback[0]));
+  assert.equal((await call('POST', {action: 'feedback-status', id: row.id, status: 'traite'}))[0], 401);
+  assert.equal((await call('POST', {action: 'feedback-status', id: row.id, status: 'traite'}, {authorization: 'Basic admin'}))[0], 200);
+  assert.equal(store.tables.beta_feedback[0].status, 'traite'); assert.equal(store.tables.beta_feedback[0].message, 'Fiche JSK : score J12 faux');
+  assert.equal((await call('POST', {action: 'feedback-status', id: row.id, status: 'archive'}, {authorization: 'Basic admin'}))[0], 400);
+  assert.equal((await call('POST', {action: 'feedback-status', id: '00000000-0000-4000-8000-000000000000', status: 'vu'}, {authorization: 'Basic admin'}))[0], 404);
+
+  // Accès serveur : avec BETA_CODE, le public sans cookie est refusé, le pro passe, et rien n'est mis en cache CDN.
+  const sb = require('../api/_lib/supabase.js');
+  const saved = {...process.env};
+  Object.assign(process.env, {SUPABASE_URL: 'https://exemple.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_x', DASHBOARD_PASSWORD: 'pw', PUBLIC_ACCESS: '1', BETA_CODE: 'Testeur2027'});
+  assert.deepEqual(await sb.access({method: 'GET', headers: {}}), {error: [401, 'Code testeur requis']});
+  assert.deepEqual(await sb.access({method: 'GET', headers: {cookie: 'btn_beta=' + fp}}), {level: 'public'});
+  assert.equal((await sb.access({method: 'GET', headers: {authorization: 'Basic ' + Buffer.from('basketball:pw').toString('base64')}})).level, 'pro');
+  const hdr = {}; sb.cacheHeaders({setHeader: (k, v) => { hdr[k] = v; }}, 'public');
+  assert.equal(hdr['Cache-Control'], 'private, no-store'); assert.equal(hdr.Vary, 'Authorization, Cookie');
+  delete process.env.BETA_CODE;
+  assert.deepEqual(await sb.access({method: 'GET', headers: {}}), {level: 'public'});
+  sb.cacheHeaders({setHeader: (k, v) => { hdr[k] = v; }}, 'public');
+  assert.match(hdr['Cache-Control'], /s-maxage/); assert.equal(hdr.Vary, 'Authorization');
+  for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+  Object.assign(process.env, saved);
+
+  const {filterFeedback} = await import('../public/avis.js');
+  const fb = [{status: 'nouveau', kind: 'bug'}, {status: 'vu', kind: 'idee'}, {status: 'traite', kind: 'bug'}];
+  assert.equal(filterFeedback(fb, 'ouverts', '').length, 2); assert.equal(filterFeedback(fb, 'tous', 'bug').length, 2); assert.equal(filterFeedback(fb, 'traite', '').length, 1);
+  n++;
+}
+
 console.log(`${n} tests unitaires OK`);

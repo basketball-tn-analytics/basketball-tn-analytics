@@ -11,14 +11,18 @@ function equal(a, b) { const x = Buffer.from(a), y = Buffer.from(b); return x.le
 //   Tant que ADMIN_PASSWORD n'est pas défini, l'ancien mot de passe sert encore, mais seulement par l'entrée d'administration ;
 // - 'pro' : mot de passe de l'espace pro (Basic basketball:<DASHBOARD_PASSWORD>), tous les onglets, aucun droit d'écriture ;
 // - 'club' : compte d'une organisation abonnée (Bearer, jeton Supabase Auth), avec sa formule ;
-// - 'public' : sans en-tête Authorization, seulement si PUBLIC_ACCESS=1.
+// - 'public' : sans en-tête Authorization, seulement si PUBLIC_ACCESS=1 (et, si BETA_CODE est défini, après le code testeur).
 // Renvoie {level, account?} ou {error:[statut, message]}.
 async function access(req, methods = ['GET']) {
   const {SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, DASHBOARD_PASSWORD, PUBLIC_ACCESS} = process.env;
   if (!methods.includes(req.method)) return {error: [405, 'Method not allowed']};
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return {error: [503, 'Configuration serveur manquante']};
   const header = req.headers.authorization || '';
-  if (!header) return PUBLIC_ACCESS === '1' ? {level: 'public'} : {error: [401, 'Mot de passe incorrect']};
+  if (!header) {
+    if (PUBLIC_ACCESS !== '1') return {error: [401, 'Mot de passe incorrect']};
+    // Bêta privée : avec BETA_CODE, l'espace public demande d'abord le code testeur (cookie posé par /api/beta).
+    return require('./beta.js').admitted(req) ? {level: 'public'} : {error: [401, 'Code testeur requis']};
+  }
   if (header.startsWith('Bearer ')) {
     const accounts = require('./accounts.js');
     let m = null;
@@ -43,9 +47,11 @@ async function guard(req, methods = ['GET']) {
 }
 
 // En-têtes de cache : le public est mis en cache par le CDN, le pro jamais.
+// Pendant une bêta privée (BETA_CODE), rien n'est mis en cache par le CDN : il servirait les données sans le code.
 function cacheHeaders(res, level) {
-  res.setHeader('Vary', 'Authorization');
-  res.setHeader('Cache-Control', level === 'public' ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' : 'private, no-store');
+  const beta = Boolean(require('./beta.js').code()), shared = level === 'public' && !beta;
+  res.setHeader('Vary', beta ? 'Authorization, Cookie' : 'Authorization');
+  res.setHeader('Cache-Control', shared ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' : 'private, no-store');
 }
 
 function reader() {
@@ -97,7 +103,7 @@ async function loadPlayerData() {
 
 // Stockage de l'espace fans (api/_lib/fans.js) et des fiches (api/_lib/profiles.js) : filtres d'égalité simples, upsert et suppression.
 // Seules écritures du dashboard : tables fan_* et fixtures, fiches et articles de l'espace administrateur.
-const WRITABLE = new Set(['organizations', 'memberships', 'fixtures', 'fan_mvp_votes', 'fan_team_votes', 'fan_predictions', 'team_profiles', 'player_profiles', 'profile_facts', 'news_articles']);
+const WRITABLE = new Set(['organizations', 'memberships', 'fixtures', 'fan_mvp_votes', 'fan_team_votes', 'fan_predictions', 'team_profiles', 'player_profiles', 'profile_facts', 'news_articles', 'beta_feedback']);
 function supabaseStore() {
   const {SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY} = process.env;
   const base = SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/';
@@ -114,6 +120,7 @@ function supabaseStore() {
     rows: (table, filter, select) => read(table, select, select.split(',')[0], where(filter)),
     upsert: (table, row, conflict) => write('POST', table, {on_conflict: conflict}, [row], 'resolution=merge-duplicates,return=minimal'),
     remove: (table, filter) => write('DELETE', table, where(filter), null, 'return=minimal'),
+    update: (table, filter, patch) => write('PATCH', table, where(filter), patch, 'return=minimal'),
     // Images des fiches : bucket public profile-images (écriture serveur uniquement).
     async putImage(path, buf, mime) {
       const root = SUPABASE_URL.replace(/\/$/, '') + '/storage/v1/object/';
