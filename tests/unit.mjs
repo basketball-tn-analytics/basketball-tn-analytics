@@ -13,6 +13,7 @@ import {chronological, splitTeamRows} from '../public/standings.js';
 import {AR, EN, translateText, setTeamCodes} from '../public/i18n.js';
 import {UI} from '../public/i18n-ui.js';
 import {renderBody, localized} from '../public/news.js';
+import {chartHtml} from '../public/newscharts.js';
 import {matchFacts, storyline, keyFactor, storyAngle, writeAnalysis, matchCharts, sparkline} from '../public/matchstory.js';
 import {roundFacts, writeRoundAnalysis, roundCharts, roundHeadline} from '../public/roundstory.js';
 import {competitionOf, seasonsOf, competitionOptions, teamsOf, normalizeScope} from '../public/competitions.js';
@@ -1256,6 +1257,16 @@ test('langues : modèles de l’interface complets et textes construits traduits
   [st] = await news.save(store, 'admin', {action: 'delete', id: row.id});
   assert.equal(st, 200); assert.equal(store.tables.news_articles.length, 0);
   // Mise en forme : HTML saisi échappé, liens https/http seulement.
+  // Graphiques d'article : rendus, échappés, et message plutôt qu'erreur si le bloc est invalide.
+  const block = o => '```graphique\n' + JSON.stringify(o) + '\n```';
+  const mixed = renderBody('Avant\n\n' + block({type: 'bars', title: 'T <b>', rows: [['AAA', 5], ['BBB', 3]]}) + '\n\n## Après', 'fr');
+  assert.ok(mixed.startsWith('<p>Avant</p><figure') && mixed.endsWith('<h3>Après</h3>') && mixed.includes('T &lt;b&gt;') && !mixed.includes('```'));
+  assert.ok(chartHtml(JSON.stringify({type: 'parts', title: 'P', signed: true, series: ['A', 'B'], rows: [['X', [5.2, 10.2]]]}), 'fr').includes('+15,4'));
+  assert.ok(chartHtml(JSON.stringify({type: 'columns', title: 'C', series: ['A', 'B'], rows: [['J1', 4], ['J2', -11, 1, '<i>']]}), 'en').includes('−11'));
+  assert.ok(chartHtml(JSON.stringify({type: 'scatter', title: 'S', x: 'x', y: 'y', mark: ['A'], points: [['A', 1, 2], ['B', -1, 0]]})).includes('<svg'));
+  assert.ok(!chartHtml(JSON.stringify({type: 'tiles', title: 'K', items: [{value: '<img src=x>', label: 'l'}]})).includes('<img'));
+  for (const bad of ['{', 'null', '{"type":"constructor","title":"x"}', '{"type":"bars","title":"x","rows":[["A","9"]]}', '{"type":"parts","title":"x","series":["A"],"rows":[["A",[-1]]]}'])
+    assert.ok(chartHtml(bad).startsWith('<p class="notice">'), bad);
   const html = renderBody('## Titre <b>\n\nPara **gras** et *ital* <script>x</script>\n\n- a\n- [lien](https://exemple.org) [js](javascript:alert(1))\n\n> citation');
   assert.ok(html.includes('<h3>Titre &lt;b&gt;</h3>')); assert.ok(html.includes('<strong>gras</strong>')); assert.ok(html.includes('<em>ital</em>'));
   assert.ok(!html.includes('<script>')); assert.ok(html.includes('href="https://exemple.org/"')); assert.ok(!html.includes('javascript:'));

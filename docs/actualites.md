@@ -19,6 +19,20 @@ Onglet public « Actualités » (`public/news.js`), page de rédaction `/redacti
 
 Sous-ensemble de Markdown, tout le reste est échappé : `## Titre`, `### Sous-titre`, listes `-` ou `1.`, citations `>`, `**gras**`, `*italique*`, `[lien](https://…)`.
 
+### Graphiques (analyses avancées)
+
+Un bloc commençant par une ligne ` ```graphique ` et finissant par ` ``` `, avec un objet JSON entre les deux (`public/newscharts.js`). À écrire dans chaque langue. Le bloc est échappé et contrôlé : un JSON invalide affiche un message, visible dans l'aperçu de la rédaction. Champs communs : `type`, `title` (obligatoires), `sub`, `note`.
+
+| `type` | Usage | Données |
+|---|---|---|
+| `tiles` | 1 à 4 chiffres clés | `items: [{value, label, note}]` |
+| `parts` | décomposition d'un total (3 parts max, valeurs positives) | `series: [noms]`, `rows: [[clé, [valeurs], total?]]`, `signed` |
+| `scatter` | profils de toutes les équipes, centrés sur zéro | `x`, `y`, `points: [[nom, x, y]]`, `mark: [noms]` |
+| `columns` | évolution match par match, positive ou négative | `series: [normal, mis en évidence]`, `rows: [[étiquette, valeur, 1 si mis en évidence, détail]]` |
+| `bars` | classement d'une valeur | `rows: [[nom, valeur]]`, `mark` |
+
+Les chiffres viennent des feuilles de match ; le nombre de feuilles utilisées est indiqué dans l'article ou dans `note`.
+
 ## Liens dans le site
 
 - Fiche match (vue Résumé) : « Analyses de ce match » si un article est lié au match.
