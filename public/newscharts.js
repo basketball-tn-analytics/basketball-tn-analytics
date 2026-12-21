@@ -37,7 +37,7 @@ function parts(c, l, o) {
   const total = r => r[1].reduce((a, b) => a + b, 0), max = Math.max(...rows.map(total));
   need(max > 0);
   return legend(names.map((n, i) => [COLORS[i], n])) + '<div class="nc-parts">' + rows.map(r => '<div class="nc-row">' + key(r[0], o) + '<div class="nc-stack">' +
-    r[1].map((v, i) => v ? '<i class="c' + i + '" style="width:' + pct(v / max * 100) + '" title="' + esc(r[0] + ' · ' + names[i] + ' : ' + num(v, l, c.signed)) + '">' + (v / max >= .2 ? ltr(num(v, l, c.signed)) : '') + '</i>' : '').join('') +
+    r[1].map((v, i) => v ? '<i class="c' + i + '" style="width:' + pct(v / max * 100) + '" title="' + esc(r[0] + ' · ' + names[i] + ' : ' + num(v, l, c.signed)) + '">' + (v / max >= .22 ? ltr(num(v, l, c.signed)) : '') + '</i>' : '').join('') +
     '</div><strong>' + ltr(num(r[2] ?? total(r), l, c.signed)) + '</strong></div>').join('') + '</div>' + table([c.key ?? '', ...names], rows.map(r => [r[0], ...r[1]]), l);
 }
 function bars(c, l, o) {
@@ -57,17 +57,17 @@ function columns(c, l, o) {
   need(span > 0);
   const y = v => top + (hi - v) / span * (H - top - bot), step = (W - L) / rows.length, bw = Math.min(24, step - 3), r = Math.min(3, bw / 2);
   const tick = span > 60 ? 20 : span > 24 ? 10 : span > 10 ? 5 : 2;
-  let s = '';
+  let s = '', vals = '';
   for (let v = Math.ceil(lo / tick) * tick; v <= hi; v += tick) s += '<line x1="' + L + '" x2="' + W + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" class="' + (v ? 'grid' : 'zero') + '"/><text x="' + (L - 5) + '" y="' + (y(v) + 3.5).toFixed(1) + '" text-anchor="end">' + num(v, l, true) + '</text>';
   rows.forEach((d, i) => {
     const x = L + i * step + (step - bw) / 2, y0 = y(0), y1 = y(d[1]), h = Math.abs(y1 - y0), k = Math.min(r, h), up = d[1] >= 0 ? 1 : -1, on = !!d[2];
     const tip = d[0] + ' · ' + (d[3] ? d[3] + ' · ' : '') + num(d[1], l, true);
     s += '<g><title>' + esc(tip) + '</title><rect x="' + (L + i * step).toFixed(1) + '" y="' + top + '" width="' + step.toFixed(1) + '" height="' + (H - top - bot) + '" fill="transparent"/>' +
       (h ? '<path fill="' + COLORS[on ? 1 : 0] + '" d="M' + x.toFixed(1) + ' ' + y0.toFixed(1) + 'V' + (y1 + up * k).toFixed(1) + 'q0 ' + (-up * k) + ' ' + k + ' ' + (-up * k) + 'h' + (bw - 2 * k).toFixed(1) + 'q' + k + ' 0 ' + k + ' ' + (up * k) + 'V' + y0.toFixed(1) + 'z"/>' : '') +
-      (on ? '<text class="val" x="' + (x + bw / 2).toFixed(1) + '" y="' + (y1 + (up > 0 ? -4 : 12)).toFixed(1) + '" text-anchor="middle">' + num(d[1], l, true) + '</text>' : '') +
       (rows.length <= 12 || i % 2 === 0 ? '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 5 - strip) + '" text-anchor="middle">' + esc(d[0]) + '</text>' : '') + (strip ? svgLogo(logos[i], x + bw / 2, H - 9, Math.min(16, step - 2)) : '') + '</g>';
+    if (on) vals += '<text class="val" x="' + (x + bw / 2).toFixed(1) + '" y="' + (y1 + (up > 0 ? -4 : 12)).toFixed(1) + '" text-anchor="middle">' + num(d[1], l, true) + '</text>';
   });
-  return legend(names.map((n, i) => [COLORS[i], n])) + '<svg class="nc-svg" dir="ltr" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(c.title) + '">' + s + '</svg>' +
+  return legend(names.map((n, i) => [COLORS[i], n])) + '<svg class="nc-svg" dir="ltr" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(c.title) + '">' + s + vals + '</svg>' +
     table([c.key ?? '', c.detail ?? '', c.value ?? ''], rows.map(d => [d[0], d[3] ?? '', d[1]]), l);
 }
 // Nuage de points centré sur zéro, une étiquette par point ; [nom, x, y].
@@ -82,14 +82,18 @@ function scatter(c, l, o) {
   const H = Math.max(150, Math.round((y1 - y0) * k + 2 * P + 10)), left = (W - 14 - (x1 - x0) * k) / 2;
   const x = v => left + (v - x0) * k, y = v => P + 10 + (y1 - v) * k;
   let s = '<line class="zero" x1="0" x2="' + W + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '"/><line class="zero" x1="' + x(0).toFixed(1) + '" x2="' + x(0).toFixed(1) + '" y1="0" y2="' + H + '"/>' +
-    '<text class="axis" x="' + (W - 2) + '" y="' + (y(0) + 14).toFixed(1) + '" text-anchor="end">→</text><text class="axis" x="' + (W - 16) + '" y="' + (y(0) + 14).toFixed(1) + '" text-anchor="end">' + esc(c.x) + '</text><text class="axis" x="' + (x(0) + 6).toFixed(1) + '" y="11">↑</text><text class="axis" x="' + (x(0) + 18).toFixed(1) + '" y="11">' + esc(c.y) + '</text>';
+    '<text class="axis" x="' + (x(0) + 6).toFixed(1) + '" y="11">↑</text><text class="axis" x="' + (x(0) + 18).toFixed(1) + '" y="11">' + esc(c.y) + '</text>';
   // Étiquette à droite, à gauche, au-dessus ou au-dessous : première place libre.
   const rad = p => o.logo?.(p[0]) ? (marks.includes(p[0]) ? 16 : 11) : marks.includes(p[0]) ? 7 : 5;
   const taken = pts.map(p => [x(p[1]) - rad(p), y(p[2]) - rad(p), x(p[1]) + rad(p), y(p[2]) + rad(p)]);
+  const aw = String(c.x).length * 6.5 + 20, spotsX = [[W, 14], [W, -5], [W, 28], [aw, 14], [aw, -5]].map(([e, dy]) => [e - aw, y(0) + dy - 10, e, y(0) + dy + 3]);
+  const ax = spotsX.find(b => !taken.some(t => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1])) ?? spotsX[0], ay = (ax[3] - 3).toFixed(1);
+  s += '<text class="axis" x="' + (ax[2] - 2) + '" y="' + ay + '" text-anchor="end">→</text><text class="axis" x="' + (ax[2] - 16) + '" y="' + ay + '" text-anchor="end">' + esc(c.x) + '</text>';
+  taken.push(ax);
   const hit = b => b[0] < 0 || b[2] > W || b[1] < 14 || b[3] > H || taken.some(t => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
   const order = [...pts].sort((a, b) => marks.includes(b[0]) - marks.includes(a[0]));
   s += order.map(p => {
-    const on = marks.includes(p[0]), url = o.logo?.(p[0]), rr = rad(p), cx = x(p[1]), cy = y(p[2]), w = String(p[0]).length * (on ? 9 : 7.5), h = on ? 14 : 11;
+    const on = marks.includes(p[0]), url = o.logo?.(p[0]), rr = rad(p), cx = x(p[1]), cy = y(p[2]), w = String(p[0]).length * (on ? 11 : 7.5), h = on ? 14 : 11;
     const spots = [[cx + rr + 4, cy - h / 2], [cx - rr - 4 - w, cy - h / 2], [cx - w / 2, cy - rr - 2 - h], [cx - w / 2, cy + rr + 2]].map(([a, b]) => [a, b, a + w, b + h]);
     const b = spots.find(z => !hit(z)) ?? spots[0];
     taken.push(b);
