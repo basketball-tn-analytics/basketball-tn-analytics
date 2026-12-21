@@ -109,7 +109,9 @@ function withCrests(html, o) {
   return html.replace(/<strong>([^<]*)<\/strong>/g, (m, s) => '<strong>' + s.replace(re, c => '<span class="nw-club-tag">' + o.crest(c, 'xs') + c + '</span>') + '</strong>');
 }
 // Bandeau de logos des clubs concernés, quand l'article n'a ni image de couverture ni match lié.
-const banner = (a, o) => a.team_codes?.length && !a.match_id && !safeUrl(a.cover_url, true) ? '<div class="nw-crests">' + a.team_codes.map(c => '<span>' + o.crest(c, a.team_codes.length <= 4 ? 'lg' : '') + '<abbr class="team-code" title="' + esc(o.teamName(c)) + '">' + esc(c) + '</abbr></span>').join('') + '</div>' : '';
+// Jusqu'à six clubs sur une ligne, puis deux lignes équilibrées : jamais un logo seul sur la dernière.
+export const crestCols = n => n <= 6 ? n : Math.min(6, Math.ceil(n / 2));
+const banner = (a, o) => a.team_codes?.length && !a.match_id && !safeUrl(a.cover_url, true) ? '<div class="nw-crests" style="--cols:' + crestCols(a.team_codes.length) + '">' + a.team_codes.map(c => '<span>' + o.crest(c, 'lg') + '<abbr class="team-code" title="' + esc(o.teamName(c)) + '">' + esc(c) + '</abbr></span>').join('') + '</div>' : '';
 function renderText(src) {
   const out = [];
   for (const block of src.split(/\n\s*\n/)) {
