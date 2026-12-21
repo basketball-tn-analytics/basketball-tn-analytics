@@ -6,6 +6,7 @@
 // Point d'accroche pour d'autres flux (synthèses automatiques) : window.NewsFeed.register(fn), fn(ctx)
 // renvoie des éléments {id, kind, date, title, summary, html, match_id, team_codes} affichés comme cartes.
 import {lang, L, locale} from './i18n.js';
+import {CHART_BLOCK, chartHtml} from './newscharts.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const safeUrl = (u, https = false) => { try { const x = new URL(u); return x.protocol === 'https:' || (!https && x.protocol === 'http:') ? x.href : ''; } catch { return ''; } };
@@ -89,16 +90,20 @@ export function localized(a, field) {
 }
 
 // Texte des articles : sous-ensemble de Markdown (## titre, ### sous-titre, - liste, 1. liste, > citation,
-// **gras**, *italique*, [lien](https://…)). Tout est échappé avant mise en forme : aucun HTML saisi n'est rendu.
+// **gras**, *italique*, [lien](https://…)) et blocs ```graphique (newscharts.js). Tout est échappé avant mise en forme : aucun HTML saisi n'est rendu.
 function inline(s) {
   return esc(s)
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, href) => { const u = safeUrl(href.replace(/&amp;/g, '&')); return u ? '<a href="' + esc(u) + '" rel="noopener nofollow" target="_blank">' + label + '</a>' : label; });
 }
-export function renderBody(src) {
+export function renderBody(src, l = lang) {
+  // Un segment sur deux est le JSON d'un graphique (groupe capturé par CHART_BLOCK).
+  return String(src ?? '').replace(/\r\n?/g, '\n').split(CHART_BLOCK).map((s, i) => i % 2 ? chartHtml(s, l) : renderText(s)).join('');
+}
+function renderText(src) {
   const out = [];
-  for (const block of String(src ?? '').replace(/\r\n?/g, '\n').split(/\n\s*\n/)) {
+  for (const block of src.split(/\n\s*\n/)) {
     const lines = block.split('\n').map(x => x.trimEnd()).filter(x => x.trim());
     if (!lines.length) continue;
     const first = lines[0].trim();
@@ -112,7 +117,7 @@ export function renderBody(src) {
   return out.join('');
 }
 const words = s => String(s ?? '').split(/\s+/).filter(Boolean).length;
-const readTime = a => Math.max(1, Math.round(words(localized(a, 'body')[0]) / 200));
+const readTime = a => Math.max(1, Math.round(words(localized(a, 'body')[0].replace(CHART_BLOCK, '')) / 200));
 const day = iso => iso ? new Date(iso).toLocaleDateString(locale(), {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Tunis'}) : '';
 const kindLabel = k => L(KINDS[k] ?? KINDS.actualite);
 
@@ -207,7 +212,7 @@ function articleView(o, c, list) {
     (cover ? '<figure class="nw-figure"><img src="' + esc(cover) + '" alt="" referrerpolicy="no-referrer">' + (a.cover_credit ? '<figcaption data-no-tr>' + esc(a.cover_credit) + '</figcaption>' : '') + '</figure>' : '') +
     matchCard + (a.match_id && o.charts ? o.charts(a.match_id) : '') + (a.recap && o.recapCharts ? o.recapCharts(a.recap) : '') +
     (lang !== 'fr' && !a.auto && (tl === 'fr' || bl === 'fr') ? '<p class="notice nw-fallback">' + esc(w('fallback')) + '</p>' : '') +
-    '<div class="nw-body" data-no-tr lang="' + bl + '" dir="' + dirOf(bl) + '">' + (a.auto ? (a.html ?? '') : renderBody(body)) + '</div>' +
+    '<div class="nw-body" data-no-tr lang="' + bl + '" dir="' + dirOf(bl) + '">' + (a.auto ? (a.html ?? '') : renderBody(body, bl)) + '</div>' +
     (srcs.length ? '<div class="nw-sources"><h3>' + esc(w('sources')) + '</h3><ul>' + srcs.map(u => '<li><a href="' + esc(u) + '" rel="noopener nofollow" target="_blank">' + esc(host(u)) + '</a></li>').join('') + '</ul></div>' : '') +
     '<div class="share-row"><button type="button" class="secondary" data-copy-article="' + esc(a.slug) + '">' + esc(w('copy')) + '</button></div>' +
     '</article>' + (related.length ? '<section class="panel"><h2>' + esc(w('related')) + '</h2><div class="nw-grid">' + related.map(x => card(x, o)).join('') + '</div></section>' : '');
