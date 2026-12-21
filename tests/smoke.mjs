@@ -15,6 +15,7 @@ const fanApi = require('../api/fans.js');
 const profileApi = require('../api/profiles.js');
 const newsApi = require('../api/news.js');
 const authApi = require('../api/auth.js');
+const betaApi = require('../api/beta.js');
 const accounts = require('../api/_lib/accounts.js');
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -81,6 +82,14 @@ const server = http.createServer(async (req, res) => {
   if (req.url.startsWith('/api/site')) {
     res.writeHead(200, {'content-type': 'application/json'});
     return res.end(JSON.stringify({ads: {client: 'ca-pub-1234567890123456', slots: {top: '1111111111', feed: '2222222222', standings: '3333333333'}}, contact: 'contact@exemple.org', analytics: false}));
+  }
+  // Bêta : inactive pendant le parcours (pas de BETA_CODE), avis stockés en mémoire.
+  if (req.url.startsWith('/api/beta')) {
+    let raw = ''; req.on('data', c => { raw += c; });
+    return req.on('end', () => betaApi.handle({store: fanStore, salt: 'sel-smoke', env: {}, delay: 0,
+      access: async () => (pro || pub || club ? {level} : {error: [401, 'Mot de passe incorrect']}), guard: async () => (adm ? null : [401, 'Mot de passe administrateur requis'])},
+    {method: req.method, url: req.url, headers: req.headers, socket: req.socket, body: raw ? JSON.parse(raw) : undefined})
+      .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); }));
   }
   if (req.url.startsWith('/api/auth')) {
     let raw = ''; req.on('data', c => { raw += c; });

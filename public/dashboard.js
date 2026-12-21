@@ -18,6 +18,7 @@ import {roundFacts,writeRoundAnalysis,roundCharts} from './roundstory.js';
 import {initNews,resetNews,newsScreen,newsPanel,newsClick,newsChange} from './news.js';
 import {matchFacts,writeAnalysis,matchCharts,sparkline} from './matchstory.js';
 import {savedAdmin,adminLogout} from './admin-session.js';
+import {betaState,betaGateHtml,submitCode,betaBarHtml,feedbackDialogHtml,sendFeedback,KINDS as BETA_KINDS,text as betaText} from './beta.js';
 import {DEFAULT_COMPETITION,seasonsOf,competitionOptions,teamsOf,normalizeScope} from './competitions.js';
 initLang();
 const $=id=>document.getElementById(id);
@@ -35,6 +36,7 @@ const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
 let networkDown=false,serverDown=false;
 let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:'',gview:'summary',lcat:'pts',lteam:'all',ssort:'points',sfull:'',qp:'',split:'all',csec:'overview',psec:'summary',lfull:'',scat:'',article:'',nkind:'',nteam:''};
 const STATE0={...state};
+let betaCache=null;
 const titles={home:'La journée',news:'Actualités',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Clubs',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
 function stats(rs){
  const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
@@ -1440,6 +1442,7 @@ function applyLang(){
  {const sb=$('search-btn'),lbl=t('Rechercher');sb.querySelector('span').textContent=lbl;sb.setAttribute('aria-label',lbl);$('search-title').textContent=lbl;$('search-close').textContent=t('Fermer');$('search-input').placeholder=t('Club, joueur ou match (ex. JSK, Ben…)');document.querySelector('label[for=search-input]').textContent=t('Club, joueur ou match')}
  $('private-note').textContent=t('Les statistiques publiques ne sont pas encore ouvertes. Cet espace est réservé aux comptes pro : connecte-toi ci-dessous.');
  translateDocument();
+ if(betaCache)paintBeta();
 }
 document.querySelectorAll('[data-lang]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.lang===lang)return;setLang(b.dataset.lang);applyLang();if(data&&!$('dashboard').hidden)render()}));
 applyLang();
@@ -1522,11 +1525,32 @@ async function openPublic(){
  let r;try{r=await fetch('/api/stats')}catch{networkDown=true;return false}
  networkDown=false;
  try{
+  if(r.status===401){const b=await betaState(true);if(b.required&&!b.admitted){showBetaGate();return true}}
   if(!r.ok)return r.status===401||r.status===403?false:(serverDown=r.status>=500,false);
   const json=await r.json();if(json?.access!=='public'||!Array.isArray(json.matches))return false;
   publicOpen=true;showDashboard(json,'public','');return true;
  }catch{return false}
 }
+// ---- Bêta privée : code testeur, bandeau « Bêta » et avis des testeurs (public/beta.js, /api/beta) ----
+function showBetaGate(){
+ const g=$('beta-gate');$('dashboard').hidden=true;$('login').hidden=true;document.body.classList.add('private');
+ g.innerHTML=betaGateHtml();g.querySelectorAll('[data-beta-lang]').forEach(b=>{const on=b.dataset.betaLang===lang;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)});g.hidden=false;$('beta-code').focus?.();
+}
+document.addEventListener('submit',async e=>{if(e.target.id!=='beta-form')return;e.preventDefault();const input=$('beta-code'),note=$('beta-error'),b=e.target.querySelector('button');b.disabled=true;note.textContent=betaText('gateWait');
+ try{await submitCode(input.value);input.value='';$('beta-gate').hidden=true;if(!(await openPublic()))showLogin()}catch(err){note.textContent=err.message;input.select?.()}finally{b.disabled=false}});
+document.addEventListener('click',e=>{
+ const l=e.target.closest('[data-beta-lang]');if(l){setLang(l.dataset.betaLang);applyLang();showBetaGate();return}
+ if(e.target.closest('[data-beta-pro]')){$('beta-gate').hidden=true;$('login-error').textContent='';showLogin();return}
+ if(e.target.closest('[data-beta-feedback]')){const d=$('beta-dialog');d.innerHTML=feedbackDialogHtml();d.dir=lang==='ar'?'rtl':'ltr';d.showModal?.();$('beta-message').focus?.();return}
+ if(e.target.closest('[data-beta-close]')){$('beta-dialog').close?.()}
+});
+document.addEventListener('submit',async e=>{if(e.target.id!=='beta-feedback-form')return;e.preventDefault();const f=e.target,note=$('beta-feedback-note'),b=$('beta-send');
+ const kind=f.querySelector('input[name=beta-kind]:checked')?.value||BETA_KINDS[0][0];b.disabled=true;note.textContent=betaText('sending');
+ try{await sendFeedback({kind,message:$('beta-message').value,contact:$('beta-contact').value,page:(titles[tab]?titles[tab]+' · ':'')+location.pathname+location.search+location.hash},auth?{Authorization:auth}:{});
+  note.textContent=betaText('thanks');f.querySelector('textarea').value='';setTimeout(()=>$('beta-dialog').close?.(),1600)}catch(err){note.textContent=err.message}finally{b.disabled=false}});
+// Bandeau « Bêta » : visible pour tous les accès (public, clubs, pro) tant que la bêta est active.
+function paintBeta(){const bar=$('beta-bar'),on=Boolean(betaCache?.beta);bar.hidden=!on;if(on){bar.innerHTML=betaBarHtml();bar.setAttribute('aria-label',betaText('gateEyebrow'))}}
+betaState().then(s=>{betaCache=s;paintBeta()});
 // ---- Comptes de l'espace pro (organisations abonnées) ----
 // Seul le jeton de renouvellement est gardé dans le navigateur (localStorage) ; le jeton d'accès reste en mémoire.
 // Réglages publics du site (publicité, contact, mesure d'audience) : lus une fois au chargement.

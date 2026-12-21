@@ -682,3 +682,16 @@ th button,.lang-switch button,.chip-btn{min-height:0}
 a{color:var(--navy);text-decoration:none;text-underline-offset:3px}a:hover{text-decoration:underline}
 .panel-head>a{font-weight:700;font-size:var(--fs-md);white-space:nowrap}
 .nw-body a,.profile-sources a,.muted a{text-decoration:underline}
+/* Bêta privée : bandeau, écran du code testeur, formulaire d'avis (public/beta.js) */
+.beta-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap;background:var(--navy-soft);border:1px solid #c9d6ef;border-radius:var(--r-sm);padding:8px 12px;margin-bottom:12px;font-size:var(--fs-sm)}
+.beta-bar p{margin:0;line-height:1.4}.beta-tag{display:inline-block;background:var(--navy);color:#fff;font-weight:800;font-size:var(--fs-xs);letter-spacing:1px;border-radius:4px;padding:2px 6px;margin-inline-end:4px}
+.beta-bar .beta-open{flex:0 0 auto;padding:4px 10px;min-height:34px;font-size:var(--fs-xs);white-space:nowrap}
+@media(max-width:520px){.beta-bar{padding:6px 8px;font-size:var(--fs-xs)}}
+.beta-gate .beta-langs{margin:0 0 6px}.beta-gate [data-beta-pro]{margin-top:6px;width:100%}.beta-gate #beta-code{font-size:1.1rem;letter-spacing:1px}
+.beta-dialog{border:none;border-radius:var(--r);padding:0;width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 24px);box-shadow:0 20px 60px #0004}
+.beta-dialog::backdrop{background:#0007}.beta-dialog form{display:grid;gap:10px;padding:20px}.beta-dialog h2{margin:0}.beta-dialog p{margin:0}
+.beta-dialog label{font-weight:700;font-size:var(--fs-sm)}.beta-dialog textarea{font:inherit;border:1px solid var(--border-strong);border-radius:var(--r-sm);padding:10px;resize:vertical}
+.beta-kinds{border:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px}.beta-kinds legend{font-weight:700;font-size:var(--fs-sm);margin-bottom:6px}
+.beta-kinds label{display:inline-flex!important;width:auto;white-space:nowrap;align-items:center;gap:6px;border:1px solid var(--border-strong);border-radius:999px;padding:6px 12px;font-weight:600;cursor:pointer}.beta-kinds input{margin:0;min-height:0}
+.beta-kinds label:has(input:checked){border-color:var(--navy);background:var(--navy-soft)}
+.beta-privacy{font-size:var(--fs-xs)}.beta-actions{display:flex;justify-content:flex-end;gap:8px}
