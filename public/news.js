@@ -97,10 +97,19 @@ function inline(s) {
     .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, href) => { const u = safeUrl(href.replace(/&amp;/g, '&')); return u ? '<a href="' + esc(u) + '" rel="noopener nofollow" target="_blank">' + label + '</a>' : label; });
 }
-export function renderBody(src, l = lang) {
+// o (facultatif) : {crest, logo, teams} ; logo des clubs de l'article devant leur sigle en gras et dans les graphiques.
+export function renderBody(src, l = lang, o = {}) {
   // Un segment sur deux est le JSON d'un graphique (groupe capturé par CHART_BLOCK).
-  return String(src ?? '').replace(/\r\n?/g, '\n').split(CHART_BLOCK).map((s, i) => i % 2 ? chartHtml(s, l) : renderText(s)).join('');
+  return String(src ?? '').replace(/\r\n?/g, '\n').split(CHART_BLOCK).map((s, i) => i % 2 ? chartHtml(s, l, o) : withCrests(renderText(s), o)).join('');
 }
+function withCrests(html, o) {
+  const codes = (o.teams ?? []).filter(c => /^[A-Z0-9]{2,6}$/.test(c) && o.logo?.(c));
+  if (!codes.length || !o.crest) return html;
+  const re = new RegExp('\\b(' + codes.join('|') + ')\\b', 'g');
+  return html.replace(/<strong>([^<]*)<\/strong>/g, (m, s) => '<strong>' + s.replace(re, c => '<span class="nw-club-tag">' + o.crest(c, 'xs') + c + '</span>') + '</strong>');
+}
+// Bandeau de logos des clubs concernés, quand l'article n'a ni image de couverture ni match lié.
+const banner = (a, o) => a.team_codes?.length && !a.match_id && !safeUrl(a.cover_url, true) ? '<div class="nw-crests">' + a.team_codes.map(c => '<span>' + o.crest(c, a.team_codes.length <= 4 ? 'lg' : '') + '<abbr class="team-code" title="' + esc(o.teamName(c)) + '">' + esc(c) + '</abbr></span>').join('') + '</div>' : '';
 function renderText(src) {
   const out = [];
   for (const block of src.split(/\n\s*\n/)) {
@@ -151,10 +160,11 @@ function card(a, o, big = false) {
   const g = o.matches?.find(x => x.id === a.match_id);
   const shown = hide ? (a.kind === 'bilan' ? kindLabel('bilan') + ' · J' + a.round_no : L(W.hiddenTitle) + (g ? ' · ' + g.home_team + ' – ' + g.away_team : '')) : title;
   const cover = !hide && big && safeUrl(a.cover_url, true);
+  const top = big && !hide ? banner(a, o) : ''; // remplace la petite ligne de clubs
   const spark = !hide && a.match_id && o.spark ? o.spark(a.match_id) : '';
   return '<article class="nw-card' + (big ? ' big' : '') + (a.status === 'draft' ? ' draft' : '') + '">' +
-    (cover ? '<img class="nw-cover" src="' + esc(cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
-    '<div class="nw-meta"><span class="nw-kind k-' + esc(a.kind) + '">' + esc(kindLabel(a.kind)) + '</span>' + teamsLine(a, o, 4) + spark + (a.status === 'draft' ? '<span class="nw-draft">' + esc(L({fr: 'Brouillon', ar: 'مسودة', en: 'Draft'})) + '</span>' : '') + '</div>' +
+    (cover ? '<img class="nw-cover" src="' + esc(cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + top +
+    '<div class="nw-meta"><span class="nw-kind k-' + esc(a.kind) + '">' + esc(kindLabel(a.kind)) + '</span>' + (top ? '' : teamsLine(a, o, 4)) + spark + (a.status === 'draft' ? '<span class="nw-draft">' + esc(L({fr: 'Brouillon', ar: 'مسودة', en: 'Draft'})) + '</span>' : '') + '</div>' +
     '<h3 data-no-tr' + (hide ? '' : ' lang="' + tl + '" dir="' + (tl === 'ar' ? 'rtl' : 'auto') + '"') + '><button type="button" class="nw-open" data-article="' + esc(a.slug) + '">' + esc(shown) + '</button></h3>' +
     (!hide && summary && sl === tl ? '<p class="nw-sum" data-no-tr lang="' + sl + '" dir="' + (sl === 'ar' ? 'rtl' : 'auto') + '">' + esc(summary) + '</p>' : '') +
     '<p class="nw-by"><span>' + esc(day(a.published_at ?? a.updated_at)) + '</span>' + (a.author ? '<span>' + esc(w('by')) + ' <span data-no-tr>' + esc(a.author) + '</span></span>' : '') + (a.auto ? '' : '<span>' + esc(w('minutes').replace('#', readTime(a))) + '</span>') + '</p></article>';
@@ -197,22 +207,22 @@ function articleView(o, c, list) {
   const dirOf = l => l === 'ar' ? 'rtl' : 'ltr';
   const g = o.matches?.find(x => x.id === a.match_id);
   const matchCard = g ? '<button type="button" class="nw-match" data-game="' + esc(g.id) + '"><span>' + o.crest(g.home_team, 'xs') + '<b>' + esc(g.home_team) + '</b></span><strong dir="ltr">' + (o.hideScores && !revealed.has(a.slug) ? '•••' : esc(g.home_score ?? '—') + ' – ' + esc(g.away_score ?? '—')) + '</strong><span><b>' + esc(g.away_team) + '</b>' + o.crest(g.away_team, 'xs') + '</span><small>' + esc(w('sheet')) + ' · J' + esc(g.round_no) + '</small></button>' : '';
-  const cover = safeUrl(a.cover_url, true);
+  const cover = safeUrl(a.cover_url, true), logos = banner(a, o);
   const srcs = (a.sources ?? []).map(u => safeUrl(u)).filter(Boolean);
   const edited = a.published_at && a.updated_at && Date.parse(a.updated_at) - Date.parse(a.published_at) > 3600000;
   const related = list.filter(x => x.slug !== a.slug && ((a.match_id && x.match_id === a.match_id) || (x.team_codes ?? []).some(k => (a.team_codes ?? []).includes(k)))).slice(0, 3);
   return back + '<article class="panel nw-article">' +
     (a.status === 'draft' ? '<p class="notice">' + esc(w('draft')) + '</p>' : '') +
-    '<div class="nw-meta"><span class="nw-kind k-' + esc(a.kind) + '">' + esc(kindLabel(a.kind)) + '</span>' + teamsLine(a, o) + '</div>' +
+    '<div class="nw-meta"><span class="nw-kind k-' + esc(a.kind) + '">' + esc(kindLabel(a.kind)) + '</span>' + (logos ? '' : teamsLine(a, o)) + '</div>' +
     '<h2 data-no-tr lang="' + tl + '" dir="' + dirOf(tl) + '">' + esc(title) + '</h2>' +
     (summary && sl === tl ? '<p class="nw-lede" data-no-tr lang="' + sl + '" dir="' + dirOf(sl) + '">' + esc(summary) + '</p>' : '') +
     '<p class="nw-by"><span>' + esc(day(a.published_at ?? a.updated_at)) + '</span>' + (a.author ? '<span>' + esc(w('by')) + ' <span data-no-tr>' + esc(a.author) + '</span></span>' : '') + (edited ? '<span>' + esc(w('updated')) + ' ' + esc(day(a.updated_at)) + '</span>' : '') + '</p>' +
     '<p class="nw-origin o-' + esc(a.origin) + '">' + esc(L(ORIGIN[a.origin] ?? ORIGIN.redaction)) + '</p>' +
     (a.correction ? '<p class="nw-correction"><b>' + esc(w('correction')) + ' :</b> <span data-no-tr>' + esc(a.correction) + '</span></p>' : '') +
     (cover ? '<figure class="nw-figure"><img src="' + esc(cover) + '" alt="" referrerpolicy="no-referrer">' + (a.cover_credit ? '<figcaption data-no-tr>' + esc(a.cover_credit) + '</figcaption>' : '') + '</figure>' : '') +
-    matchCard + (a.match_id && o.charts ? o.charts(a.match_id) : '') + (a.recap && o.recapCharts ? o.recapCharts(a.recap) : '') +
+    logos + matchCard + (a.match_id && o.charts ? o.charts(a.match_id) : '') + (a.recap && o.recapCharts ? o.recapCharts(a.recap) : '') +
     (lang !== 'fr' && !a.auto && (tl === 'fr' || bl === 'fr') ? '<p class="notice nw-fallback">' + esc(w('fallback')) + '</p>' : '') +
-    '<div class="nw-body" data-no-tr lang="' + bl + '" dir="' + dirOf(bl) + '">' + (a.auto ? (a.html ?? '') : renderBody(body, bl)) + '</div>' +
+    '<div class="nw-body" data-no-tr lang="' + bl + '" dir="' + dirOf(bl) + '">' + (a.auto ? (a.html ?? '') : renderBody(body, bl, {crest: o.crest, logo: o.logo, teams: a.team_codes})) + '</div>' +
     (srcs.length ? '<div class="nw-sources"><h3>' + esc(w('sources')) + '</h3><ul>' + srcs.map(u => '<li><a href="' + esc(u) + '" rel="noopener nofollow" target="_blank">' + esc(host(u)) + '</a></li>').join('') + '</ul></div>' : '') +
     '<div class="share-row"><button type="button" class="secondary" data-copy-article="' + esc(a.slug) + '">' + esc(w('copy')) + '</button></div>' +
     '</article>' + (related.length ? '<section class="panel"><h2>' + esc(w('related')) + '</h2><div class="nw-grid">' + related.map(x => card(x, o)).join('') + '</div></section>' : '');
