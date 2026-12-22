@@ -29,6 +29,8 @@ const shots = process.env.SHOTS || '';
 let publicMode = false;
 // Espace fans en mémoire, « maintenant » figé 2 jours après la dernière journée validée ; un match à venir.
 const fanStore = memoryStore(data);
+// Envoi d'e-mails simulé : le dernier code par adresse.
+const fanCodes = new Map(), fanMail = {daily: 90, async send(to, code) { fanCodes.set(to, code); }};
 
 const fanNow = Date.parse(data.matches.filter(m => m.verified).at(-1).played_on + 'T12:00:00Z') + 2 * 86400000;
 fanStore.tables.fixtures.push({id: 'fx-seed', season_code: '2026-2027', round_no: 25, home_team: 'JSK', away_team: 'EST', tipoff_at: new Date(fanNow + 3 * 86400000).toISOString()});
@@ -108,7 +110,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.url.startsWith('/api/fans')) {
     if (!pro && !pub && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
-    return fanApi.handle(fanStore, 'sel-smoke', req, level, fanNow)
+    return fanApi.handle(fanStore, 'sel-smoke', req, level, fanNow, fanMail)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); });
   }
   if (req.url.startsWith('/api/news')) {
@@ -523,6 +525,16 @@ try {
     await page.fill('#fan-nick', 'Victoire ' + viewport.width); await page.click('[data-fan-form="profile"] button[type=submit]');
     await page.waitForFunction(w => document.querySelector('.fan-id b')?.textContent === 'Victoire ' + w && document.querySelector('.fan-id').textContent.includes('JSK'), viewport.width, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : profil non enregistré`));
     if (!fanStore.tables.fan_profiles.some(x => x.nickname === 'Victoire ' + viewport.width && x.avatar === 'lion' && x.team_code === 'JSK')) fail(`${viewport.width}px · fans : profil absent du stockage`);
+    // E-mail : association, déconnexion, puis profil retrouvé avec la même adresse.
+    {
+      const email = `fan${viewport.width}@exemple.org`, named = () => page.waitForFunction(w => document.querySelector('.fan-id b')?.textContent === 'Victoire ' + w, viewport.width, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : profil non retrouvé avec l'e-mail`));
+      const link = async () => { await page.fill('#fan-email', email); await page.click('#fan-account button[type=submit]'); await page.waitForSelector('#fan-code', {timeout: 5000}); await page.fill('#fan-code', fanCodes.get(email) ?? ''); await page.click('#fan-account button[type=submit]'); await page.waitForSelector('[data-fan-ask="logout"]', {timeout: 5000}); };
+      await link(); await named();
+      await page.click('[data-fan-ask="logout"]'); await page.click('[data-fan-account="logout"]');
+      await page.waitForSelector('#fan-email', {timeout: 5000});
+      if ((await page.textContent('.fan-id b')).startsWith('Victoire')) fail(`${viewport.width}px · fans : profil encore affiché après déconnexion`);
+      await link(); await named();
+    }
     await page.click('.fan-nav [data-fan-view="pred"]');
     // Calendrier : outil d'administration, jamais visible avec le mot de passe pro (testé plus bas avec l'administration).
     if ((await page.textContent('#content')).includes('Calendrier des matchs à venir')) fail(`${viewport.width}px · fans : calendrier d'administration visible en pro`);

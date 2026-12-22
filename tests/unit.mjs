@@ -805,6 +805,62 @@ test('jeton fan haché, code public court sans texte libre', () => {
     d.matches.pop(); store.tables.fan_profiles.length = 0;
   });
 
+  await atest('e-mail du fan : code, profil retrouvé sur un autre appareil, limites, effacement', async () => {
+    const sent = [], mail = {daily: 90, async send(to, code, lang) { sent.push({to, code, lang}); }};
+    const go = (fanId, body, {ip = '5.5.5.5', at = now, m = mail} = {}) => fans.cast(store, SALT, {fanId, ip, level: 'public', body, mail: m}, at);
+    const me = async id => (await fans.mine(store, SALT, id, {season: '2026-2027'}, mail))[1];
+    const [A, B, C] = ['1a', '2b', '3c'].map(x => x.repeat(16)), wrong = code => String((Number(code) + 1) % 1000000).padStart(6, '0');
+    assert.equal((await go(A, {action: 'email-code', email: 'fan@exemple.org'}, {m: null}))[1].code, 'mail_off');
+    for (const email of ['', 'pas-une-adresse', 'a@b', 'a b@exemple.org', 'a@exemple.org,b@exemple.org', 'x'.repeat(260) + '@exemple.org']) assert.equal((await go(A, {action: 'email-code', email}))[1].code, 'mail_format', email);
+    assert.equal(sent.length, 0);
+    await go(A, {action: 'profile', name: 'Fan Mobile', avatar: 'lion', team: 'JSK'});
+    const code = (await me(A)).code;
+    assert.deepEqual(await go(A, {action: 'email-code', email: ' Fan@Exemple.org ', lang: 'ar'}), [200, {ok: true}]);
+    assert.equal(sent[0].to, 'fan@exemple.org'); assert.match(sent[0].code, /^\d{6}$/); assert.equal(sent[0].lang, 'ar');
+    // Ni l'adresse ni le code ne sont enregistrés.
+    assert.ok(!/exemple|"\d{6}"/i.test(JSON.stringify([store.tables.fan_emails, store.tables.fan_email_codes])));
+    assert.equal((await go(A, {action: 'email-verify', code: wrong(sent[0].code)}))[1].code, 'mail_code');
+    assert.equal((await go(B, {action: 'email-verify', code: sent[0].code}))[1].code, 'mail_expired', 'code lié à l’appareil qui l’a demandé');
+    assert.deepEqual(await go(A, {action: 'email-verify', code: sent[0].code}), [200, {ok: true, restored: false}]);
+    assert.equal((await go(A, {action: 'email-verify', code: sent[0].code}))[1].code, 'mail_expired', 'code utilisable une seule fois');
+    assert.deepEqual((await me(A)).email, {on: true, linked: true});
+    assert.equal((await go(A, {action: 'email-code', email: 'autre@exemple.org'}))[1].code, 'mail_linked');
+    // Même adresse sur un autre appareil : même réponse à la demande, puis le profil s'ouvre.
+    assert.deepEqual(await go(B, {action: 'email-code', email: 'fan@exemple.org'}), [200, {ok: true}]);
+    assert.equal((await go(B, {action: 'email-verify', code: sent.at(-1).code}, {at: now + 11 * 60000}))[1].code, 'mail_expired');
+    assert.deepEqual(await go(B, {action: 'email-verify', code: sent.at(-1).code}), [200, {ok: true, restored: true, profile: {team: 'JSK'}}]);
+    assert.equal((await me(B)).code, code); assert.equal((await me(B)).profile.name, 'Fan Mobile');
+    await go(B, {action: 'profile', name: 'Fan Partout', avatar: 'lion', team: ''});
+    assert.equal((await me(A)).profile.name, 'Fan Partout');
+    // Dissocier : les deux appareils gardent le profil, l'adresse redevient libre.
+    assert.equal((await go(B, {action: 'email-unlink'}))[0], 200);
+    assert.equal((await me(A)).email.linked, false); assert.equal((await me(B)).code, code);
+    // Cinq essais par code, bon code compris ensuite.
+    await go(C, {action: 'email-code', email: 'fan@exemple.org'});
+    for (let i = 0; i < 5; i++) assert.equal((await go(C, {action: 'email-verify', code: wrong(sent.at(-1).code)}))[1].code, 'mail_code');
+    assert.equal((await go(C, {action: 'email-verify', code: sent.at(-1).code}))[1].code, 'mail_tries');
+    // Cinq codes par jour et par adresse, plafond du site, compteur en panne : aucun envoi de trop.
+    let r; for (let i = 0; i < 3; i++) r = await go(C, {action: 'email-code', email: 'fan@exemple.org'}, {ip: '6.6.6.' + i});
+    const n = sent.length; assert.equal(r[1].code, 'mail_limit'); assert.equal(n, 5);
+    assert.equal((await go(C, {action: 'email-code', email: 'plafond@exemple.org'}, {m: {...mail, daily: 3}}))[1].code, 'mail_limit');
+    await assert.rejects(fans.cast({...store, attempt: async () => { throw Error('panne'); }}, SALT, {fanId: C, ip: '7.7.7.7', level: 'public', body: {action: 'email-code', email: 'panne@exemple.org'}, mail}, now));
+    assert.equal(sent.length, n);
+    // Effacement depuis un appareil relié : plus aucune trace du profil.
+    const keyA = fans.fanKey(SALT, A);
+    store.tables.fan_predictions.push({fixture_id: 'x', fan_key: keyA, season_code: '2026-2027', winner: 'home'});
+    assert.equal((await go(B, {action: 'erase'}))[0], 200);
+    assert.ok(!JSON.stringify(store.tables).includes(keyA)); assert.notEqual((await me(B)).code, code);
+    // Tables pas encore créées : l'espace fans marche comme avant.
+    const old = {...store, rows: (t, ...a) => /fan_(devices|emails)/.test(t) ? Promise.reject(Error('Database read failed: ' + t + ' 404')) : store.rows(t, ...a)};
+    assert.equal((await fans.mine(old, SALT, A, {season: '2026-2027'}))[1].code, code);
+  });
+
+  await atest('e-mail du fan : message en trois langues, sans contenu du visiteur', async () => {
+    const {message, mailer} = require('../api/_lib/fanmail.js');
+    for (const l of ['fr', 'ar', 'en', '__proto__', '<b>']) { const m = message('012345', l); assert.ok(m.subject.includes('012345') && m.text.includes('012345') && m.html.includes('012345')); assert.ok(!m.html.includes('undefined') && !m.html.includes('<b>')); }
+    assert.ok(message('012345', 'ar').html.includes('dir="rtl"')); assert.equal(mailer({}), null);
+  });
+
   await atest('avatars : mêmes choix côté page et côté serveur', async () => {
     const src = require('node:fs').readFileSync(new URL('../public/fans.js', import.meta.url), 'utf8');
     assert.deepEqual([.../const AVATARS = \{([^}]*)\}/.exec(src)[1].matchAll(/(\w+):/g)].map(x => x[1]), fans.AVATARS);

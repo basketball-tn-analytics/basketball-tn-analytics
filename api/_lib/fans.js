@@ -6,6 +6,7 @@
 'use strict';
 const {createHmac} = require('node:crypto');
 const {checkNickname} = require('./nickname.js');
+const fanmail = require('./fanmail.js');
 
 const VOTE_DAYS = 7;           // votes MVP / équipe type ouverts 7 jours après le dernier match de la journée
 const IP_CAP = 20;             // bulletins max par adresse IP pour une même cible (match, journée, pronostic)
@@ -107,16 +108,17 @@ async function results(store, q, now = Date.now()) {
 const publicProfile = p => ({name: p.nickname ?? '', avatar: p.avatar, team: p.team_code ?? '', hidden: !!p.hidden});
 
 // Votes, pronostics et profil de l'appareil qui demande (jamais mis en cache).
-async function mine(store, salt, fanId, q) {
+async function mine(store, salt, fanId, q, mail = null) {
   if (!FAN.test(fanId ?? '')) return [400, {error: 'Identifiant fan invalide'}];
-  const key = fanKey(salt, fanId), season = await seasonOf(store, q);
-  const [mvp, team, preds, [profile]] = await Promise.all([
+  const [key, season] = await Promise.all([fanmail.profileKey(store, fanKey(salt, fanId)), seasonOf(store, q)]);
+  const [mvp, team, preds, [profile], hasEmail] = await Promise.all([
     store.rows('fan_mvp_votes', {fan_key: key, season_code: season}, 'match_id,player_id'),
     store.rows('fan_team_votes', {fan_key: key, season_code: season}, 'round_no,player_ids'),
     store.rows('fan_predictions', {fan_key: key, season_code: season}, 'fixture_id,winner,margin'),
     profiles(store, {fan_key: key}),
+    fanmail.linked(store, key),
   ]);
-  return [200, {code: fanCode(key), season, profile: profile ? publicProfile(profile) : null,
+  return [200, {code: fanCode(key), season, profile: profile ? publicProfile(profile) : null, email: {on: !!mail, linked: hasEmail},
     mvp: Object.fromEntries(mvp.map(v => [String(v.match_id), String(v.player_id)])),
     team: Object.fromEntries(team.map(v => [String(v.round_no), (v.player_ids ?? []).map(String)])),
     predictions: Object.fromEntries(preds.map(p => [String(p.fixture_id), {winner: p.winner, margin: p.margin ?? null}]))}];
@@ -130,14 +132,18 @@ async function ipFull(store, table, filter, key, ip) {
 
 const bad = msg => [400, {error: msg}];
 
-// Écritures : vote MVP, équipe type, pronostic (tout fan) ; calendrier (espace pro seulement).
-async function cast(store, salt, {fanId, ip, level, body}, now = Date.now()) {
+// Écritures : vote MVP, équipe type, pronostic, profil et e-mail (tout fan) ; calendrier (espace pro seulement).
+async function cast(store, salt, {fanId, ip, level, body, mail = null}, now = Date.now()) {
   const b = body && typeof body === 'object' ? body : {};
   if (b.action === 'fixture' || b.action === 'fixture-delete') return fixtureAdmin(store, level, b);
   if (b.action === 'profile-hide') return hideProfile(store, level, b);
   if (!FAN.test(fanId ?? '')) return bad('Identifiant fan invalide');
-  const key = fanKey(salt, fanId), iph = ipHash(salt, ip);
+  const device = fanKey(salt, fanId), key = await fanmail.profileKey(store, device), iph = ipHash(salt, ip);
   if (b.action === 'profile') return saveProfile(store, key, iph, b, now);
+  if (b.action === 'email-code') return fanmail.request(store, salt, mail, {device, key, iph, body: b}, now);
+  if (b.action === 'email-verify') return fanmail.verify(store, salt, {device, key, body: b}, now);
+  if (b.action === 'email-unlink') return fanmail.unlink(store, key);
+  if (b.action === 'erase') return fanmail.erase(store, device, key);
   if (b.action === 'mvp') {
     if (!ID.test(String(b.match_id ?? '')) || !ID.test(String(b.player_id ?? ''))) return bad('Vote invalide');
     const [m] = await store.rows('matches', {id: b.match_id, status: 'final'}, 'id,season_code,round_no,played_on,verified');

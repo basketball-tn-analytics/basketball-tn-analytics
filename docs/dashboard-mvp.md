@@ -10,6 +10,7 @@ Configure the following server-only environment variables in the dedicated previ
 - DASHBOARD_PASSWORD (strong random password; never reuse another password)
 - PUBLIC_ACCESS (optional, `1` to open the public space)
 - FAN_SALT (optional, secret used to hash fan tokens and IPs; defaults to the service key)
+- RESEND_API_KEY (optional, Resend key limited to sending; turns on the fan email. FAN_MAIL_FROM overrides the sender `HoopSalla <code@hoopsalla.xyz>`, FAN_MAIL_DAILY the site-wide cap of 90 codes a day)
 
 ## Espace public et espace pro
 
@@ -35,7 +36,7 @@ Votes MVP / équipe type ouverts jusqu'à minuit (heure de Tunis) 7 jours après
 Le calendrier des matchs à venir se saisit dans l'onglet Fans de l'espace pro (heure de Tunis) ; un match qui a des pronostics ne peut plus être retiré.
 Le résultat d'un pronostic est lu dans `matches` (final) par saison, journée, domicile, extérieur.
 
-API : `GET /api/fans?season=` (résultats agrégés, cache CDN), `GET /api/fans?season=&mine=1` (votes de l'appareil), `POST /api/fans` (`action` = `mvp`, `team`, `predict` ; `fixture`, `fixture-delete` en pro). Profil facultatif : `action` = `profile` (pseudo unique et filtré par `api/_lib/nickname.js`, avatar, club) ; `profile-hide` (administration) masque un pseudo dans le classement, bouton visible dans Top fans. Sans pseudo, le classement montre le code « Fan XXXXX ». Tables : `fixtures`, `fan_mvp_votes`, `fan_team_votes`, `fan_predictions`, `fan_profiles` (migrations `supabase/migrations/20261219130000_fan_space.sql` et `20261222230000_fan_profiles.sql`, RLS sans politique, écriture seulement par l'API serveur).
+API : `GET /api/fans?season=` (résultats agrégés, cache CDN), `GET /api/fans?season=&mine=1` (votes de l'appareil), `POST /api/fans` (`action` = `mvp`, `team`, `predict` ; `fixture`, `fixture-delete` en pro). Profil facultatif : `action` = `profile` (pseudo unique et filtré par `api/_lib/nickname.js`, avatar, club) ; `profile-hide` (administration) masque un pseudo dans le classement, bouton visible dans Top fans. Sans pseudo, le classement montre le code « Fan XXXXX ». E-mail facultatif (`api/_lib/fanmail.js`) : `email-code` envoie un code à 6 chiffres, `email-verify` associe l'adresse au profil ou ouvre le profil qui l'a déjà, `email-unlink` la dissocie, `erase` efface toutes les données du fan. L'adresse n'est jamais enregistrée, seulement son empreinte ; changer `FAN_SALT` (ou la clé service s'il n'est pas défini) rend tous les profils introuvables. Tables `fan_emails`, `fan_devices`, `fan_email_codes` (migration `20261222233000_fan_emails.sql`). Tables : `fixtures`, `fan_mvp_votes`, `fan_team_votes`, `fan_predictions`, `fan_profiles` (migrations `supabase/migrations/20261219130000_fan_space.sql` et `20261222230000_fan_profiles.sql`, RLS sans politique, écriture seulement par l'API serveur).
 
 Limites assumées : votes anonymes par jeton d'appareil (localStorage), donc contournables en vidant le navigateur ; un plafond de 20 bulletins par adresse IP et par cible limite le bourrage (l'IP n'est stockée que hachée). Les votes n'entrent dans aucune statistique ni modèle. Comptes fans (connexion) envisageables plus tard si les votes prennent de l'importance. Agrégation en JavaScript sur les lignes de la saison : à passer en vues SQL au-delà de quelques dizaines de milliers de bulletins.
 
