@@ -69,8 +69,8 @@ function table(headers,rows){return '<div class="table-wrap"><table><thead><tr>'
 function statRow(p){return [p.name,p.games,time(p.seconds_played),fmt(p.points),fmt(p.reb),fmt(p.assists),fmt(p.steals),fmt(p.blocks),fmt(p.turnovers),fmt(p.fg)+' / '+fmt(p.fga),display(p.fg_pct,'fg_pct'),fmt(p.tp)+' / '+fmt(p.tpa),display(p.tp_pct,'tp_pct'),display(p.ft_pct,'ft_pct'),display(p.efg_pct,'efg_pct'),display(p.ts_pct,'ts_pct')]}
 const headers=['Nom','MJ','MIN','PTS','REB','AST','STL','BLK','TOV','FG','FG%','3P','3P%','LF%','eFG%','TS%'];
 function trend(series,labels,key){
- if(!labels.length)return '<p class="muted">Aucune donnée.</p>';
- const vals=series.flatMap(s=>s.values).filter(Number.isFinite);if(!vals.length)return '<p class="muted">Indicateur indisponible.</p>';
+ if(!labels.length)return '<p class="muted">Pas encore de chiffres à afficher ici.</p>';
+ const vals=series.flatMap(s=>s.values).filter(Number.isFinite);if(!vals.length)return '<p class="muted">Cet indicateur manque sur ces feuilles de match.</p>';
  const W=620,H=270,x0=46,y0=18,pw=550,ph=205,max=Math.max(1,...vals)*1.08,min=Math.min(0,...vals),x=i=>x0+(labels.length===1?pw/2:pw*i/(labels.length-1)),y=v=>y0+ph-(v-min)/(max-min)*ph;
  let lines='';
  for(let i=0;i<=4;i++){let v=min+(max-min)*i/4;lines+='<line x1="'+x0+'" x2="'+(x0+pw)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--chart-grid)"/><text x="38" y="'+(y(v)+4)+'" text-anchor="end">'+fmt(v,0)+'</text>'}
@@ -461,7 +461,7 @@ function analysisView(g,m,rows,ps){
   const cards=[[g.home_team,g.home_score],[g.away_team,g.away_score]].map(([c,tot])=>{const b=benchPoints(rows.filter(r=>r.team_code===c),tot);return '<div class="kpi"><small>'+esc(c)+'</small><strong>'+(b?b.bench+' <span>pts</span>':'—')+'</strong><span>'+(b?esc(Math.round(1000*b.share)/10+' % '+t('du total')):esc(t('Indisponible : titulaires ou total non vérifiés')))+'</span></div>'}).join('');
   out+=panel('Points des remplaçants','<div class="home-leaders">'+cards+'</div><p class="muted">'+esc(t('Points des joueurs entrés sans être titulaires, sur tout le match. Ne mesure ni une rotation ni l’efficacité d’un cinq.'))+'</p>');
  }
- return out||panel('Analyse','<p class="muted">'+esc(t('Statistiques collectives indisponibles pour ce match.'))+'</p>');
+ return out||panel('Analyse','<p class="muted">'+esc(t('Les statistiques d’équipe de ce match ne sont pas encore disponibles.'))+'</p>');
 }
 function mmPct(a,b){return finite(a)&&finite(b)?a+'/'+b+(b>0?' ('+Math.round(100*a/b)+' %)':''):'—'}
 function leadersView(g,rows){
@@ -827,7 +827,7 @@ function coachDrivers(m,team){
  return block(games,'Toute la ligue')+(mine.length>=3?block(mine,team):'<p class="muted">'+esc(team)+' : moins de 3 matchs, corrélation non calculée.</p>')+'<p class="muted">Coefficient de corrélation (r, de −1 à +1) entre chaque écart et l’écart final du match. Association descriptive sur les matchs filtrés : ce n’est ni une cause ni une prédiction ; avec peu de matchs, r est très instable.</p>';
 }
 function coachDependency(m,team){
- const t=m.teams.find(x=>x.team===team);if(!t)return '<p class="muted">Aucune donnée.</p>';
+ const t=m.teams.find(x=>x.team===team);if(!t)return '<p class="muted">Pas encore de chiffres à afficher ici.</p>';
  const ps=m.players.filter(p=>p.team===team).map(p=>({p,adv:advancedPlayer(p.rs,m)})).filter(x=>Number.isFinite(x.adv.pts_share_pct)).sort((a,b)=>b.adv.pts_share_pct-a.adv.pts_share_pct);
  if(!ps.length)return '<p class="muted">Aucun box score vérifié.</p>';
  const top=ps[0].p,cn=ciConcentration(m,team).filter(x=>Number.isFinite(x.hhi)),eff=ciMean(cn.map(x=>x.effective));
@@ -914,7 +914,7 @@ function formDots(r){return '<span class="form">'+r.games.slice(-5).map(x=>{cons
 function standingsScreen(m){
  if(!SPLITS.some(([k])=>k===state.split))state.split='all';
  const rows=standings(m,state.split);
- if(!rows.length)return splitTools()+panel('Classement','<p class="muted">Aucun match final pour ces filtres.</p>');
+ if(!rows.length)return splitTools()+panel('Classement','<p class="muted">Aucun match terminé avec ces filtres. Essaie une autre phase.</p>');
  const maxDiff=Math.max(1,...rows.map(r=>Math.abs(r.diff)));
  const form=f=>'<span class="form">'+f.map(w=>'<i class="'+(w?'w':'l')+'">'+(w?'V':'D')+'</i>').join('')+'</span>';
  const head=['#','Équipe','MJ','V','D','%','Écart','Pts','PF','PA','Diff','Dom.','Ext.','5 derniers','Série','ORtg','DRtg','Net'];
@@ -997,7 +997,7 @@ function render(){
   $('coverage').textContent=pick({fr:n+' '+(n>1?'matchs terminés':'match terminé'),ar:n+' مباراة منتهية',en:n+' '+(n>1?'games played':'game played')})}
  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);if(on){b.setAttribute('aria-current','page');if(!b.closest('.nav-drop'))try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch{}}else b.removeAttribute('aria-current')});
  document.querySelectorAll('.nav-menu').forEach(x=>x.querySelector('.nav-menu-btn').classList.toggle('active',!!x.querySelector('[data-tab].active')));closeMenus();
- if(!data.matches.length){$('filters').innerHTML='';$('content').innerHTML=panel('Aucune donnée','<p class="muted">Aucun match final n’est encore importé dans la base. Les écrans se rempliront après l’import des feuilles de match.</p>');saveHash();return}
+ if(!data.matches.length){$('filters').innerHTML='';$('content').innerHTML=panel('Bientôt le coup d’envoi','<p class="muted">Aucun match n’est encore en ligne. Les chiffres arrivent avec les premières feuilles de match.</p>');saveHash();return}
  normalizeScope(data,state);
  let filters=compFilter()+field('season','Saison',choose('season',seasonsOf(data,state.competition).map(x=>opt(x))))+field('phase','Phase',choose('phase',[opt('all','Toutes'),...[...new Set(data.rounds.filter(r=>r.season_code===state.season).map(r=>r.phase).filter(x=>x!=null&&x!==''))].sort(comparePhases)].map(x=>Array.isArray(x)?x:opt(x,phaseLabel(x)))));
  let body='',lead='';
@@ -1046,7 +1046,7 @@ function render(){
    body='<div class="panel-head leader-head"><h2>'+esc(t(state.lfull?'Toutes les catégories':'Catégories phares'))+'</h2><button type="button" class="secondary" data-lfull="'+(state.lfull?'':'1')+'" aria-expanded="'+(state.lfull?'true':'false')+'">'+esc(t(state.lfull?'Revenir aux 3 catégories':'Toutes les catégories'))+'</button></div><div class="grid">'+lm.map(([k,l])=>{
     const ranked=ps.filter(p=>Number.isFinite(p[k])&&(!isPct(k)||((k==='fg_pct'?p.fga_total:k==='tp_pct'?p.tpa_total:p.fta_total)??0)>=5)).sort((a,b)=>b[k]-a[k]).slice(0,5);
     const top=Math.abs(ranked[0]?.[k]??0)||1;
-    return '<section class="panel"><h3>'+esc(l)+'</h3>'+ranked.map((p,i)=>'<div class="rank'+(i===0?' lead':'')+'" style="--club:'+clubColor(p.team)+';--w:'+Math.round(100*Math.abs(p[k])/top)+'%"><span>'+medal(i)+'</span><span>'+(state.mode==='player'?esc(p.name)+(!p.linked?' *':''):teamTag(p.team))+'</span><span>'+(state.mode==='player'?crest(p.team,'xs'):'')+'</span><span>'+esc(display(p[k],k))+'</span></div>').join('')+(ranked.length?'':'<p class="muted">Aucune donnée.</p>')+'</section>'
+    return '<section class="panel"><h3>'+esc(l)+'</h3>'+ranked.map((p,i)=>'<div class="rank'+(i===0?' lead':'')+'" style="--club:'+clubColor(p.team)+';--w:'+Math.round(100*Math.abs(p[k])/top)+'%"><span>'+medal(i)+'</span><span>'+(state.mode==='player'?esc(p.name)+(!p.linked?' *':''):teamTag(p.team))+'</span><span>'+(state.mode==='player'?crest(p.team,'xs'):'')+'</span><span>'+esc(display(p[k],k))+'</span></div>').join('')+(ranked.length?'':'<p class="muted">Pas encore de chiffres à afficher ici.</p>')+'</section>'
    }).join('')+'</div>'+(state.mode==='player'?recordsPanel(m,state.team==='all'?null:state.team,'Records de la saison'):'')+'<div class="notice">Classements provisoires : données collectives disponibles pour les équipes, box scores complets uniquement pour les joueurs. Pourcentages calculés sur les tirs cumulés ; minimum '+Number(state.min)+' matchs. Les pertes de balle sont classées par volume décroissant.</div><p class="muted">* identité non rapprochée. Pour FG%, 3P% et LF%, seuil de 5 tentatives cumulées.</p>';
  }else if(tab==='player'){
    filters+=field('team','Équipe',choose('team',teamList));
@@ -1077,13 +1077,13 @@ function render(){
    const ps=m.players.filter(p=>p.team===state.team).sort((a,b)=>a.name.localeCompare(b.name));
    filters+=field('player','Joueur',choose('player',ps.map(p=>opt(p.key,p.name))));
    filters+=field('ciThreshold','Seuil USG',[opt('median','Médiane'),opt('20','20 %'),opt('25','25 %'),opt('30','30 %')]);
-   const p=ps.find(p=>p.key===state.player);body=p?collectiveScreen(m,p):panel('Impact collectif','Aucune donnée disponible.');
+   const p=ps.find(p=>p.key===state.player);body=p?collectiveScreen(m,p):panel('Impact collectif','Pas encore de chiffres à afficher ici.');
  }else if(tab==='team'){
    filters+=field('team','Équipe',choose('team',teamList));
    const a=m.teams.find(p=>p.key===state.team);
    if(!CLUB_SECS.some(([k])=>k===state.csec))state.csec='overview';
    if(state.csec==='stats')filters+=field('opponent','Comparer à',choose('opponent',[opt('','Moyenne championnat'),...teamList.filter(([k])=>k!==state.team)]));
-   if(!a)body=panel('Performance','Aucune donnée.');
+   if(!a)body=panel('Performance','Pas encore de chiffres à afficher ici.');
    else{
     const b=m.teams.find(p=>p.key===state.opponent)??{name:'Moyenne championnat',...stats(m.trs)};
     const gs=m.matches.filter(g=>g.home_team===a.team||g.away_team===a.team),pf=gs.map(g=>g.home_team===a.team?g.home_score:g.away_score),pa=gs.map(g=>g.home_team===a.team?g.away_score:g.home_score),wins=pf.filter((x,i)=>x>pa[i]).length,avg=xs=>div(xs.reduce((s,x)=>s+x,0),xs.length);
@@ -1428,20 +1428,24 @@ document.addEventListener('click',async e=>{
 });
 // ---- Langue (français / arabe / anglais) ----
 const FOOTER={en:'HoopSalla • Official FIBA box scores. Identities and coverage are still evolving. Missing numbers are never replaced by zero.',fr:'HoopSalla • Données issues des feuilles de match officielles (FIBA). Identités et couverture évolutives. Les chiffres manquants ne sont pas remplacés par zéro.',ar:'هوب سلة • إحصائيات أوراق المباريات الرسمية (FIBA). الهويات والتغطية في تطوّر مستمر. الأرقام الغائبة لا تُعوَّض بصفر.'};
+// Slogans de la plateforme de marque HoopSalla.
+const SLOGAN={fr: 'Le basket tunisien en chiffres', ar: 'كرة السلة التونسية بالأرقام', en: 'Tunisian basketball by the numbers'};
+const SLOGAN_PRO={fr:'Voir le match avant qu’il commence',ar:'شاهد المباراة قبل أن تبدأ',en:'See the game before it starts'};
 function applyLang(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
  document.querySelectorAll('[data-tab]').forEach(b=>{b.textContent=t(titles[b.dataset.tab])});
- document.querySelectorAll('.nav-menu-btn').forEach(b=>{b.querySelector('span').textContent=t(b.dataset.menu==='pro'?'Espace pro':'Plus')});
- document.querySelector('.brand-name').textContent=lang==='ar'?'هوب سلة':'hoopsalla';
- $('brand-tag').textContent=pick({fr:'Stats et analyses du basket tunisien',ar:'إحصائيات وتحليلات كرة السلة التونسية',en:'Tunisian basketball stats and analysis'});
+ document.querySelectorAll('.nav-menu-btn').forEach(b=>{b.querySelector('span').textContent=t(b.dataset.menu==='pro'?'HoopSalla Pro':'Plus')});
+ document.querySelectorAll('.brand-name').forEach(b=>{b.textContent=lang==='ar'?'هوب سلة':'hoopsalla'});
+ $('brand-tag').textContent=$('foot-slogan').textContent=pick(SLOGAN);
+ $('login-title').textContent=pick(SLOGAN_PRO);$('login-intro').textContent=pick({fr:'Connectez-vous pour préparer vos matchs : scouting, coaching, impact collectif et modèles.',ar:'سجّلوا الدخول لتحضير مبارياتكم: تحليل المنافس والتدريب والتأثير الجماعي والنماذج.',en:'Sign in to prepare your games: scouting, coaching, team impact and models.'});
  document.querySelectorAll('.admin-link').forEach(a=>{a.textContent=t('Administration')});
  document.querySelectorAll('[data-lang]').forEach(b=>{const on=b.dataset.lang===lang;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)});
  $('footer-text').textContent=FOOTER[lang]+' ';$('method-link').textContent=t('Méthode');$('privacy-link').textContent=t('Confidentialité');$('report-error').textContent=pick({fr:'Signaler une erreur',ar:'الإبلاغ عن خطأ',en:'Report an error'});
- $('login-back').textContent=t('Retour aux stats publiques');$('login-submit').textContent=t('Accéder à l’espace pro');$('password-label').textContent=t('Mot de passe');$('email-label').textContent=t('E-mail du compte');$('login-hint').textContent=t('Compte club, recruteur ou média : e-mail et mot de passe. Accès pro partagé : mot de passe seul.');
+ $('login-back').textContent=t('Retour aux stats publiques');$('login-submit').textContent=t('Se connecter');$('password-label').textContent=t('Mot de passe');$('email-label').textContent=t('E-mail du compte');$('login-hint').textContent=t('Compte club, recruteur ou média : e-mail et mot de passe. Accès pro partagé : mot de passe seul.');
  document.querySelector('.skip').textContent=t('Aller au contenu');
  const NAV={home:'Journée',game:'Matchs',standings:'Classement',team:'Clubs',more:'Plus'};document.querySelectorAll('#bottom-nav [data-nav]').forEach(b=>{b.querySelector('span').textContent=t(NAV[b.dataset.nav])});$('bottom-nav').setAttribute('aria-label',t('Navigation mobile'));
  {const sb=$('search-btn'),lbl=t('Rechercher');sb.querySelector('span').textContent=lbl;sb.setAttribute('aria-label',lbl);$('search-title').textContent=lbl;$('search-close').textContent=t('Fermer');$('search-input').placeholder=t('Club, joueur ou match (ex. JSK, Ben…)');document.querySelector('label[for=search-input]').textContent=t('Club, joueur ou match')}
- $('private-note').textContent=t('Les statistiques publiques ne sont pas encore ouvertes. Cet espace est réservé aux comptes pro : connecte-toi ci-dessous.');
+ $('private-note').textContent=pick({fr:'Les statistiques publiques ne sont pas encore ouvertes. Cet espace est réservé aux comptes HoopSalla Pro : connectez-vous ci-dessous.',ar:'الإحصائيات العامة غير مفتوحة بعد. هذا الفضاء مخصّص لحسابات هوب سلة برو: سجّلوا الدخول أدناه.',en:'Public stats are not open yet. This area is for HoopSalla Pro accounts: sign in below.'});
  translateDocument();
  if(betaCache)paintBeta();
 }
@@ -1449,25 +1453,25 @@ document.querySelectorAll('[data-lang]').forEach(b=>b.addEventListener('click',(
 applyLang();
 // ---- Accès public / espace pro ----
 function proLockScreen(){
- if(lang==='en')return '<section class="panel pro-lock"><p class="eyebrow">PRO AREA</p><h2>'+esc(t(titles[tab]))+' is reserved for clubs and staff</h2><p>Scouting, Coaching, Team impact, pre-game win probability and win factors are part of the pro area. Standings, stats, leaders, player and team pages, games and the glossary are open to everyone.</p><button type="button" data-pro-login="1">'+t('Se connecter à l’espace pro')+'</button></section>';
- if(lang==='ar')return '<section class="panel pro-lock"><p class="eyebrow">'+t('Espace pro')+'</p><h2>'+esc(t(titles[tab]))+' مخصّص للأندية والإطارات الفنية</h2><p>تحليل المنافس والتدريب والتأثير الجماعي واحتمال الفوز قبل المباراة وعوامل الفوز جزء من الفضاء المهني. الترتيب والإحصائيات والمتصدرون وبطاقات اللاعبين والفرق والمباريات وفضاء المشجعين والمعجم مفتوحة للجميع.</p><button type="button" data-pro-login="1">'+t('Se connecter à l’espace pro')+'</button></section>';
- return '<section class="panel pro-lock"><p class="eyebrow">ESPACE PRO</p><h2>'+esc(titles[tab])+' est réservé aux clubs et aux staffs</h2><p>Scouting, Coaching, Impact collectif, probabilité avant match et facteurs de victoire font partie de l’espace pro. Classement, stats, leaders, fiches joueurs et équipes, matchs, espace fans et lexique restent ouverts à tous.</p><button type="button" data-pro-login="1">Se connecter à l’espace pro</button></section>';
+ if(lang==='en')return '<section class="panel pro-lock"><p class="eyebrow">HoopSalla Pro</p><h2>'+esc(t(titles[tab]))+' is reserved for clubs and staff</h2><p>Scouting, Coaching, Team impact, pre-game win probability and win factors are part of HoopSalla Pro. Standings, stats, leaders, player and team pages, games and the glossary are open to everyone.</p><button type="button" data-pro-login="1">'+t('Se connecter à HoopSalla Pro')+'</button></section>';
+ if(lang==='ar')return '<section class="panel pro-lock"><p class="eyebrow">'+t('HoopSalla Pro')+'</p><h2>'+esc(t(titles[tab]))+' مخصّص للأندية والإطارات الفنية</h2><p>تحليل المنافس والتدريب والتأثير الجماعي واحتمال الفوز قبل المباراة وعوامل الفوز جزء من هوب سلة برو. الترتيب والإحصائيات والمتصدرون وبطاقات اللاعبين والفرق والمباريات وفضاء المشجعين والمعجم مفتوحة للجميع.</p><button type="button" data-pro-login="1">'+t('Se connecter à HoopSalla Pro')+'</button></section>';
+ return '<section class="panel pro-lock"><p class="eyebrow">HoopSalla Pro</p><h2>'+esc(titles[tab])+' est réservé aux clubs et aux staffs</h2><p>Scouting, Coaching, Impact collectif, probabilité avant match et facteurs de victoire font partie de HoopSalla Pro. Classement, stats, leaders, fiches joueurs et équipes, matchs, espace fans et lexique restent ouverts à tous.</p><button type="button" data-pro-login="1">Se connecter à HoopSalla Pro</button></section>';
 }
 function syncAccess(){
  const pub=access==='public',club=access==='club';
- document.querySelectorAll('[data-tab]').forEach(b=>{const locked=lockedTab(b.dataset.tab);b.classList.toggle('locked',locked);if(locked)b.title=t(club?'Formule Performance':'Espace pro');else b.removeAttribute('title')});
+ document.querySelectorAll('[data-tab]').forEach(b=>{const locked=lockedTab(b.dataset.tab);b.classList.toggle('locked',locked);if(locked)b.title=t(club?'Formule Performance':'HoopSalla Pro');else b.removeAttribute('title')});
  // Administration : espace séparé (/administration.html, mot de passe administrateur). Le site n'en montre
  // que le lien de retour, à l'administrateur seulement ; jamais à un compte club ni au mot de passe pro.
  document.querySelectorAll('.admin-link').forEach(a=>{a.hidden=access!=='admin'});
- $('logout').textContent=t(pub?'Espace pro':'Déconnexion');
+ $('logout').textContent=t(pub?'HoopSalla Pro':'Déconnexion');
  const badge=$('access-badge');
- badge.textContent=club?(account?.name??t('Espace pro')):t(pub?'Accès public':access==='admin'?'Administration':'Espace pro');badge.className='access-badge '+(pub?'public':'pro')+(club?' club':'')+(access==='admin'?' admin':'');badge.hidden=pub;document.body.classList.toggle('is-public',pub);document.querySelectorAll('.nav-login').forEach(b=>{b.hidden=!pub;b.textContent=t('Se connecter')});
+ badge.textContent=club?(account?.name??t('HoopSalla Pro')):t(pub?'Accès public':access==='admin'?'Administration':'HoopSalla Pro');badge.className='access-badge '+(pub?'public':'pro')+(club?' club':'')+(access==='admin'?' admin':'');badge.hidden=pub;document.body.classList.toggle('is-public',pub);document.querySelectorAll('.nav-login').forEach(b=>{b.hidden=!pub;b.textContent=t('Se connecter')});
  if(club){badge.setAttribute('role','button');badge.tabIndex=0;badge.dataset.goto='account';badge.title=t('Mon compte')}else{badge.removeAttribute('role');badge.removeAttribute('tabindex');delete badge.dataset.goto;badge.removeAttribute('title')}
 }
 const PLAN_NAMES={essentiel:'Essentiel',performance:'Performance',recruteur:'Recruteur',media:'Médias',pilote:'Pilote'};
 const ROLE_NAMES={responsable:'Responsable du compte',entraineur:'Entraîneur',analyste:'Analyste',dirigeant:'Dirigeant'};
 function planLockScreen(){
- return '<section class="panel pro-lock"><p class="eyebrow">'+esc(t('Formule Performance'))+'</p><h2>'+esc(t(titles[tab]))+'</h2><p>'+esc(pick({fr:'Le coaching (facteurs de victoire, leviers) et les modèles de probabilité font partie de la formule Performance. Ta formule actuelle : ',ar:'التدريب (عوامل الفوز) ونماذج الاحتمالات جزء من باقة Performance. باقتك الحالية: ',en:'Coaching (win factors, levers) and probability models are part of the Performance plan. Your current plan: '})+t(PLAN_NAMES[account?.plan]??account?.plan??''))+'.</p><button type="button" data-goto="account">'+esc(t('Mon compte'))+'</button></section>';
+ return '<section class="panel pro-lock"><p class="eyebrow">'+esc(t('Formule Performance'))+'</p><h2>'+esc(t(titles[tab]))+'</h2><p>'+esc(pick({fr:'Le coaching (facteurs de victoire, leviers) et les modèles de probabilité font partie de la formule Performance. Votre formule actuelle : ',ar:'التدريب (عوامل الفوز) ونماذج الاحتمالات جزء من باقة Performance. باقتك الحالية: ',en:'Coaching (win factors, levers) and probability models are part of the Performance plan. Your current plan: '})+t(PLAN_NAMES[account?.plan]??account?.plan??''))+'.</p><button type="button" data-goto="account">'+esc(t('Mon compte'))+'</button></section>';
 }
 function accountScreen(){
  const a=account??{},row=(k,v)=>'<tr><th>'+esc(t(k))+'</th><td>'+esc(v??'—')+'</td></tr>';
@@ -1652,8 +1656,8 @@ function openTab(k){if(!data||!titles[k])return;if(k==='game'&&tab==='game')stat
 function closeMore(){const m=$('more-sheet');if(m&&!m.hidden){m.hidden=true;setInert(false);$('more-backdrop').hidden=true;document.querySelector('#bottom-nav [data-nav="more"]')?.setAttribute('aria-expanded','false')}}
 document.addEventListener('click',e=>{const n=e.target.closest('#bottom-nav [data-nav]'),mt=e.target.closest('#more-sheet [data-more]'),bd=e.target.closest('#more-backdrop');
  if(n){if(n.dataset.nav!=='more'){openTab(n.dataset.nav);return}const m=$('more-sheet'),open=m.hidden;
-  if(open){const mb=k=>'<button type="button" data-more="'+k+'"'+(lockedTab(k)?' class="locked"':'')+'>'+esc(t(titles[k]))+(lockedTab(k)?' <small>'+esc(t(access==='club'?'Formule Performance':'Espace pro'))+'</small>':'')+'</button>';
-   m.innerHTML='<h2>'+esc(t('Plus'))+'</h2><div class="more-grid">'+['news','stats','leader','player','fans','glossary','method'].map(mb).join('')+'</div><h3 class="more-sub">'+esc(t('Espace pro'))+'</h3><div class="more-grid">'+['scout','coach','collective'].map(mb).join('')+'</div>'+(access==='admin'?'<h3 class="more-sub">'+esc(t('Administration'))+'</h3><a class="more-admin" href="/administration.html">'+esc(t('Administration'))+'</a>':'');m.hidden=false;$('more-backdrop').hidden=false;n.setAttribute('aria-expanded','true');setInert(true);m.querySelector('button')?.focus()}else closeMore();return}
+  if(open){const mb=k=>'<button type="button" data-more="'+k+'"'+(lockedTab(k)?' class="locked"':'')+'>'+esc(t(titles[k]))+(lockedTab(k)?' <small>'+esc(t(access==='club'?'Formule Performance':'HoopSalla Pro'))+'</small>':'')+'</button>';
+   m.innerHTML='<h2>'+esc(t('Plus'))+'</h2><div class="more-grid">'+['news','stats','leader','player','fans','glossary','method'].map(mb).join('')+'</div><h3 class="more-sub">'+esc(t('HoopSalla Pro'))+'</h3><div class="more-grid">'+['scout','coach','collective'].map(mb).join('')+'</div>'+(access==='admin'?'<h3 class="more-sub">'+esc(t('Administration'))+'</h3><a class="more-admin" href="/administration.html">'+esc(t('Administration'))+'</a>':'');m.hidden=false;$('more-backdrop').hidden=false;n.setAttribute('aria-expanded','true');setInert(true);m.querySelector('button')?.focus()}else closeMore();return}
  if(mt){openTab(mt.dataset.more);return}
  if(bd)closeMore()});
 // Fenêtres Recherche et Plus : arrière-plan inerte et focus gardé dedans (Tab, Maj+Tab), Échap ferme.

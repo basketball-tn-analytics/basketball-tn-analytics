@@ -5,11 +5,11 @@ const W = 1080, H = 1350, NAVY = '#0a1530', RED = '#e8203a', INK = '#0a1530', MU
 // Adresse publique imprimée sur les cartes, même quand le partage part d'un aperçu Vercel.
 const SITE = 'hoopsalla.xyz';
 
-// Symbole de la marque (« Ballon H ») sur fond blanc, dans un carré de côté `size`.
+// Symbole de la marque (« Ballon H ») sur le bandeau bleu nuit, dans un carré de côté `size`.
 function drawMark(ctx, x, y, size) {
   ctx.save(); ctx.translate(x, y); ctx.scale(size / 200, size / 200);
   ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(100, 100, 92, 0, 2 * Math.PI); ctx.fill();
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 17; ctx.stroke(new Path2D('M38 14Q96 100 38 186M162 14Q104 100 162 186M66 100H134'));
+  ctx.strokeStyle = NAVY; ctx.lineWidth = 17; ctx.stroke(new Path2D('M38 14Q96 100 38 186M162 14Q104 100 162 186M66 100H134'));
   ctx.restore();
 }
 
@@ -25,10 +25,11 @@ export async function drawCard(card) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = INK; ctx.fillRect(0, 0, W, 14);
-  drawMark(ctx, 72, 84, 88);
-  ctx.textAlign = 'left'; ctx.fillStyle = INK; ctx.font = '800 48px Outfit, Arial, sans-serif'; ctx.fillText('hoopsalla', 184, 126);
-  ctx.fillStyle = MUTED; ctx.font = '600 24px Barlow, Arial, sans-serif'; ctx.fillText(card.eyebrow ?? 'PRO A · TUNISIE', 184, 160);
+  // Bandeau « bleu nuit » de la marque.
+  ctx.fillStyle = NAVY; ctx.fillRect(0, 0, W, 196);
+  drawMark(ctx, 72, 54, 88);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = '800 48px Outfit, Arial, sans-serif'; ctx.fillText('hoopsalla', 184, 96);
+  ctx.fillStyle = '#c3cce0'; ctx.font = '600 24px Barlow, Arial, sans-serif'; ctx.fillText(card.eyebrow ?? 'PRO A · TUNISIE', 184, 132);
   ctx.fillStyle = RED; ctx.font = '700 30px Barlow, Arial, sans-serif'; ctx.fillText(fit(ctx, card.subtitle ?? '', W - 144), 72, 262);
   ctx.fillStyle = INK; ctx.font = '800 84px "Barlow Condensed", Arial, sans-serif'; ctx.fillText(fit(ctx, String(card.title).toUpperCase(), W - 144), 72, 348);
   ctx.fillStyle = INK; ctx.fillRect(72, 384, W - 144, 6);
@@ -46,6 +47,8 @@ export async function drawCard(card) {
   ctx.fillStyle = MUTED; ctx.font = '500 26px Barlow, Arial, sans-serif'; ctx.textAlign = 'left';
   ctx.fillText(fit(ctx, card.note ?? 'Stats officielles FIBA · feuilles de match', W - 144), 72, H - 100);
   ctx.fillStyle = NAVY; ctx.font = '700 28px Barlow, Arial, sans-serif'; ctx.fillText(SITE, 72, H - 60);
+  // Slogan de marque, à droite de l'adresse du site.
+  ctx.textAlign = 'right'; ctx.fillStyle = RED; ctx.fillText('Le basket tunisien en chiffres', W - 72, H - 60); ctx.textAlign = 'left';
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
 
