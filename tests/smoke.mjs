@@ -62,15 +62,26 @@ async function pick(page, sel, v) {
   await page.$$eval('details.filters-fold', d => d.forEach(x => { x.open = true; }));
   return page.selectOption(sel, v);
 }
+// Connexion depuis l'espace public : menu « HoopSalla Pro » (grand écran) ou « Plus » (téléphone).
+async function openLogin(page) {
+  if (await page.isVisible('#bottom-nav')) { await page.click('#bottom-nav [data-nav="more"]'); await page.click('#more-sheet [data-pro-login]'); }
+  else { await page.click('.nav-menu-btn[data-menu="pro"]'); await page.click('[data-nav-login]'); }
+  return page.waitForSelector('#login:not([hidden])');
+}
 // Onglet par la navigation visible : en-tête sur grand écran, barre du bas puis « Plus » sur téléphone.
 async function goTab(page, k) {
+  // Stats : une seule entrée de menu, deux vues (leaders, tableau complet).
+  if (k === 'stats') { await goTab(page, 'leader'); return page.click('[data-stat-view="stats"]'); }
   if (await page.isVisible(`#tabs [data-tab="${k}"]`)) return page.click(`#tabs [data-tab="${k}"]`);
   // Grand écran : Lexique, Méthode et outils pro sont dans les menus « Plus » et « Espace pro ».
   const menu = await page.$(`#tabs .nav-menu:has([data-tab="${k}"]) .nav-menu-btn`);
   if (menu && await menu.isVisible()) { await menu.click(); return page.click(`#tabs [data-tab="${k}"]`); }
   if (await page.isVisible(`#bottom-nav [data-nav="${k}"]`)) return page.click(`#bottom-nav [data-nav="${k}"]`);
   await page.click('#bottom-nav [data-nav="more"]');
-  await page.click(`#more-sheet [data-more="${k}"]`);
+  if (await page.$(`#more-sheet [data-more="${k}"]`)) return page.click(`#more-sheet [data-more="${k}"]`);
+  // Outils pro d'un visiteur sur téléphone : absents du menu, atteints par un lien direct.
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  await page.evaluate(x => { location.hash = 'tab=' + x; }, k); await page.waitForTimeout(100);
 }
 const types = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png'};
 // Mêmes en-têtes de sécurité qu'en production (vercel.json) : un script ou une image bloqués font échouer le parcours.
@@ -212,7 +223,15 @@ try {
       if (!(await page.isVisible('#bottom-nav')) || await page.isVisible('#tabs')) fail(`${viewport.width}px · navigation du bas absente`);
       if (!(await page.$('#bottom-nav [data-nav="home"].on'))) fail(`${viewport.width}px · navigation du bas : onglet actif absent`);
       await page.click('#bottom-nav [data-nav="more"]');
-      if (!(await page.isVisible('#more-sheet [data-more="stats"]'))) fail(`${viewport.width}px · « Plus » : feuille non ouverte`);
+      if (!(await page.isVisible('#more-sheet [data-more="team"]'))) fail(`${viewport.width}px · « Plus » : feuille non ouverte`);
+      // Retour du téléphone : ferme la fenêtre et laisse la page en place ; un onglet choisi ensuite garde un retour simple.
+      const before = await page.evaluate(() => location.hash);
+      await page.goBack(); await page.waitForTimeout(150);
+      if (await page.isVisible('#more-sheet') || await page.evaluate(() => location.hash) !== before) fail(`${viewport.width}px · « Plus » : retour ne ferme pas la fenêtre sur place`);
+      await goTab(page, 'team'); await page.goBack(); await page.waitForTimeout(150);
+      if (await page.evaluate(() => location.hash) !== before || await page.isVisible('#more-sheet')) fail(`${viewport.width}px · « Plus » : retour depuis un onglet du menu inattendu`);
+      if (!(await page.isVisible('#bottom-nav [data-nav="fans"]'))) fail(`${viewport.width}px · navigation du bas : Fans absent`);
+      await page.click('#bottom-nav [data-nav="more"]');
       await page.keyboard.press('Escape');
       if (await page.isVisible('#more-sheet')) fail(`${viewport.width}px · « Plus » : Échap ne ferme pas`);
       if (!(await page.evaluate(() => document.activeElement?.dataset?.nav === 'more'))) fail(`${viewport.width}px · « Plus » : focus non restauré`);
@@ -242,7 +261,7 @@ try {
       if (!/Classement actuel/.test(await page.textContent('#content'))) fail(`${viewport.width}px · accueil : « Classement actuel » absent sur une journée archivée`);
       await pick(page, '#f-round', '');
     }
-    const tabs = await page.$$eval('#tabs [data-tab]', b => b.map(x => x.dataset.tab));
+    const tabs = await page.$$eval('#tabs [data-tab]', b => b.map(x => x.dataset.tab)).then(x => [...x, 'stats']);
     // Administration séparée : aucun lien d'administration dans l'espace pro (mot de passe pro).
     if (await page.$('#tabs .validation-link')) fail(`${viewport.width}px · espace pro : liens d'administration dans le menu`);
     if (await page.isVisible('.admin-link')) fail(`${viewport.width}px · espace pro : lien Administration visible avec le mot de passe pro`);
@@ -276,7 +295,8 @@ try {
     await page.click('[data-lfull="1"]');
     if ((await nCat()) < 9) fail(`${viewport.width}px · leaders : Toutes les catégories inopérant`);
     await page.click('[data-lfull=""]');
-    await goTab(page, 'glossary'); await pick(page, '#f-gcat', 'all');
+    await goTab(page, 'glossary');
+    if (await page.$('#filters select')) fail(`${viewport.width}px · lexique : filtres sans effet affichés`);
     if (!(await page.$('.gl-index [data-gl-jump]'))) fail(`${viewport.width}px · lexique : index des catégories absent`);
     await page.click('.gl-index [data-gl-jump]:last-child');
     if (!(await page.evaluate(() => document.activeElement?.classList.contains('gl-section')))) fail(`${viewport.width}px · lexique : saut de catégorie inopérant`);
@@ -394,6 +414,7 @@ try {
     }
     await pick(page, '#f-round', '');
     await goTab(page, 'stats');
+    await page.click('.stat-fold > summary');
     if ((await page.$$('.stat-center .stat-card')).length !== 3) fail(`${viewport.width}px · stats : 3 cartes attendues`);
     const sk = await page.$eval('.stat-card:nth-child(2) [data-stat-sort]', b => b.dataset.statSort);
     const cardTop = await page.$eval('.stat-card:nth-child(2) li.lead b bdi', b => b.textContent);
@@ -672,7 +693,7 @@ try {
           fail(`${viewport.width}px · pronostic : choix ou focus perdu après la réponse personnelle`);
       } finally { release(); }
     }
-    for (const tab of await page.$$eval('[data-tab]', b => b.map(x => x.dataset.tab))) {
+    for (const tab of [...await page.$$eval('[data-tab]', b => b.map(x => x.dataset.tab)), 'stats']) {
       await goTab(page, tab);
       await page.waitForTimeout(120);
       const text = await page.textContent('#content');
@@ -722,7 +743,7 @@ try {
     if (!(await page.isVisible('#login-back'))) fail(`public ${viewport.width}px : bouton retour absent`);
     await page.click('#login-back');
     await page.waitForSelector('#dashboard:not([hidden])');
-    await page.click('#logout');
+    await openLogin(page);
     await page.fill('#password', PASSWORD);
     await page.click('#login-form button[type=submit]');
     await page.waitForFunction(() => document.querySelector('#access-badge').textContent === 'HoopSalla Pro', null, {timeout: 5000}).catch(() => fail(`public ${viewport.width}px : connexion pro impossible`));
@@ -832,7 +853,7 @@ try {
     page.on('console', m => { if (m.type() === 'error' && !/status of 40[13]/.test(m.text())) errors.push(m.text()); });
     await page.goto(base);
     await page.waitForSelector('#dashboard:not([hidden])');
-    await page.click('#logout'); await page.waitForSelector('#login:not([hidden])');
+    await openLogin(page);
     await page.fill('#email', clubUser.email); await page.fill('#password', 'faux');
     await page.click('#login-form button[type=submit]');
     await page.waitForFunction(() => /incorrect/.test(document.querySelector('#login-error').textContent), null, {timeout: 5000}).catch(() => fail('club : mauvais mot de passe non signalé'));

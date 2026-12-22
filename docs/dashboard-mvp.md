@@ -17,7 +17,7 @@ Configure the following server-only environment variables in the dedicated previ
 Sans `PUBLIC_ACCESS`, tout le dashboard reste derrière le mot de passe (comportement d'origine).
 Avec `PUBLIC_ACCESS=1`, `/api/stats` répond sans mot de passe (réponse `access: "public"`, mise en cache CDN 5 minutes) :
 
-- Ouverts à tous : Classement, Stats, Leaders, Joueurs, Équipes, Matchs, Lexique ; modèles `team-dna` et `player-dna`.
+- Ouverts à tous : Classement, Stats (vues Leaders et Tableau complet), Joueurs, Équipes, Matchs, Lexique ; modèles `team-dna` et `player-dna`.
 - Espace pro (mot de passe) : Scouting, Coaching, Impact collectif, modèles `prediction` et `win-factors`, page Validation et `/api/identity-review`.
 
 Un mauvais mot de passe renvoie toujours 401, il ne retombe jamais sur le public. Les réponses pro restent `private, no-store`.

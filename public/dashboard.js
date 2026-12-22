@@ -37,7 +37,7 @@ let networkDown=false,serverDown=false;
 let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:'',gview:'summary',lcat:'pts',lteam:'all',ssort:'points',sfull:'',qp:'',split:'all',csec:'overview',psec:'summary',lfull:'',scat:'',article:'',nkind:'',nteam:''};
 const STATE0={...state};
 let betaCache=null;
-const titles={home:'La journée',news:'Actualités',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Leaders',player:'Joueurs',team:'Clubs',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
+const titles={home:'La journée',news:'Actualités',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Stats',player:'Joueurs',team:'Clubs',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
 function stats(rs){
  const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
  const o={games:rs.length,seconds_played:mean(rs,'seconds_played'),reb:add(mean(rs,'off_rebounds'),mean(rs,'def_rebounds')),fg_pct:pct(add(fg2,fg3),add(fa2,fa3)),tp_pct:pct(fg3,fa3),ft_pct:pct(ft,fta),fg:div(add(fg2,fg3),rs.length),fga:div(add(fa2,fa3),rs.length),tp:div(fg3,rs.length),tpa:div(fa3,rs.length),ft:div(ft,rs.length),fta:div(fta,rs.length),fga_total:add(fa2,fa3),tpa_total:fa3,fta_total:fta};
@@ -959,8 +959,12 @@ function statCenter(rows,cols,cell,isTeam){
  const pickCols=all?usable:(def.length?def.map(k=>usable.find(c=>c[0]===k)):usable.slice(0,3));
  const card=c=>{const [k,label]=c,top=rows.filter(p=>Number.isFinite(p[k])).sort((a,b)=>b[k]-a[k]||a.name.localeCompare(b.name)).slice(0,5);if(!top.length)return '';
   return '<section class="panel stat-card"><h3>'+esc(t(label))+'</h3><ol>'+top.map((p,i)=>'<li'+(i===0?' class="lead"':'')+'><span class="rk">'+(i+1)+'</span>'+(isTeam?teamTag(p.team):'<button type="button" class="link-btn" data-open-player="'+esc(p.key)+'">'+esc(p.name)+'</button><small>'+esc(p.team)+'</small>')+'<b><bdi>'+esc(cell(p,c))+'</bdi>'+(PCT_VOL[k]&&Number.isFinite(p[PCT_VOL[k]])?'<small> · '+esc(fmt(p[PCT_VOL[k]],0))+' '+esc(t('tirs'))+'</small>':'')+'</b></li>').join('')+'</ol><button type="button" class="secondary" data-stat-sort="'+esc(k)+'">'+esc(t('Voir le classement'))+'</button></section>'};
- return '<section class="stat-center" aria-label="'+esc(t('Centre des statistiques'))+'"><div class="panel-head"><h2>'+esc(t(all?'Toutes les catégories':'Catégories phares'))+'</h2><button type="button" class="secondary" data-scat="'+(all?'':'all')+'">'+esc(t(all?'Revenir aux 3 catégories':'Toutes les catégories'))+'</button></div><p class="muted">'+esc(t('Mêmes filtres, même seuil de matchs et même mode que le tableau ci-dessous'))+' ('+esc(translateText(statModes[state.statMode]))+', '+esc(t('minimum'))+' '+esc(state.min)+' '+esc(t('matchs'))+').</p><div class="stat-cards">'+pickCols.map(card).join('')+'</div></section>';
+ return '<details class="panel stat-fold"'+(scOpen?' open':'')+'><summary>'+esc(t('Top 5 par catégorie'))+'</summary><section class="stat-center" aria-label="'+esc(t('Centre des statistiques'))+'"><div class="panel-head"><h2>'+esc(t(all?'Toutes les catégories':'Catégories phares'))+'</h2><button type="button" class="secondary" data-scat="'+(all?'':'all')+'">'+esc(t(all?'Revenir aux 3 catégories':'Toutes les catégories'))+'</button></div><p class="muted">'+esc(t('Mêmes filtres, même seuil de matchs et même mode que le tableau ci-dessous'))+' ('+esc(translateText(statModes[state.statMode]))+', '+esc(t('minimum'))+' '+esc(state.min)+' '+esc(t('matchs'))+').</p><div class="stat-cards">'+pickCols.map(card).join('')+'</div></section></details>';
 }
+let scOpen=false;
+document.addEventListener('toggle',e=>{if(e.target.matches?.('.stat-fold'))scOpen=e.target.open},true);
+// Passage d'une vue de Stats à l'autre : mêmes joueurs ou équipes, mêmes filtres.
+document.addEventListener('click',e=>{const b=e.target.closest('[data-stat-view]');if(!b||!data||b.dataset.statView===tab)return;tab=b.dataset.statView;if(tab==='stats')state.entity=state.mode;else state.mode=state.entity;render();document.querySelector('[data-stat-view="'+tab+'"]')?.focus({preventScroll:true})});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-scat]');if(!b||!data)return;state.scat=b.dataset.scat;render()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-stat-sort]');if(!b||!data)return;state.sortKey=b.dataset.statSort;state.sortDir='desc';render();document.querySelector('.stats-table')?.scrollIntoView({block:'start'});document.querySelector('.stats-table th button.sort.on')?.focus({preventScroll:true})});
 function statsScreen(m){
@@ -981,21 +985,31 @@ function statsScreen(m){
 const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fview','fixture','gameView','gameRound','game','gview','lcat','lteam','ssort','qp','split','csec','psec','lfull','scat','article','nkind','nteam'];
 const screenKey=()=>[tab,state.gameView,state.game,state.gview,state.qp,state.player,state.fixture,state.article].join('|');
 let lastScreen=null,fromHistory=false;
+// Fenêtres Plus et Recherche : une entrée d'historique pendant l'ouverture, pour que « retour » ferme la fenêtre sans quitter la page.
+let sheetEntry=false,sheetNav=false,skipPop=false;
+function sheetOpened(){if(sheetEntry)return;try{history.pushState(null,'',location.href);sheetEntry=true}catch{}}
+// nav : la fermeture mène à un autre écran, qui remplace l'entrée de la fenêtre (voir saveHash) ; sinon l'entrée est retirée.
+function sheetClosed(nav){if(!sheetEntry)return;sheetEntry=false;if(nav)sheetNav=true;else{skipPop=true;history.back()}}
 function saveHash(){try{const q=new URLSearchParams({tab});for(const k of hashKeys)if(state[k])q.set(k,state[k]);const url='#'+q,sk=screenKey();
+ if(sheetNav){sheetNav=false;history.replaceState(null,'',url);lastScreen=sk;return}
  if(url===location.hash){lastScreen=sk;return}
  if(lastScreen!==null&&sk!==lastScreen&&!fromHistory)history.pushState(null,'',url);else history.replaceState(null,'',url);lastScreen=sk}catch{}}
 function loadHash(reset=false){try{const q=new URLSearchParams(location.hash.slice(1));if(q.get('tab')&&titles[q.get('tab')])tab=q.get('tab');else if(reset)tab='home';for(const k of hashKeys)if(q.has(k))state[k]=q.get(k);else if(reset)state[k]=STATE0[k];if(q.get('opponent')&&!q.has('psec'))state.psec='compare'}catch{}}
 // Retour / avance du navigateur : on relit l'adresse sans créer de nouvelle entrée.
-addEventListener('popstate',()=>{if(!data)return;loadHash(true);fromHistory=true;try{render()}finally{fromHistory=false}});
+addEventListener('popstate',()=>{if(skipPop){skipPop=false;return}if(sheetEntry){sheetEntry=false;closeMore();closeSearch();return}if(!data)return;loadHash(true);fromHistory=true;try{render()}finally{fromHistory=false}});
+// Onglets de la barre du bas ; tous les autres sont dans « Plus ». Stats réunit deux vues : les leaders et le tableau complet.
+const CORE_TABS=['home','game','fans','standings'];
+const navTab=k=>k==='stats'?'leader':k;
+function statViews(){return '<div class="stat-views" role="group" aria-label="'+esc(t('Stats'))+'">'+[['leader','Leaders'],['stats','Tableau complet']].map(([k,l])=>'<button type="button" class="chip-btn'+(k===tab?' on':'')+'" data-stat-view="'+k+'" aria-pressed="'+(k===tab)+'">'+esc(t(l))+'</button>').join('')+'</div>'}
 function render(){
  const m=model(),teamList=(teamsOf(data,state.competition).length?teamsOf(data,state.competition):data.teams).map(t=>opt(t.code,t.code+(t.name&&t.name!==t.code?' · '+t.name:'')));
- $('page-title').textContent=t(titles[tab]);document.title=t(titles[tab])+' · HoopSalla';document.body.dataset.screen=tab;document.querySelectorAll('#bottom-nav [data-nav]').forEach(b=>{const on=b.dataset.nav===tab||(b.dataset.nav==='more'&&!['home','game','standings','team'].includes(tab));b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+ $('page-title').textContent=t(titles[tab]);document.title=t(titles[tab])+' · HoopSalla';document.body.dataset.screen=tab;document.querySelectorAll('#bottom-nav [data-nav]').forEach(b=>{const on=b.dataset.nav===tab||(b.dataset.nav==='more'&&!CORE_TABS.includes(tab));b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  syncAccess();
  queueMicrotask(()=>fillAds());
  queueMicrotask(()=>{const a=$('report-error');if(a)a.href=reportUrl(titles[tab],location.href)});
  {const n=m.matches.length,v=m.matches.filter(x=>x.verified).length;$('page-eyebrow').innerHTML=esc(compShort())+' · <bdi>'+esc(state.season)+'</bdi>';
   $('coverage').textContent=pick({fr:n+' '+(n>1?'matchs terminés':'match terminé'),ar:n+' مباراة منتهية',en:n+' '+(n>1?'games played':'game played')})}
- document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle('active',on);if(on){b.setAttribute('aria-current','page');if(!b.closest('.nav-drop'))try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch{}}else b.removeAttribute('aria-current')});
+ document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===navTab(tab);b.classList.toggle('active',on);if(on){b.setAttribute('aria-current','page');if(!b.closest('.nav-drop'))try{b.scrollIntoView({inline:'nearest',block:'nearest'})}catch{}}else b.removeAttribute('aria-current')});
  document.querySelectorAll('.nav-menu').forEach(x=>x.querySelector('.nav-menu-btn').classList.toggle('active',!!x.querySelector('[data-tab].active')));closeMenus();
  if(!data.matches.length){$('filters').innerHTML='';$('content').innerHTML=panel('Bientôt le coup d’envoi','<p class="muted">Aucun match n’est encore en ligne. Les chiffres arrivent avec les premières feuilles de match.</p>');saveHash();return}
  normalizeScope(data,state);
@@ -1027,8 +1041,8 @@ function render(){
  }else if(tab==='method'){
    $('filters').innerHTML='';saveHash();$('content').innerHTML=methodScreen(data,state.season,location.href,lang);return;
  }else if(tab==='glossary'){
-   filters+=field('gcat','Catégorie',[opt('all','Toutes'),...glossaryCats.map(([c,l])=>opt(c,l))]);
-   body=glossaryScreen();
+   // Lexique : aucun chiffre de saison, donc aucun filtre (index des catégories dans la page).
+   $('filters').innerHTML='';saveHash();$('content').innerHTML=adSlot('top')+glossaryScreen();return;
  }else if(tab==='standings'){
    filters+=field('team','Équipe mise en avant',choose('team',teamList));
    body=standingsScreen(m)+adSlot('standings');
@@ -1037,13 +1051,13 @@ function render(){
    if(state.entity==='player')filters+=field('team','Équipe',choose('team',[opt('all','Toutes'),...teamList]));
    if(state.entity==='team'&&state.statMode==='p40')state.statMode='pg';
    filters+=field('min','Minimum matchs',[opt('1','1'),opt('3','3'),opt('5','5'),opt('10','10')]);
-   body=statsScreen(m);
+   body=statViews()+statsScreen(m);
  }else if(tab==='leader'){
    filters+=field('team','Équipe',choose('team',[opt('all','Toutes'),...teamList]))+field('mode','Classement',[opt('player','Joueurs'),opt('team','Équipes')])+field('min','Minimum matchs',[opt('1','1'),opt('3','3'),opt('5','5'),opt('10','10')]);
    const ps=(state.mode==='team'?m.teams:m.players).filter(p=>(state.team==='all'||p.team===state.team)&&p.games>=Number(state.min));
    // Trois catégories phares d'abord ; le reste sur demande (page moins longue sur mobile).
    const lm=state.lfull?metrics:metrics.slice(0,3);
-   body='<div class="panel-head leader-head"><h2>'+esc(t(state.lfull?'Toutes les catégories':'Catégories phares'))+'</h2><button type="button" class="secondary" data-lfull="'+(state.lfull?'':'1')+'" aria-expanded="'+(state.lfull?'true':'false')+'">'+esc(t(state.lfull?'Revenir aux 3 catégories':'Toutes les catégories'))+'</button></div><div class="grid">'+lm.map(([k,l])=>{
+   body=statViews()+'<div class="panel-head leader-head"><h2>'+esc(t(state.lfull?'Toutes les catégories':'Catégories phares'))+'</h2><button type="button" class="secondary" data-lfull="'+(state.lfull?'':'1')+'" aria-expanded="'+(state.lfull?'true':'false')+'">'+esc(t(state.lfull?'Revenir aux 3 catégories':'Toutes les catégories'))+'</button></div><div class="grid">'+lm.map(([k,l])=>{
     const ranked=ps.filter(p=>Number.isFinite(p[k])&&(!isPct(k)||((k==='fg_pct'?p.fga_total:k==='tp_pct'?p.tpa_total:p.fta_total)??0)>=5)).sort((a,b)=>b[k]-a[k]).slice(0,5);
     const top=Math.abs(ranked[0]?.[k]??0)||1;
     return '<section class="panel"><h3>'+esc(l)+'</h3>'+ranked.map((p,i)=>'<div class="rank'+(i===0?' lead':'')+'" style="--club:'+clubColor(p.team)+';--w:'+Math.round(100*Math.abs(p[k])/top)+'%"><span>'+medal(i)+'</span><span>'+(state.mode==='player'?esc(p.name)+(!p.linked?' *':''):teamTag(p.team))+'</span><span>'+(state.mode==='player'?crest(p.team,'xs'):'')+'</span><span>'+esc(display(p[k],k))+'</span></div>').join('')+(ranked.length?'':'<p class="muted">Pas encore de chiffres à afficher ici.</p>')+'</section>'
@@ -1246,8 +1260,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-cmp]
  if(k==='reset'){state.opponent='';state.opponent2='';render();return}
  const note=b.parentElement.querySelector('.cmp-note');saveHash();try{await navigator.clipboard.writeText(location.href);note.textContent=t('Lien copié')}catch{note.textContent=t('Copie impossible : utilise l’adresse de la page.')}});
 // Recherche globale : clubs, joueurs et matchs publics de la saison et de la compétition affichées.
-function openSearch(){const sh=$('search-sheet');if(!sh||!data)return;sh.hidden=false;setInert(true);$('search-backdrop').hidden=false;$('search-btn')?.setAttribute('aria-expanded','true');const i=$('search-input');i.value='';$('search-results').innerHTML='<li class="muted">'+esc(t('Tape au moins deux lettres : sigle, nom de club ou de joueur.'))+'</li>';i.focus()}
-function closeSearch(back=true){const sh=$('search-sheet');if(!sh||sh.hidden)return;sh.hidden=true;setInert(false);$('search-backdrop').hidden=true;$('search-btn')?.setAttribute('aria-expanded','false');if(back)$('search-btn')?.focus()}
+function openSearch(){const sh=$('search-sheet');if(!sh||!data)return;sh.hidden=false;setInert(true);$('search-backdrop').hidden=false;$('search-btn')?.setAttribute('aria-expanded','true');sheetOpened();const i=$('search-input');i.value='';$('search-results').innerHTML='<li class="muted">'+esc(t('Tape au moins deux lettres : sigle, nom de club ou de joueur.'))+'</li>';i.focus()}
+function closeSearch(back=true){const sh=$('search-sheet');if(!sh||sh.hidden)return;sh.hidden=true;sheetClosed(!back);setInert(false);$('search-backdrop').hidden=true;$('search-btn')?.setAttribute('aria-expanded','false');if(back)$('search-btn')?.focus()}
 function runSearch(){const m=model(),q=$('search-input').value;const rs=globalSearch({q,teams:data.teams.map(x=>({code:x.code,name:teamName(x.code)})),players:m.players.map(p=>({key:p.key,name:p.name,team:p.team})),matches:m.matches});
  const kind={club:'Club',player:'Joueur',match:'Match'};
  $('search-results').innerHTML=q.trim().length<2?'<li class="muted">'+esc(t('Tape au moins deux lettres : sigle, nom de club ou de joueur.'))+'</li>':rs.length?rs.map(r=>'<li><button type="button" data-sr-type="'+r.type+'" data-sr-key="'+esc(r.key)+'">'+(r.type==='match'?'':crest(r.type==='club'?r.key:r.team,'xs'))+'<span><b>'+esc(r.label)+'</b><small>'+esc(t(kind[r.type]))+(r.sub?' · '+esc(r.sub):'')+(r.homonym?' · '+esc(t('homonyme')):'')+'</small></span></button></li>').join(''):'<li class="muted">'+esc(t('Aucun résultat.'))+'</li>'}
@@ -1445,7 +1459,7 @@ function applyLang(){
  $('footer-text').textContent=FOOTER[lang]+' ';$('method-link').textContent=t('Méthode');$('privacy-link').textContent=t('Confidentialité');$('report-error').textContent=pick({fr:'Signaler une erreur',ar:'الإبلاغ عن خطأ',en:'Report an error'});
  $('login-back').textContent=t('Retour aux stats publiques');$('login-submit').textContent=t('Se connecter');$('password-label').textContent=t('Mot de passe');$('email-label').textContent=t('E-mail du compte');$('login-hint').textContent=t('Compte club, recruteur ou média : e-mail et mot de passe. Accès pro partagé : mot de passe seul.');
  document.querySelector('.skip').textContent=t('Aller au contenu');
- const NAV={home:'Journée',game:'Matchs',standings:'Classement',team:'Clubs',more:'Plus'};document.querySelectorAll('#bottom-nav [data-nav]').forEach(b=>{b.querySelector('span').textContent=t(NAV[b.dataset.nav])});$('bottom-nav').setAttribute('aria-label',t('Navigation mobile'));
+ const NAV={home:'Journée',game:'Matchs',fans:'Fans',standings:'Classement',more:'Plus'};document.querySelectorAll('#bottom-nav [data-nav]').forEach(b=>{b.querySelector('span').textContent=t(NAV[b.dataset.nav])});$('bottom-nav').setAttribute('aria-label',t('Navigation mobile'));
  {const sb=$('search-btn'),lbl=t('Rechercher');sb.querySelector('span').textContent=lbl;sb.setAttribute('aria-label',lbl);$('search-title').textContent=lbl;$('search-close').textContent=t('Fermer');$('search-input').placeholder=t('Club, joueur ou match (ex. JSK, Ben…)');document.querySelector('label[for=search-input]').textContent=t('Club, joueur ou match')}
  $('private-note').textContent=pick({fr:'Les statistiques publiques ne sont pas encore ouvertes. Cet espace est réservé aux comptes HoopSalla Pro : connectez-vous ci-dessous.',ar:'الإحصائيات العامة غير مفتوحة بعد. هذا الفضاء مخصّص لحسابات هوب سلة برو: سجّلوا الدخول أدناه.',en:'Public stats are not open yet. This area is for HoopSalla Pro accounts: sign in below.'});
  translateDocument();
@@ -1607,7 +1621,7 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='password-form')re
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.id==='access-badge'&&e.target.dataset.goto){e.preventDefault();e.target.click()}});
 $('login-back').addEventListener('click',()=>{if(data&&access==='public'){$('login').hidden=true;$('dashboard').hidden=false;render()}else openPublic()});
 document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(g&&data){e.preventDefault();tab=g.dataset.goto;state.article='';render();scrollTo(0,0)}});
-document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login],[data-nav-login]')){closeMenus();$('login-error').textContent='';showLogin()}});
+document.addEventListener('click',e=>{if(e.target.closest('[data-pro-login],[data-nav-login]')){closeMenus();closeMore();$('login-error').textContent='';showLogin()}});
 // Actualités : contexte de rendu (matchs, blasons, scores masqués) et clics propres à la rubrique.
 function newsCtx(){return {state,matches:data?.matches??[],teamName,crest,logo:teamLogo,hideScores,charts:id=>{const f=factsOf(id);return f?matchCharts(f,{color:pairColor,lang}):''},spark:id=>sparkline(factsOf(id),pairColor),recapCharts:no=>roundCharts(roundRecap(no),{color:c=>clubColor(c),lang})}}
 // Analyses de matchs : faits et textes calculés une fois par jeu de données (feuilles validées uniquement).
@@ -1653,15 +1667,15 @@ document.addEventListener('click',e=>{if(!data)return;
  if(e.target.closest('[data-news-back]')){state.article='';render();scrollTo(0,0);return}
  if(newsClick(e,newsCtx()))render()});
 initProfiles({rerender:()=>{if(data){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
-// Navigation mobile : Journée / Matchs / Classement / Clubs / Plus (les autres onglets dans une feuille).
-function openTab(k){if(!data||!titles[k])return;if(k==='game'&&tab==='game')state.gameView='board';tab=k;state.article='';state.opponent='';state.opponent2='';state.fixture='';closeMore();render();scrollTo(0,0)}
-function closeMore(){const m=$('more-sheet');if(m&&!m.hidden){m.hidden=true;setInert(false);$('more-backdrop').hidden=true;document.querySelector('#bottom-nav [data-nav="more"]')?.setAttribute('aria-expanded','false')}}
+// Navigation mobile : Journée / Matchs / Fans / Classement / Plus (les autres onglets dans une feuille).
+function openTab(k){if(!data||!titles[k])return;if(k==='game'&&tab==='game')state.gameView='board';tab=k;state.article='';state.opponent='';state.opponent2='';state.fixture='';closeMore(true);render();scrollTo(0,0)}
+function closeMore(nav){const m=$('more-sheet');if(m&&!m.hidden){m.hidden=true;sheetClosed(nav);setInert(false);$('more-backdrop').hidden=true;document.querySelector('#bottom-nav [data-nav="more"]')?.setAttribute('aria-expanded','false')}}
 document.addEventListener('click',e=>{const n=e.target.closest('#bottom-nav [data-nav]'),mt=e.target.closest('#more-sheet [data-more]'),bd=e.target.closest('#more-backdrop');
  if(n){if(n.dataset.nav!=='more'){openTab(n.dataset.nav);return}const m=$('more-sheet'),open=m.hidden;
   if(open){const mb=k=>'<button type="button" data-more="'+k+'"'+(lockedTab(k)?' class="locked"':'')+'>'+esc(t(titles[k]))+(lockedTab(k)?' <small>'+esc(t(access==='club'?'Formule Performance':'HoopSalla Pro'))+'</small>':'')+'</button>';
-   m.innerHTML='<h2>'+esc(t('Plus'))+'</h2><div class="more-grid">'+['news','stats','leader','player','fans','glossary','method'].map(mb).join('')+'</div><h3 class="more-sub">'+esc(t('HoopSalla Pro'))+'</h3><div class="more-grid">'+['scout','coach','collective'].map(mb).join('')+'</div>'+(access==='admin'?'<h3 class="more-sub">'+esc(t('Administration'))+'</h3><a class="more-admin" href="/administration.html">'+esc(t('Administration'))+'</a>':'');m.hidden=false;$('more-backdrop').hidden=false;n.setAttribute('aria-expanded','true');setInert(true);m.querySelector('button')?.focus()}else closeMore();return}
+   m.innerHTML='<div class="search-head"><h2>'+esc(t('Plus'))+'</h2><button type="button" class="secondary" data-more-close>'+esc(t('Fermer'))+'</button></div><div class="more-grid">'+['team','player','leader','news','glossary','method'].map(mb).join('')+'</div>'+(access==='public'?'<button type="button" class="more-pro" data-pro-login="1"><b>'+esc(t('HoopSalla Pro'))+'</b><small>'+esc(t('Pour les clubs et les staffs'))+'</small></button>':'<h3 class="more-sub">'+esc(t('HoopSalla Pro'))+'</h3><div class="more-grid">'+['scout','coach','collective'].map(mb).join('')+'</div>')+(access==='admin'?'<h3 class="more-sub">'+esc(t('Administration'))+'</h3><a class="more-admin" href="/administration.html">'+esc(t('Administration'))+'</a>':'');m.hidden=false;$('more-backdrop').hidden=false;n.setAttribute('aria-expanded','true');setInert(true);sheetOpened();m.querySelector('[data-more]')?.focus()}else closeMore();return}
  if(mt){openTab(mt.dataset.more);return}
- if(bd)closeMore()});
+ if(bd||e.target.closest('[data-more-close]')){closeMore();document.querySelector('#bottom-nav [data-nav="more"]')?.focus()}});
 // Fenêtres Recherche et Plus : arrière-plan inerte et focus gardé dedans (Tab, Maj+Tab), Échap ferme.
 function setInert(on){for(const el of [document.querySelector('header'),document.querySelector('main'),$('bottom-nav')])if(el)el.inert=on}
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const d=[$('search-sheet'),$('more-sheet')].find(x=>x&&!x.hidden);if(!d)return;
