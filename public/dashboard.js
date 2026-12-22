@@ -1420,20 +1420,29 @@ function homeScreen(m){
   '<a class="fan-cta" href="#tab=fans" data-goto="fans"><strong>'+t('Espace fans')+'</strong><span>'+t('Vote pour le MVP de chaque match et l’équipe type de la journée, pronostique les prochains matchs.')+'</span><b>'+t('Voter →')+'</b></a>';
 }
 // Carte joueur : moyennes de la saison et rang en Pro A (joueurs avec au moins 3 matchs).
+// Images à partager (share.js) : textes dans la langue affichée, logos des clubs aux droits vérifiés.
+const cardTeam=code=>({code,color:clubColor(code),logo:teamLogo(code)});
+const cardBase=()=>({rtl:lang==='ar',slogan:pick(SLOGAN),eyebrow:compShort()+' · '+state.season});
+const rankText=n=>lang==='ar'?'المرتبة '+n:lang==='en'?'No. '+n:n===1?'1er':n+'e';
 function playerCard(){
  const m=model(),a=m.players.find(p=>p.key===state.player);if(!a)return null;
  const pool=m.players.filter(p=>p.games>=3);
- const rank=k=>{if(a.games<3||!Number.isFinite(a[k]))return '';const r=1+pool.filter(p=>Number.isFinite(p[k])&&p[k]>a[k]).length;return r===1?'1er de '+compShort():r+'e de '+compShort()};
- const row=(l,k,u='',strong=false)=>({left:l,sub:rank(k)||undefined,right:display(a[k],k)+u,strong});
- return {title:a.name,subtitle:teamName(a.team)+' · '+compShort()+' '+state.season+' · '+a.games+' match'+(a.games>1?'s':''),rows:[row('Points par match','points','',true),row('Rebonds par match','reb'),row('Passes par match','assists'),row('Interceptions par match','steals'),{left:'Adresse aux tirs',right:display(a.fg_pct,'fg_pct')},{left:'À 3 points',right:display(a.tp_pct,'tp_pct')},{left:'True shooting',right:display(a.ts_pct,'ts_pct')}],note:'Moyennes par match · box scores FIBA validés'};
+ // Le rang n'est imprimé que s'il valorise le joueur (20 premiers).
+ const rank=k=>{if(a.games<3||!Number.isFinite(a[k]))return '';const r=1+pool.filter(p=>Number.isFinite(p[k])&&p[k]>a[k]).length;return r<=20?rankText(r):''};
+ const stat=(k,label,ranked=true)=>[display(a[k],k),pick(label),ranked?rank(k):''];
+ return {...cardBase(),title:a.name,subtitle:teamName(a.team)+' · '+a.games+' '+pick(a.games>1?{fr:'matchs',ar:'مباراة',en:'games'}:{fr:'match',ar:'مباراة',en:'game'}),
+  player:{team:cardTeam(a.team),main:stat('points',{fr:'points par match',ar:'نقطة في المباراة',en:'points per game'}),stats:[stat('reb',{fr:'Rebonds',ar:'متابعات',en:'Rebounds'}),stat('assists',{fr:'Passes',ar:'تمريرات حاسمة',en:'Assists'}),stat('steals',{fr:'Interceptions',ar:'قطع الكرة',en:'Steals'}),stat('fg_pct',{fr:'Aux tirs',ar:'نسبة التسديد',en:'Field goals'},false),stat('tp_pct',{fr:'À 3 points',ar:'الرميات الثلاثية',en:'Three-pointers'},false),stat('ts_pct',{fr:'True shooting',ar:'التسديد الحقيقي',en:'True shooting'},false)]},
+  note:pick({fr:'Moyennes par match · feuilles de match officielles',ar:'المعدلات في المباراة · أوراق المباريات الرسمية',en:'Per-game averages · official box scores'})};
 }
 function homeCard(kind){
  if(kind==='player')return playerCard();
- const {sm,table:t,season}=homeCache,sub='Journée '+sm.round+' · '+compShort()+' '+season;
- if(kind==='results')return {title:'Résultats',subtitle:sub,rows:sm.games.map(g=>({left:g.home_team+' – '+g.away_team,right:(g.home_score??'—')+' – '+(g.away_score??'—'),strong:true}))};
- if(kind==='highlight'){const h=highlightOf(sm);if(!h)return null;const {x,opp,home}=h;return {title:'Temps fort de la journée',subtitle:sub,rows:[{left:x.name,sub:x.team+' · '+(home?'vs ':'@ ')+opp,right:fmt(x.eval,0)+' éval',strong:true},{left:'Points',right:Number.isFinite(x.points)?fmt(x.points,0):'—'},{left:'Rebonds',right:Number.isFinite(x.reb)?fmt(x.reb,0):'—'},{left:'Passes décisives',right:Number.isFinite(x.assists)?fmt(x.assists,0):'—'}],note:'Évaluation FIBA · feuille de match validée · HoopSalla'}}
- if(kind==='top')return {title:'Top 5 de la journée',subtitle:sub,rows:sm.top.map((p,i)=>({left:(i+1)+'. '+p.name,sub:p.team+' · '+fmt(p.points,0)+' pts · '+fmt(p.reb,0)+' reb · '+fmt(p.assists,0)+' pd',right:fmt(p.eval,0)+' éval',strong:i===0})),note:'Évaluation FIBA · stats officielles des feuilles de match'};
- return {title:'Classement',subtitle:'Après la journée '+Math.max(...sm.rounds)+' · '+compShort()+' '+season,rows:t.slice(0,8).map((r,i)=>({left:(i+1)+'. '+r.team,right:r.w+' V – '+r.l+' D',strong:i<4})),note:t.length>8?'Top 8 sur '+t.length+' équipes · stats officielles FIBA':undefined};
+ const {sm,table:rows}=homeCache,base=cardBase(),sub=pick({fr:'Journée ',ar:'الجولة ',en:'Matchday '})+sm.round,num=v=>Number.isFinite(v)?fmt(v,0):'—';
+ const official=pick({fr:'Évaluation FIBA · feuilles de match officielles',ar:'تقييم FIBA · أوراق المباريات الرسمية',en:'FIBA efficiency · official box scores'}),evalText=pick({fr:'ÉVAL',ar:'التقييم',en:'EFF'});
+ if(kind==='results')return {...base,title:pick({fr:'Résultats',ar:'النتائج',en:'Results'}),subtitle:sub,games:sm.games.map(g=>({home:cardTeam(g.home_team),away:cardTeam(g.away_team),homeScore:g.home_score,awayScore:g.away_score}))};
+ if(kind==='highlight'){const h=highlightOf(sm);if(!h)return null;const {x,opp,home}=h;
+  return {...base,title:x.name,subtitle:pick({fr:'Temps fort',ar:'نجم الجولة',en:'Top performance'})+' · '+sub+' · '+x.team+(home?' vs ':' @ ')+opp,player:{team:cardTeam(x.team),main:[num(x.eval),pick({fr:'d’évaluation',ar:'التقييم',en:'efficiency'})],stats:[[num(x.points),pick({fr:'Points',ar:'نقاط',en:'Points'})],[num(x.reb),pick({fr:'Rebonds',ar:'متابعات',en:'Rebounds'})],[num(x.assists),pick({fr:'Passes',ar:'تمريرات حاسمة',en:'Assists'})]]},note:official}}
+ if(kind==='top')return sm.top.length?{...base,title:pick({fr:'Top 5 de la journée',ar:'أفضل 5 لاعبين',en:'Top 5 players'}),subtitle:sub,ranking:{unit:evalText,rows:sm.top.map(p=>({team:cardTeam(p.team),name:p.name,sub:p.team+' · '+num(p.points)+' '+t('PTS')+' · '+num(p.reb)+' '+t('REB')+' · '+num(p.assists)+' '+t('PD'),value:num(p.eval)}))},note:official}:null;
+ return {...base,title:pick({fr:'Classement',ar:'الترتيب',en:'Standings'}),subtitle:pick({fr:'Après la journée ',ar:'بعد الجولة ',en:'After matchday '})+Math.max(...sm.rounds),table:{cut:rows.length>PLAYOFF_SPOTS?PLAYOFF_SPOTS:0,cutLabel:'Play-offs',columns:pick({fr:['V','D','DIFF'],ar:['فوز','خسارة','الفارق'],en:['W','L','DIFF']}),rows:rows.slice(0,12).map(r=>({team:cardTeam(r.team),w:r.w,l:r.l,diff:Number.isFinite(r.diff)?(r.diff>0?'+':'')+fmt(r.diff,1):'—'}))},note:pick({fr:'Différentiel moyen par match',ar:'معدل فارق النقاط في المباراة',en:'Average point differential per game'})};
 }
 document.addEventListener('click',async e=>{
  const g=e.target.closest('[data-game]');if(g&&data){tab='game';state.game=g.dataset.game;state.gameView='detail';const x=data.matches.find(x=>String(x.id)===state.game);if(x&&state.team!=='all'&&x.home_team!==state.team&&x.away_team!==state.team)state.team='all';render();scrollTo(0,0);return}

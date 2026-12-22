@@ -4,7 +4,7 @@
 // Textes en trois langues via tr(fr, ar, en) ; la mise en page suit le sens de la page (RTL en arabe).
 import {L, lang, locale} from './i18n.js';
 import {preview} from './insights.js';
-import {logoImg} from './profiles.js';
+import {logoImg, teamLogo} from './profiles.js';
 import {CLUB_COLORS} from './visual.js';
 import {shareCard} from './share.js';
 
@@ -515,11 +515,12 @@ export function fansScreen(data, season, roundNo, access, wanted) {
 
 // Images à partager : mon 5 de la journée, mes pronostics d'une journée.
 async function shareFans(b) {
-  const foot = {eyebrow: tr('ESPACE FANS · PRO A', 'فضاء المشجعين · الرابطة المحترفة', 'FAN ZONE · PRO A'), slogan: tr('Yalla, HoopSalla !', 'يلا هوب سلة!', 'Yalla, HoopSalla!'), note: tr('Et toi, tu dis quoi ?', 'وأنت، ما رأيك؟', 'What about you?')};
+  const base = {rtl: lang === 'ar', eyebrow: tr('ESPACE FANS', 'فضاء المشجعين', 'FAN ZONE'), slogan: tr('Yalla, HoopSalla !', 'يلا هوب سلة!', 'Yalla, HoopSalla!'), note: tr('Et toi, tu dis quoi ?', 'وأنت، ما رأيك؟', 'What about you?')};
+  const team = code => ({code, color: color(code), logo: teamLogo(code)}), round = r => tr('Journée', 'الجولة', 'Matchday') + ' ' + r;
   let card;
-  if (b.dataset.fanShare === 'five' && shown?.five) card = {...foot, title: tr('Mon 5', 'تشكيلتي', 'My five'), subtitle: tr('Journée', 'الجولة', 'Round') + ' ' + shown.five.round, rows: [], court: shown.five.players.map(p => ({name: short(p.name), team: p.team, color: color(p.team)}))};
-  else if (b.dataset.fanShare === 'round') card = {...foot, title: tr('Mes pronos', 'توقّعاتي', 'My picks'), subtitle: tr('Journée', 'الجولة', 'Round') + ' ' + b.dataset.round, rows: (shown?.picks(Number(b.dataset.round)) ?? []).map(({f, p}) => ({left: f.home_team + ' – ' + f.away_team, sub: when(f.tipoff_at), right: (p.winner === 'home' ? f.home_team : f.away_team) + (p.margin != null ? ' +' + marginLabel(p.margin) : ''), strong: true}))};
-  if (!card || !(card.rows.length || card.court?.length)) return;
+  if (b.dataset.fanShare === 'five' && shown?.five) card = {...base, title: tr('Mon 5', 'تشكيلتي', 'My five'), subtitle: round(shown.five.round), court: shown.five.players.map(p => ({name: short(p.name), team: team(p.team)}))};
+  else if (b.dataset.fanShare === 'round') card = {...base, title: tr('Mes pronos', 'توقّعاتي', 'My picks'), subtitle: round(b.dataset.round), games: (shown?.picks(Number(b.dataset.round)) ?? []).map(({f, p}) => ({home: team(f.home_team), away: team(f.away_team), pick: p.winner === 'home' ? 'home' : 'away', label: (p.winner === 'home' ? f.home_team : f.away_team) + (p.margin != null ? ' +' + marginLabel(p.margin) : ''), when: when(f.tipoff_at)}))};
+  if (!card || !(card.games?.length || card.court?.length)) return;
   b.disabled = true;
   try { await shareCard(card, 'hoopsalla-' + b.dataset.fanShare + '.png'); }
   catch { b.insertAdjacentHTML('afterend', `<span class="fan-note error" role="status">${esc(tr('L’image n’a pas pu être créée. Réessaie.', 'تعذّر إنشاء الصورة. حاول مرة أخرى.', 'The image could not be created. Try again.'))}</span>`); }
