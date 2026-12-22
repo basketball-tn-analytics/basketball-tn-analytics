@@ -1,5 +1,5 @@
 // Réglages publics du site, lus dans les variables d'environnement Vercel (aucun secret) :
-// AD_CLIENT (ca-pub-…), AD_SLOT_TOP, AD_SLOT_FEED, AD_SLOT_STANDINGS, CONTACT_EMAIL, WEB_ANALYTICS=1.
+// AD_CLIENT (ca-pub-…), AD_SLOT_TOP, AD_SLOT_FEED, AD_SLOT_STANDINGS, CONTACT_EMAIL, SITE_EDITOR (nom affiché), WEB_ANALYTICS=1.
 'use strict';
 function siteConfig(env = process.env) {
   const client = /^ca-pub-\d{10,20}$/.test(env.AD_CLIENT || '') ? env.AD_CLIENT : null;
@@ -8,6 +8,7 @@ function siteConfig(env = process.env) {
   return {
     ads: client ? {client, slots: {top: slot(env.AD_SLOT_TOP), feed: slot(env.AD_SLOT_FEED), standings: slot(env.AD_SLOT_STANDINGS)}} : null,
     contact,
+    editor: String(env.SITE_EDITOR || '').replace(/[<>\s]+/g, ' ').trim().slice(0, 120) || null,
     analytics: env.WEB_ANALYTICS === '1',
   };
 }

@@ -1117,6 +1117,7 @@ test('langues : modèles de l’interface complets et textes construits traduits
   const sc = siteConfig(env);
   assert.deepEqual(sc.ads, {client: 'ca-pub-1234567890123456', slots: {top: '1111111111', feed: null, standings: null}});
   assert.equal(sc.contact, 'contact@exemple.org'); assert.equal(sc.analytics, true);
+  assert.equal(sc.editor, null, 'pas d’éditeur si la variable est vide'); assert.equal(siteConfig({SITE_EDITOR: ' Association  <Exemple> '}).editor, 'Association Exemple');
   assert.equal(siteConfig({AD_CLIENT: 'pub-123"><script>'}).ads, null);
   assert.equal(adsTxt(env), 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n'); assert.equal(adsTxt({}), null);
   const ads = await import('../public/ads.js');
