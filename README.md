@@ -1,6 +1,6 @@
 # HoopSalla
 
-Plateforme de statistiques du basket tunisien (dépôt `basketball-tn-analytics`).
+Plateforme de statistiques du basket tunisien (dépôt `basketball-tn-analytics`). Adresse publique : https://hoopsalla.xyz. En cas de changement de domaine, mettre à jour `public/index.html` (canonical, og:url, og:image) et `SITE` dans `public/share.js`.
 
 Plateforme d’analyse statistique du championnat tunisien de basketball (Pro A).
 

@@ -2,6 +2,9 @@
 // Dessinées dans un canvas à partir des données affichées, puis partagées (mobile) ou téléchargées.
 const W = 1080, H = 1350, NAVY = '#0a1530', RED = '#e8203a', INK = '#0a1530', MUTED = '#5b6270', RULE = '#e1e4e8';
 
+// Adresse publique imprimée sur les cartes, même quand le partage part d'un aperçu Vercel.
+const SITE = 'hoopsalla.xyz';
+
 // Symbole de la marque (« Ballon H ») sur fond blanc, dans un carré de côté `size`.
 function drawMark(ctx, x, y, size) {
   ctx.save(); ctx.translate(x, y); ctx.scale(size / 200, size / 200);
@@ -42,7 +45,7 @@ export async function drawCard(card) {
   ctx.fillStyle = RULE; ctx.fillRect(72, H - 150, W - 144, 2);
   ctx.fillStyle = MUTED; ctx.font = '500 26px Barlow, Arial, sans-serif'; ctx.textAlign = 'left';
   ctx.fillText(fit(ctx, card.note ?? 'Stats officielles FIBA · feuilles de match', W - 144), 72, H - 100);
-  ctx.fillStyle = NAVY; ctx.font = '700 28px Barlow, Arial, sans-serif'; ctx.fillText(location.host || 'HoopSalla', 72, H - 60);
+  ctx.fillStyle = NAVY; ctx.font = '700 28px Barlow, Arial, sans-serif'; ctx.fillText(SITE, 72, H - 60);
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
 
