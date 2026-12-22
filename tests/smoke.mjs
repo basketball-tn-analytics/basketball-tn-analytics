@@ -667,8 +667,16 @@ try {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text()); });
+    // Ouverture : la connexion pro ne doit jamais apparaître avant l'espace public, seulement l'écran de chargement.
+    await page.addInitScript(() => {
+      window.loginSeen = false;
+      const look = () => { const l = document.getElementById('login'); if (l && l.getClientRects().length) window.loginSeen = true; if (!document.querySelector('#dashboard:not([hidden])')) requestAnimationFrame(look); };
+      requestAnimationFrame(look);
+    });
     await page.goto(base);
     await page.waitForSelector('#dashboard:not([hidden])', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px : le dashboard ne s'ouvre pas sans mot de passe`));
+    if (await page.evaluate(() => window.loginSeen)) fail(`public ${viewport.width}px : la connexion pro s'affiche à l'ouverture`);
+    if (await page.isVisible('#boot')) fail(`public ${viewport.width}px : l'écran de chargement reste affiché`);
     if ((await page.textContent('#access-badge')) !== 'Accès public') fail(`public ${viewport.width}px : badge d'accès absent`);
     if (await page.isVisible('.validation-link')) fail(`public ${viewport.width}px : lien Validation visible`);
     const locked = await page.$$eval('[data-tab].locked', b => b.map(x => x.dataset.tab).sort().join(','));
