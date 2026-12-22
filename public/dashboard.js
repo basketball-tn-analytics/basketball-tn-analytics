@@ -1430,14 +1430,15 @@ document.addEventListener('click',async e=>{
 // ---- Langue (français / arabe / anglais) ----
 const FOOTER={en:'HoopSalla • Official FIBA box scores. Identities and coverage are still evolving. Missing numbers are never replaced by zero.',fr:'HoopSalla • Données issues des feuilles de match officielles (FIBA). Identités et couverture évolutives. Les chiffres manquants ne sont pas remplacés par zéro.',ar:'هوب سلة • إحصائيات أوراق المباريات الرسمية (FIBA). الهويات والتغطية في تطوّر مستمر. الأرقام الغائبة لا تُعوَّض بصفر.'};
 // Slogans de la plateforme de marque HoopSalla.
-const SLOGAN={fr: 'Le basket tunisien en chiffres', ar: 'كرة السلة التونسية بالأرقام', en: 'Tunisian basketball by the numbers'};
+const SLOGAN={fr: 'Le basket arabe en chiffres', ar: 'كرة السلة العربية بالأرقام', en: 'Arab basketball by the numbers'};
+const SLOGAN_START={fr: 'On commence par la Tunisie', ar: 'نبدأ من تونس', en: 'Starting with Tunisia'};
 const SLOGAN_PRO={fr:'Voir le match avant qu’il commence',ar:'شاهد المباراة قبل أن تبدأ',en:'See the game before it starts'};
 function applyLang(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
  document.querySelectorAll('[data-tab]').forEach(b=>{b.textContent=t(titles[b.dataset.tab])});
  document.querySelectorAll('.nav-menu-btn').forEach(b=>{b.querySelector('span').textContent=t(b.dataset.menu==='pro'?'HoopSalla Pro':'Plus')});
  document.querySelectorAll('.brand-name').forEach(b=>{b.textContent=lang==='ar'?'هوب سلة':'hoopsalla'});
- $('brand-tag').textContent=$('foot-slogan').textContent=pick(SLOGAN);
+ $('brand-tag').textContent=$('foot-slogan').textContent=pick(SLOGAN); $('foot-start').textContent=pick(SLOGAN_START);
  $('login-title').textContent=pick(SLOGAN_PRO);$('login-intro').textContent=pick({fr:'Connectez-vous pour préparer vos matchs : scouting, coaching, impact collectif et modèles.',ar:'سجّلوا الدخول لتحضير مبارياتكم: تحليل المنافس والتدريب والتأثير الجماعي والنماذج.',en:'Sign in to prepare your games: scouting, coaching, team impact and models.'});
  document.querySelectorAll('.admin-link').forEach(a=>{a.textContent=t('Administration')});
  document.querySelectorAll('[data-lang]').forEach(b=>{const on=b.dataset.lang===lang;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)});

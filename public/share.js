@@ -68,7 +68,7 @@ export async function drawCard(card) {
   ctx.fillText(fit(ctx, card.note ?? 'Stats officielles FIBA · feuilles de match', W - 144), 72, H - 100);
   ctx.fillStyle = NAVY; ctx.font = '700 28px Barlow, Cairo, Arial, sans-serif'; ctx.fillText(SITE, 72, H - 60);
   // Slogan de marque, à droite de l'adresse du site.
-  ctx.textAlign = 'right'; ctx.fillStyle = RED; ctx.fillText(card.slogan ?? 'Le basket tunisien en chiffres', W - 72, H - 60); ctx.textAlign = 'left';
+  ctx.textAlign = 'right'; ctx.fillStyle = RED; ctx.fillText(card.slogan ?? 'Le basket arabe en chiffres', W - 72, H - 60); ctx.textAlign = 'left';
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
 
