@@ -73,7 +73,7 @@ export function loadNews() {
   if (cache) return cache;
   const c = cache = {status: 'loading', articles: []};
   const a = ctx.getAuth();
-  fetch('/api/news', {headers: a ? {Authorization: a} : {}, cache: a ? 'no-store' : 'default'})
+  c.done = fetch('/api/news', {headers: a ? {Authorization: a} : {}, cache: a ? 'no-store' : 'default'})
     .then(async r => { const j = await r.json().catch(() => null); if (!r.ok || !j || !Array.isArray(j.articles)) throw Error(j?.error || 'HTTP ' + r.status); c.status = 'ok'; c.articles = j.articles; })
     .catch(e => { c.status = 'error'; c.error = e.message; })
     .finally(() => { if (cache === c) ctx.rerender(); });

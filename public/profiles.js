@@ -13,11 +13,21 @@ export function loadProfiles() {
   if (cache) return cache;
   const c = cache = {status: 'loading'};
   const a = ctx.getAuth();
-  fetch('/api/profiles', {headers: a ? {Authorization: a} : {}, cache: a ? 'no-store' : 'default'})
-    .then(async r => { const j = await r.json().catch(() => null); if (!r.ok || !j) throw Error(j?.error || 'HTTP ' + r.status); c.status = 'ok'; c.data = j; })
+  c.done = fetch('/api/profiles', {headers: a ? {Authorization: a} : {}, cache: a ? 'no-store' : 'default'})
+    .then(async r => { const j = await r.json().catch(() => null); if (!r.ok || !Array.isArray(j?.teams)) throw Error(j?.error || 'HTTP ' + r.status); c.status = 'ok'; c.data = j; })
     .catch(e => { c.status = 'error'; c.error = e.message; })
     .finally(() => { if (cache === c) ctx.rerender(); });
   return c;
+}
+
+// Fiches et logos prêts avant le premier affichage : le code d'un club n'est pas remplacé sous les yeux du visiteur.
+const ready = [];
+export async function warmProfiles() {
+  const c = loadProfiles(); await c.done;
+  if (c.status !== 'ok') return;
+  await Promise.all([...new Set(c.data.teams.map(x => teamLogo(x.team_code)).filter(Boolean))].map(u => {
+    const img = new Image(); img.referrerPolicy = 'no-referrer'; img.src = u; ready.push(img); return img.decode().catch(() => {});
+  }));
 }
 
 // Logo d'un club pour les pastilles (pronostics, résultats, classements) : URL https, ou '' tant
@@ -30,7 +40,7 @@ export function teamLogo(code) {
   const u = p?.logo_rights_ok ? safeUrl(p.logo_url) : '';
   return u.startsWith('https:') ? u : '';
 }
-export const logoImg = (code, cls) => { const u = teamLogo(code); return u ? '<img class="' + cls + '" src="' + esc(u) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : ''; };
+export const logoImg = (code, cls) => { const u = teamLogo(code); return u ? '<img class="' + cls + '" src="' + esc(u) + '" alt="" decoding="sync" referrerpolicy="no-referrer">' : ''; };
 
 function facts(list) {
   if (!list.length) return '';

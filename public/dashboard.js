@@ -1,7 +1,7 @@
 import {glossary,glossaryCats} from './glossary.js';
 import {phaseLabel,comparePhases} from './phases.js';
 import {methodScreen,reportUrl} from './method.js';
-import {fansScreen,fanRounds,initFans,resetFans,fixturesState,fixtureWhen,mvpVote,fansReady,showMvp} from './fans.js';
+import {fansScreen,fanRounds,initFans,resetFans,warmFans,fixturesState,fixtureWhen,mvpVote,fansReady,showMvp} from './fans.js';
 import {matchdayCards,pickRound,roundCounts,pickFeatured} from './matchday.js';
 import {appearances,toggleFavorite,search as globalSearch} from './appearances.js';
 import {VIEWS,periodSummary,matchLeaders,benchPoints,sortSheet,ratio as safeRatio} from './matchsheet.js';
@@ -10,12 +10,12 @@ import {chronological,splitTeamRows} from './standings.js';
 import {project} from './projection.js';
 import {shareCard} from './share.js';
 import {t,L as pick,lang,initLang,setLang,locale,setTeamCodes,translateDocument,translateText} from './i18n.js';
-import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel,logoImg,teamLogo} from './profiles.js';
+import {initProfiles,resetProfiles,warmProfiles,teamProfilePanel,playerProfilePanel,logoImg,teamLogo} from './profiles.js';
 import {hero,crest,medal,clubColor,against,CLUB_COLORS} from './visual.js';
 import {recap,records,teamRecords,preview} from './insights.js';
 import {adsConfig,adSlot,fillAds,loadAnalytics,trackView} from './ads.js';
 import {roundFacts,writeRoundAnalysis,roundCharts} from './roundstory.js';
-import {initNews,resetNews,newsScreen,newsPanel,newsClick,newsChange} from './news.js';
+import {initNews,resetNews,loadNews,newsScreen,newsPanel,newsClick,newsChange} from './news.js';
 import {matchFacts,writeAnalysis,matchCharts,sparkline} from './matchstory.js';
 import {savedAdmin,adminLogout} from './admin-session.js';
 import {betaState,betaGateHtml,submitCode,betaBarHtml,feedbackDialogHtml,sendFeedback,KINDS as BETA_KINDS,text as betaText} from './beta.js';
@@ -1504,8 +1504,8 @@ function accountScreen(){
  return '<section class="panel account"><h2>'+esc(a.name??t('Mon compte'))+'</h2><div class="table-wrap"><table class="account-table"><tbody>'+row('Formule',t(PLAN_NAMES[a.plan]??a.plan))+row('Valable jusqu’au',until)+row('Rôle',t(ROLE_NAMES[a.role]??a.role))+row('E-mail',a.email)+'</tbody></table></div>'+
   '<h3>'+esc(t('Changer le mot de passe'))+'</h3><form id="password-form" class="account-form"><label for="new-password">'+esc(t('Nouveau mot de passe (10 caractères au moins)'))+'</label><input id="new-password" type="password" minlength="10" maxlength="128" required autocomplete="new-password"><button type="submit">'+esc(t('Enregistrer'))+'</button><p id="password-note" role="status"></p></form></section>';
 }
-function showDashboard(json,level,header){
- data=withEvaluation(json);account=level==='club'?(json.account??account):null;adsConfig(site,level);setTeamCodes([...(json.teams||[]).map(x=>x.code),...Object.keys(CLUB_COLORS)]);access=level;auth=header;document.body.classList.remove('private');$('private-note').hidden=true;modelCache.clear();resetFans();resetProfiles();resetNews();$('login-error').textContent='';$('boot').hidden=true;$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();
+function showDashboard(json,level,header,warm=false){
+ data=withEvaluation(json);account=level==='club'?(json.account??account):null;adsConfig(site,level);setTeamCodes([...(json.teams||[]).map(x=>x.code),...Object.keys(CLUB_COLORS)]);access=level;auth=header;document.body.classList.remove('private');$('private-note').hidden=true;modelCache.clear();if(!warm)resetCaches();$('login-error').textContent='';$('boot').hidden=true;$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();
 }
 // ÉVAL : une seule règle pour tous les écrans. Valeur de la feuille si présente, sinon recalcul FIBA
 // (home.js) marqué efficiency_computed ; inconnue si une composante manque, jamais remplacée par zéro.
@@ -1551,14 +1551,21 @@ function showLogin(){
 }
 document.addEventListener('click',async e=>{if(!e.target.closest('#retry-load'))return;e.target.disabled=true;networkDown=serverDown=false;if(!(await openPublic()))showLogin()});
 // Au chargement : l'espace public est essayé sans mot de passe ; sinon, écran de connexion.
+function resetCaches(){resetFans();resetProfiles();resetNews()}
+// Logos, calendrier et articles se chargent en même temps que les stats : la page s'affiche une seule fois, complète.
+// Un service lent ne bloque pas l'ouverture : au-delà de WARM_MS après les stats, il complétera la page ensuite.
+const WARM_MS=1500;
+const warmFonts=()=>Promise.all([...['500','600','700','800'].map(w=>w+' 16px Barlow'),'700 16px "Barlow Condensed"','800 16px "Barlow Condensed"',...(lang==='ar'?['400','600','700','800'].map(w=>w+' 16px Cairo'):[])].map(f=>document.fonts.load(f,lang==='ar'?'هوب سلة 1':undefined)));
 async function openPublic(){
+ resetCaches();loadHash();const warm=Promise.allSettled([warmProfiles(),warmFans(state.season,tab==='fans'),loadNews().done,warmFonts()]);
  let r;try{r=await fetch('/api/stats')}catch{networkDown=true;return false}
  networkDown=false;
  try{
   if(r.status===401){const b=await betaState(true);if(b.required&&!b.admitted){showBetaGate();return true}}
   if(!r.ok)return r.status===401||r.status===403?false:(serverDown=r.status>=500,false);
   const json=await r.json();if(json?.access!=='public'||!Array.isArray(json.matches))return false;
-  publicOpen=true;showDashboard(json,'public','');return true;
+  await Promise.race([warm,new Promise(done=>setTimeout(done,WARM_MS))]);
+  publicOpen=true;showDashboard(json,'public','',true);return true;
  }catch{return false}
 }
 // ---- Bêta privée : code testeur, bandeau « Bêta » et avis des testeurs (public/beta.js, /api/beta) ----
