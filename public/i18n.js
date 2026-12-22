@@ -32,8 +32,8 @@ export const AR = {
   // Projection
   'Projection de fin de phase régulière': 'توقّعات نهاية المرحلة العادية', 'V actuelles': 'الانتصارات الحالية', 'Restants': 'المتبقية', 'V projetées': 'الانتصارات المتوقعة', 'Top 4': 'المربع الذهبي', 'Play-offs': 'الأدوار النهائية', 'Zone play-offs': 'منطقة التأهل للأدوار النهائية', 'Chances de finir dans les 6 premiers': 'حظوظ إنهاء المرحلة ضمن الستة الأوائل', '1er': 'الأول',
   // Espace pro et connexion
-  'Se connecter à l’espace pro': 'الدخول إلى الفضاء المهني', 'Retour aux stats publiques': 'العودة إلى الإحصائيات العامة',
-  'Accéder à l’espace pro': 'الدخول إلى الفضاء المهني', 'Mot de passe de l\'espace': 'كلمة المرور',
+  'Se connecter à HoopSalla Pro': 'الدخول إلى هوب سلة برو', 'HoopSalla Pro': 'هوب سلة برو', 'Les statistiques d’équipe de ce match ne sont pas encore disponibles.': 'إحصائيات الفريقين في هذه المباراة غير متوفرة بعد.', 'Retour aux stats publiques': 'العودة إلى الإحصائيات العامة',
+  'Mot de passe de l\'espace': 'كلمة المرور',
   // Fiches joueurs et équipes
   'Administration': 'الإدارة', 'Rédaction': 'التحرير', 'Fiche du club': 'بطاقة النادي', 'Fiche du joueur': 'بطاقة اللاعب', 'Ville': 'المدينة', 'Fondation': 'التأسيس', 'Salle': 'القاعة', 'Couleurs': 'الألوان',
   'Site officiel': 'الموقع الرسمي', 'Wikipédia': 'ويكيبيديا', 'Logo': 'شعار', 'Poste': 'المركز', 'Taille': 'الطول', 'Poids': 'الوزن', 'Naissance': 'الولادة',
@@ -107,8 +107,8 @@ export const EN = {
   // Projection
   'Projection de fin de phase régulière': 'Regular season projection', 'V actuelles': 'Current W', 'Restants': 'Left', 'V projetées': 'Projected W', 'Top 4': 'Top 4', '1er': '1st', 'Play-offs': 'Playoffs', 'Zone play-offs': 'Playoff spot', 'Chances de finir dans les 6 premiers': 'Chances of finishing in the top 6',
   // Espace pro et connexion
-  'Se connecter à l’espace pro': 'Log in to the pro area', 'Retour aux stats publiques': 'Back to public stats',
-  'Accéder à l’espace pro': 'Enter the pro area', 'Mot de passe de l\'espace': 'Password',
+  'Se connecter à HoopSalla Pro': 'Sign in to HoopSalla Pro', 'HoopSalla Pro': 'HoopSalla Pro', 'Les statistiques d’équipe de ce match ne sont pas encore disponibles.': 'Team stats for this game are not available yet.', 'Retour aux stats publiques': 'Back to public stats',
+  'Mot de passe de l\'espace': 'Password',
   // Fiches joueurs et équipes
   'Administration': 'Admin', 'Rédaction': 'Newsroom', 'Fiche du club': 'Club profile', 'Fiche du joueur': 'Player profile', 'Ville': 'City', 'Fondation': 'Founded', 'Salle': 'Arena', 'Couleurs': 'Colours',
   'Site officiel': 'Official website', 'Wikipédia': 'Wikipedia', 'Logo': 'Logo', 'Poste': 'Position', 'Taille': 'Height', 'Poids': 'Weight', 'Naissance': 'Born',

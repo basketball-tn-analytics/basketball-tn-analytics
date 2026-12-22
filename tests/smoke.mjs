@@ -687,7 +687,7 @@ try {
     await page.click('#logout');
     await page.fill('#password', PASSWORD);
     await page.click('#login-form button[type=submit]');
-    await page.waitForFunction(() => document.querySelector('#access-badge').textContent === 'Espace pro', null, {timeout: 5000}).catch(() => fail(`public ${viewport.width}px : connexion pro impossible`));
+    await page.waitForFunction(() => document.querySelector('#access-badge').textContent === 'HoopSalla Pro', null, {timeout: 5000}).catch(() => fail(`public ${viewport.width}px : connexion pro impossible`));
     await goTab(page, 'coach');
     await page.waitForFunction(() => { const t = document.querySelector('#content').textContent; return t.includes('Facteurs de victoire') && !t.includes('Calcul en cours'); }, null, {timeout: 15000}).catch(() => fail(`public ${viewport.width}px : Coaching indisponible après connexion`));
     await page.click('#logout');
