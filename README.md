@@ -1,6 +1,6 @@
 # HoopSalla
 
-Plateforme de statistiques du basket arabe, en commençant par la Tunisie (dépôt `basketball-tn-analytics`). Adresse publique : https://hoopsalla.xyz. En cas de changement de domaine, mettre à jour `public/index.html` (canonical, og:url, og:image) et `SITE` dans `public/share.js`.
+Plateforme de statistiques du basket arabe, en commençant par la Tunisie (dépôt `basketball-tn-analytics`). Adresse publique : https://hoopsalla.xyz. En cas de changement de domaine, mettre à jour `public/index.html` (canonical, og:url, og:image) et `SITE` dans `public/share.js`. Même chose pour l'adresse du logo USM (`public/clubs/usm-basket.png`), enregistrée dans `team_profiles.logo_url`.
 
 Plateforme d’analyse statistique du championnat tunisien de basketball (Pro A).
 
