@@ -766,7 +766,10 @@ test('jeton fan haché, code public court sans texte libre', () => {
     r = await fans.results(store, {season: '2026-2027'}, now);
     assert.deepEqual(r.leaderboard[0], {code: fans.fanCode(fans.fanKey(SALT, FAN_A)), points: 5, played: 1, correct: 1});
     assert.equal(r.fixtures.find(x => x.id === id).open, false);
+    // Classement de la dernière journée jouée, à part de celui de la saison.
+    assert.deepEqual(r.round_leaderboard, {round_no: 30, rows: r.leaderboard});
     d.matches.pop();
+    assert.equal((await fans.results(store, {season: '2026-2027'}, now)).round_leaderboard, null);
   });
 
   await atest('API : votes de l’appareil, saison invalide, corps illisible', async () => {
