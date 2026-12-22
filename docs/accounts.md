@@ -34,7 +34,10 @@ Les prix ne sont pas dans le code : ils se fixent pendant le pilote (voir le pla
   à une formule sans Performance.
 - Le navigateur garde seulement le jeton de renouvellement (localStorage `btn-session`) ; le jeton
   d'accès reste en mémoire et se renouvelle avant expiration. La clé service ne quitte jamais le serveur.
-- Connexion limitée à 10 tentatives par adresse IP et par 10 minutes (par instance).
+- Mots de passe pro et administration, code testeur : 10 essais ratés par adresse IP et par quart d'heure ;
+  connexion des comptes clubs : 10 tentatives. Au-delà, réponse 429, même avec le bon mot de passe. Compteur
+  partagé dans Supabase (`auth_attempts`, migration `20261222090000_security.sql`), en mémoire si la base ne
+  répond pas (`api/_lib/limiter.js`).
 
 ## Utilisation
 
@@ -60,6 +63,9 @@ Rien ne s'affiche tant que les variables ne sont pas définies sur Vercel :
 | `AD_SLOT_TOP`, `AD_SLOT_FEED`, `AD_SLOT_STANDINGS` | Identifiants des blocs d'annonces : haut de page, tableau des scores (après la 4e carte), sous le classement |
 | `CONTACT_EMAIL` | Adresse affichée sur `/confidentialite.html` |
 | `WEB_ANALYTICS=1` | Charge Vercel Web Analytics (sans cookie ; à activer aussi dans le projet Vercel) |
+
+**Avant d'activer la publicité** : la politique de sécurité du contenu (`Content-Security-Policy` dans `vercel.json`)
+n'autorise que les scripts du site. Il faut y ajouter les adresses de la régie, sinon les annonces restent vides.
 
 Règles appliquées par le code : pubs seulement pour un visiteur non connecté, 3 au plus par page,
 jamais dans un tableau ni sur un écran verrouillé, mention « Publicité » en FR / AR / EN. Le

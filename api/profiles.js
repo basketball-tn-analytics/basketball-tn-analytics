@@ -6,6 +6,7 @@
 'use strict';
 const {access, cacheHeaders, supabaseStore} = require('./_lib/supabase.js');
 const profiles = require('./_lib/profiles.js');
+const {memo} = require('./_lib/memo.js');
 
 async function readBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
@@ -30,7 +31,7 @@ module.exports = async function handler(req, res) {
   const a = await access(req, ['GET', 'POST']);
   if (a.error) { cacheHeaders(res, 'private'); return res.status(a.error[0]).json({error: a.error[1]}); }
   try {
-    const [status, body, cache] = await handle(supabaseStore(), req, a.level);
+    const [status, body, cache] = await (a.level === 'public' && req.method === 'GET' ? memo('profiles', () => handle(supabaseStore(), req, a.level)) : handle(supabaseStore(), req, a.level));
     cacheHeaders(res, status === 200 && cache === 'public' ? 'public' : 'private');
     return res.status(status).json(body);
   } catch (e) { console.error(e.message); cacheHeaders(res, 'private'); return res.status(502).json({error: 'Fiches indisponibles'}); }

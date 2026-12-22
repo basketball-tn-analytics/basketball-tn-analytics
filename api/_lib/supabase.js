@@ -3,6 +3,7 @@
 // lecture publique (sans mot de passe) seulement si PUBLIC_ACCESS=1. Aucune clé n'est exposée au navigateur.
 'use strict';
 const {timingSafeEqual} = require('node:crypto');
+const limiter = require('./limiter.js');
 
 function equal(a, b) { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); }
 
@@ -31,10 +32,20 @@ async function access(req, methods = ['GET']) {
   }
   const admin = adminPassword();
   if (!admin && !DASHBOARD_PASSWORD) return {error: [503, 'Configuration serveur manquante']};
-  if (admin && equal(header, basic('admin', admin))) return {level: 'admin'};
-  if (DASHBOARD_PASSWORD && equal(header, basic('basketball', DASHBOARD_PASSWORD))) return {level: 'pro'};
-  return {error: [401, 'Mot de passe incorrect']};
+  const level = admin && equal(header, basic('admin', admin)) ? 'admin' : DASHBOARD_PASSWORD && equal(header, basic('basketball', DASHBOARD_PASSWORD)) ? 'pro' : null;
+  // Essais limités par adresse : au-delà, même le bon mot de passe est refusé jusqu'à la fin de la fenêtre.
+  const ip = limiter.clientIp(req), store = supabaseStore();
+  if (!level) return {error: await limiter.failed(store, 'motdepasse', ip) ? [429, limiter.MESSAGE] : [401, 'Mot de passe incorrect']};
+  const seen = limiter.digest(ip + '|' + header), now = Date.now();
+  if (!(verified.get(seen) > now)) {
+    if (await limiter.blocked(store, 'motdepasse', ip)) return {error: [429, limiter.MESSAGE]};
+    if (verified.size > 500) verified.clear();
+    verified.set(seen, now + 300000);
+  }
+  return {level};
 }
+// Sessions pro et admin déjà vérifiées par cette instance (5 minutes) : pas de lecture du compteur à chaque requête.
+const verified = new Map();
 const basic = (user, pw) => 'Basic ' + Buffer.from(user + ':' + pw).toString('base64');
 const adminPassword = () => process.env.ADMIN_PASSWORD || process.env.DASHBOARD_PASSWORD || '';
 
@@ -121,6 +132,12 @@ function supabaseStore() {
     upsert: (table, row, conflict) => write('POST', table, {on_conflict: conflict}, [row], 'resolution=merge-duplicates,return=minimal'),
     remove: (table, filter) => write('DELETE', table, where(filter), null, 'return=minimal'),
     update: (table, filter, patch) => write('PATCH', table, where(filter), patch, 'return=minimal'),
+    // Compteur des essais de mot de passe (fonction SQL auth_attempt) ; délai court, limiter.js a un repli en mémoire.
+    async attempt(key, windowSeconds, add) {
+      const response = await fetch(base + 'rpc/auth_attempt', {method: 'POST', headers, body: JSON.stringify({p_key: key, p_window: windowSeconds, p_add: add}), signal: AbortSignal.timeout(3000)});
+      if (!response.ok) throw Error('auth_attempt ' + response.status);
+      return response.json();
+    },
     // Images des fiches : bucket public profile-images (écriture serveur uniquement).
     async putImage(path, buf, mime) {
       const root = SUPABASE_URL.replace(/\/$/, '') + '/storage/v1/object/';
@@ -135,4 +152,4 @@ function supabaseStore() {
 // Code de saison : « 2026-2027 » (Pro A) ou préfixé par sa compétition (« LBN-D1-2026-2027 », « BAL-2027 »).
 const SEASON_RE = /^(?:[0-9]{4}-[0-9]{4}|(?:[A-Z0-9]{2,10}-){1,3}[0-9]{4}(?:-[0-9]{4})?)$/;
 
-module.exports = {SEASON_RE, access, guard, cacheHeaders, reader, supabaseStore, loadTeamData, loadPlayerData};
+module.exports = {SEASON_RE, access, guard, cacheHeaders, reader, supabaseStore, loadTeamData, loadPlayerData, _reset: () => verified.clear()};

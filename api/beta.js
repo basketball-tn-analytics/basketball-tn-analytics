@@ -8,6 +8,7 @@
 'use strict';
 const {access, guard, supabaseStore} = require('./_lib/supabase.js');
 const beta = require('./_lib/beta.js');
+const limiter = require('./_lib/limiter.js');
 
 const clientIp = req => String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.socket?.remoteAddress || '').split(',')[0].trim();
 
@@ -35,8 +36,10 @@ async function handle(deps, req, now = Date.now()) {
   try { body = await readBody(req); } catch { return [400, {error: 'Requête invalide'}]; }
   const action = body?.action;
   if (action === 'enter') {
-    // Petit délai sur un code faux : freine les essais en rafale.
-    const out = beta.enter(body, env);
+    // Essais limités par adresse (un code juste est aussi refusé pendant le blocage), et petit délai sur un code faux.
+    const out = beta.enter(body, env), ip = clientIp(req);
+    if (out[0] === 200 && await limiter.blocked(deps.store, 'beta', ip, now)) return [429, {error: limiter.MESSAGE}];
+    if (out[0] === 401 && await limiter.failed(deps.store, 'beta', ip, now)) return [429, {error: limiter.MESSAGE}];
     if (out[0] === 401 && deps.delay !== 0) await new Promise(r => setTimeout(r, deps.delay ?? 600));
     return out;
   }
