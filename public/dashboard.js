@@ -13,7 +13,7 @@ import {t,L as pick,lang,initLang,setLang,locale,setTeamCodes,translateDocument,
 import {initProfiles,resetProfiles,teamProfilePanel,playerProfilePanel,logoImg,teamLogo} from './profiles.js';
 import {hero,crest,medal,clubColor,against,CLUB_COLORS} from './visual.js';
 import {recap,records,teamRecords,preview} from './insights.js';
-import {adsConfig,adSlot,fillAds,loadAnalytics} from './ads.js';
+import {adsConfig,adSlot,fillAds,loadAnalytics,trackView} from './ads.js';
 import {roundFacts,writeRoundAnalysis,roundCharts} from './roundstory.js';
 import {initNews,resetNews,newsScreen,newsPanel,newsClick,newsChange} from './news.js';
 import {matchFacts,writeAnalysis,matchCharts,sparkline} from './matchstory.js';
@@ -990,7 +990,7 @@ let sheetEntry=false,sheetNav=false,skipPop=false;
 function sheetOpened(){if(sheetEntry)return;try{history.pushState(null,'',location.href);sheetEntry=true}catch{}}
 // nav : la fermeture mène à un autre écran, qui remplace l'entrée de la fenêtre (voir saveHash) ; sinon l'entrée est retirée.
 function sheetClosed(nav){if(!sheetEntry)return;sheetEntry=false;if(nav)sheetNav=true;else{skipPop=true;history.back()}}
-function saveHash(){try{const q=new URLSearchParams({tab});for(const k of hashKeys)if(state[k])q.set(k,state[k]);const url='#'+q,sk=screenKey();
+function saveHash(){if(access!=='admin')trackView(tab,state.article);try{const q=new URLSearchParams({tab});for(const k of hashKeys)if(state[k])q.set(k,state[k]);const url='#'+q,sk=screenKey();
  if(sheetNav){sheetNav=false;history.replaceState(null,'',url);lastScreen=sk;return}
  if(url===location.hash){lastScreen=sk;return}
  if(lastScreen!==null&&sk!==lastScreen&&!fromHistory)history.pushState(null,'',url);else history.replaceState(null,'',url);lastScreen=sk}catch{}}

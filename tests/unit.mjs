@@ -1127,6 +1127,17 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.ok(ads.adSlot('top').includes('data-ad-slot="1111111111"')); assert.ok(ads.adSlot('top').includes('Publicité'));
   assert.equal(ads.adSlot('feed'), '', 'emplacement non configuré'); assert.equal(ads.adSlot('ailleurs'), '');
   assert.equal(ads.adsConfig({ads: null}, 'public'), false);
+  // Audience : un écran compté une fois par changement, rien tant que la mesure n'est pas activée.
+  {
+    const seen = [], doc = {getElementById: () => null, createElement: () => ({dataset: {}}), head: {appendChild: () => {}}}, before = globalThis.window;
+    globalThis.window = {va: (kind, x) => seen.push(kind + ' ' + x.path)};
+    try {
+      ads.trackView('home'); assert.equal(ads.loadAnalytics({analytics: false}, doc), false); assert.deepEqual(seen, []);
+      assert.equal(ads.loadAnalytics({analytics: true}, doc), true);
+      ads.trackView('home'); ads.trackView('fans'); ads.trackView('fans'); ads.trackView('news', 'bilan-j20'); ads.trackView('coach');
+      assert.deepEqual(seen, ['pageview /', 'pageview /fans', 'pageview /actualites/bilan-j20', 'pageview /pro/coach']);
+    } finally { if (before === undefined) delete globalThis.window; else globalThis.window = before; }
+  }
   n++;
 }
 {

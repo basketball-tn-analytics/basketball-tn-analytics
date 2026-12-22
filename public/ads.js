@@ -46,6 +46,19 @@ export function loadAnalytics(site, doc = document) {
   window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
   const s = doc.createElement('script');
   s.id = 'va-script'; s.defer = true; s.src = '/_vercel/insights/script.js';
+  // Le site change d'écran sans recharger la page : on compte chaque écran nous-mêmes (trackView).
+  s.dataset.disableAutoTrack = '1';
   doc.head.appendChild(s);
+  measuring = true; if (screen) window.va('pageview', {path: screen});
+  return true;
+}
+
+// Écran affiché, compté une fois par changement : rubrique et article seulement, jamais les filtres ni l'identifiant du visiteur.
+const SCREENS = {home: '/', game: '/matchs', fans: '/fans', standings: '/classement', leader: '/stats', stats: '/stats/tableau', player: '/joueurs', team: '/clubs', news: '/actualites', glossary: '/lexique', method: '/methode'};
+let measuring = false, screen = '';
+export function trackView(tab, article = '') {
+  const next = tab === 'news' && article ? '/actualites/' + article : SCREENS[tab] ?? '/pro/' + tab;
+  if (next === screen) return false;
+  screen = next; if (measuring) window.va('pageview', {path: screen});
   return true;
 }
