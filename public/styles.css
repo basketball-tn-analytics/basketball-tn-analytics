@@ -782,3 +782,6 @@ body.is-public .heading-actions{display:none}
 @media (max-width:760px){header:not(.annex-header) .brand small{display:none}header{flex-wrap:nowrap}.head-tools{gap:6px}.head-tools .icon-btn{padding:0 10px}.head-tools .lang-switch button{padding:0 9px;min-width:36px}
  #filters{padding-block:6px;margin-top:10px}}
 .filters-fold>summary::after,.stat-fold>summary::after{content:"";width:7px;height:7px;margin-inline-start:auto;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}.filters-fold[open]>summary::after,.stat-fold[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
+/* Ouverture du site : le ballon HoopSalla le temps de charger les données, jamais la page de connexion. */
+.boot{display:grid;place-items:center;min-height:60vh}.boot .logo{width:72px;height:72px}
+@media (prefers-reduced-motion:no-preference){.boot .logo{animation:boot-bounce .6s cubic-bezier(.3,0,.7,1) infinite alternate}@keyframes boot-bounce{to{transform:translateY(-18px)}}}

@@ -1496,7 +1496,7 @@ function accountScreen(){
   '<h3>'+esc(t('Changer le mot de passe'))+'</h3><form id="password-form" class="account-form"><label for="new-password">'+esc(t('Nouveau mot de passe (10 caractères au moins)'))+'</label><input id="new-password" type="password" minlength="10" maxlength="128" required autocomplete="new-password"><button type="submit">'+esc(t('Enregistrer'))+'</button><p id="password-note" role="status"></p></form></section>';
 }
 function showDashboard(json,level,header){
- data=withEvaluation(json);account=level==='club'?(json.account??account):null;adsConfig(site,level);setTeamCodes([...(json.teams||[]).map(x=>x.code),...Object.keys(CLUB_COLORS)]);access=level;auth=header;document.body.classList.remove('private');$('private-note').hidden=true;modelCache.clear();resetFans();resetProfiles();resetNews();$('login-error').textContent='';$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();
+ data=withEvaluation(json);account=level==='club'?(json.account??account):null;adsConfig(site,level);setTeamCodes([...(json.teams||[]).map(x=>x.code),...Object.keys(CLUB_COLORS)]);access=level;auth=header;document.body.classList.remove('private');$('private-note').hidden=true;modelCache.clear();resetFans();resetProfiles();resetNews();$('login-error').textContent='';$('boot').hidden=true;$('login').hidden=true;$('dashboard').hidden=false;loadHash();render();
 }
 // ÉVAL : une seule règle pour tous les écrans. Valeur de la feuille si présente, sinon recalcul FIBA
 // (home.js) marqué efficiency_computed ; inconnue si une composante manque, jamais remplacée par zéro.
@@ -1530,7 +1530,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('.nav-menu-btn');
  if(!e.target.closest('.nav-drop'))closeMenus()});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=[...document.querySelectorAll('.nav-drop')].find(x=>!x.hidden);if(!d)return;closeMenus();d.closest('.nav-menu').querySelector('.nav-menu-btn').focus()});
 function showLogin(){
- $('dashboard').hidden=true;$('login').hidden=false;$('login-back').hidden=!publicOpen;$('password').focus?.();
+ $('boot').hidden=true;$('dashboard').hidden=true;$('login').hidden=false;$('login-back').hidden=!publicOpen;$('password').focus?.();
  // Accès public fermé (/api/stats demande une connexion) : état privé clair, navigation des outils masquée.
  // Réseau coupé ou serveur en panne : message distinct avec « Réessayer », jamais confondu avec l'accès privé.
  const down=(networkDown||serverDown)&&!publicOpen&&!data;
@@ -1554,7 +1554,7 @@ async function openPublic(){
 }
 // ---- Bêta privée : code testeur, bandeau « Bêta » et avis des testeurs (public/beta.js, /api/beta) ----
 function showBetaGate(){
- const g=$('beta-gate');$('dashboard').hidden=true;$('login').hidden=true;document.body.classList.add('private');
+ const g=$('beta-gate');$('boot').hidden=true;$('dashboard').hidden=true;$('login').hidden=true;document.body.classList.add('private');
  g.innerHTML=betaGateHtml();g.querySelectorAll('[data-beta-lang]').forEach(b=>{const on=b.dataset.betaLang===lang;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)});g.hidden=false;$('beta-code').focus?.();
 }
 document.addEventListener('submit',async e=>{if(e.target.id!=='beta-form')return;e.preventDefault();const input=$('beta-code'),note=$('beta-error'),b=e.target.querySelector('button');b.disabled=true;note.textContent=betaText('gateWait');
@@ -1593,6 +1593,7 @@ async function openAdmin(header){
  showDashboard(json,'admin',header);return true;
 }
 // Au chargement : session d'administration -> site complet ; session club gardée -> espace pro du club ; sinon espace public.
+// Pendant ce temps, seul l'écran de chargement (#boot) est visible : la connexion ne s'affiche que si elle est nécessaire.
 async function start(){
  const admin=savedAdmin();if(admin&&await openAdmin(admin))return;
  let saved=null;try{saved=JSON.parse(localStorage.getItem(SESSION_KEY)||'null')}catch{}
