@@ -71,6 +71,9 @@ async function goTab(page, k) {
   await page.click(`#more-sheet [data-more="${k}"]`);
 }
 const types = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'};
+// Mêmes en-têtes de sécurité qu'en production (vercel.json) : un script ou une image bloqués font échouer le parcours.
+// Seul ajout : l'adresse de la régie fictive, absente de la politique tant qu'aucune publicité n'est activée.
+const security = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root, '..', 'vercel.json'), 'utf8')).headers[0].headers.map(h => [h.key, h.value.replace("script-src 'self'", "script-src 'self' https://pagead2.googlesyndication.com")]));
 const server = http.createServer(async (req, res) => {
   const adm = req.headers.authorization === 'Basic ' + Buffer.from('admin:' + ADMIN_PASSWORD).toString('base64');
   const pro = adm || req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
@@ -129,7 +132,7 @@ const server = http.createServer(async (req, res) => {
   if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, {'content-type': types[path.extname(file)] ?? 'application/octet-stream'});
+    res.writeHead(200, {...security, 'content-type': types[path.extname(file)] ?? 'application/octet-stream'});
     res.end(data);
   });
 });

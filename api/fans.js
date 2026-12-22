@@ -7,6 +7,7 @@
 'use strict';
 const {SEASON_RE, access, cacheHeaders, supabaseStore} = require('./_lib/supabase.js');
 const fans = require('./_lib/fans.js');
+const {memo} = require('./_lib/memo.js');
 
 const clientIp = req => String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.socket?.remoteAddress || '').split(',')[0].trim();
 
@@ -36,15 +37,25 @@ async function handle(store, salt, req, level, now = Date.now()) {
   return [status, out, 'private'];
 }
 
+// Résultats publics : gardés en mémoire par saison, et seulement pour une saison connue (sinon chaque saison inventée relirait la base).
+async function publicResults(store, salt, req) {
+  const season = new URL(req.url, 'http://local').searchParams.get('season') || '';
+  if (season && !SEASON_RE.test(season)) return [400, {error: 'Saison invalide'}, 'private'];
+  if (season && !(await memo('saisons', () => store.rows('seasons', {}, 'code'))).some(s => s.code === season)) return [404, {error: 'Saison inconnue'}, 'private'];
+  return memo('fans:' + season, () => handle(store, salt, req, 'public'));
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   const a = await access(req, ['GET', 'POST']);
   if (a.error) { cacheHeaders(res, 'private'); return res.status(a.error[0]).json({error: a.error[1]}); }
   const salt = process.env.FAN_SALT || process.env.SUPABASE_SERVICE_ROLE_KEY;
   try {
-    const [status, body, cache] = await handle(supabaseStore(), salt, req, a.level);
+    const shared = a.level === 'public' && req.method === 'GET' && !new URL(req.url, 'http://local').searchParams.get('mine');
+    const [status, body, cache] = await (shared ? publicResults(supabaseStore(), salt, req) : handle(supabaseStore(), salt, req, a.level));
     cacheHeaders(res, status === 200 && cache === 'public' ? 'public' : 'private');
     return res.status(status).json(body);
   } catch (e) { console.error(e.message); cacheHeaders(res, 'private'); return res.status(502).json({error: 'Espace fans indisponible'}); }
 };
 module.exports.handle = handle;
+module.exports.publicResults = publicResults;

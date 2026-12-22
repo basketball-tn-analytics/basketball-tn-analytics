@@ -106,3 +106,9 @@ Onglet **Lexique** : 51 indicateurs regroupés en 8 catégories, chacun avec son
 - **Scouting** : probabilité de victoire de « Mon équipe », à domicile et à l'extérieur, contre l'adversaire choisi, si le match se jouait après la dernière date de données. Les trois modèles (logistique, Net Rating, Elo) sont affichés côte à côte avec leurs résultats en validation. Avertissement si la logistique ne bat pas les références.
 - **Coaching** : validation walk-forward (bons pronostics, Brier, log loss par modèle) et calibration de la logistique.
 - Contrat et règles anti-fuite : `docs/models.md`.
+
+## Protection du site
+
+- En-têtes de sécurité sur toutes les pages (`vercel.json`) : politique de contenu, pas d'affichage dans un autre site, pas d'accès caméra, micro ou position. Tout nouveau service externe (script, police, API appelée par le navigateur) doit y être ajouté ; `npm run smoke` applique les mêmes en-têtes.
+- Lectures publiques partagées en mémoire pendant 60 s (`api/_lib/memo.js`), en plus du cache du CDN. Le pro et l'administration lisent toujours la base.
+- Nouvelle table : RLS et `revoke` explicites dans la migration, même si les droits par défaut sont désormais fermés.

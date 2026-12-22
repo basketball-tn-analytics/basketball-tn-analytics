@@ -6,6 +6,7 @@
 // Même accès que /api/stats : en public (PUBLIC_ACCESS=1, sans mot de passe), seuls les modèles de PUBLIC_KINDS répondent.
 'use strict';
 const {SEASON_RE, access, cacheHeaders, loadTeamData, loadPlayerData} = require('./_lib/supabase.js');
+const {memo} = require('./_lib/memo.js');
 const {teamDNA} = require('./_lib/teamdna.js');
 const {prediction} = require('./_lib/predict.js');
 const {winFactors} = require('./_lib/winfactors.js');
@@ -44,7 +45,8 @@ module.exports = async function handler(req, res) {
   if (a.level === 'public' && KINDS[q.get('kind')] && !PUBLIC_KINDS.has(q.get('kind'))) return res.status(401).json({error: 'Réservé à l’espace pro'});
   if (a.level === 'club' && !a.account.perf && PERF_KINDS.has(q.get('kind'))) return res.status(403).json({error: 'Inclus dans la formule Performance'});
   try {
-    const [status, body] = await compute(q.get('kind'), {season: q.get('season') || undefined, phase: q.get('phase') || undefined, home: q.get('home') || undefined, away: q.get('away') || undefined, min_minutes: q.get('min_minutes') || undefined, k: q.get('k') || undefined});
+    const kind = q.get('kind'), read = LOADERS[kind] ?? loadTeamData;
+    const [status, body] = await compute(kind, {season: q.get('season') || undefined, phase: q.get('phase') || undefined, home: q.get('home') || undefined, away: q.get('away') || undefined, min_minutes: q.get('min_minutes') || undefined, k: q.get('k') || undefined}, a.level === 'public' ? () => memo('modele:' + (kind in LOADERS ? kind : 'equipe'), read) : read);
     return res.status(status).json(body);
   } catch (e) { console.error(e.message); return res.status(502).json({error: 'Calcul indisponible'}); }
 };

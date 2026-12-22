@@ -3,6 +3,7 @@
 // Logique pure : le stockage (store) et le client Auth (auth) sont injectés, pour les tests.
 'use strict';
 const {randomUUID} = require('node:crypto');
+const limiter = require('./limiter.js');
 
 // Formules : nombre de comptes par défaut et accès aux modules « Performance » (coaching, modèles).
 const PLANS = {
@@ -50,15 +51,6 @@ async function verify({store, auth}, token, now = Date.now()) {
   return value;
 }
 
-// Limite simple des tentatives de connexion par adresse IP (mémoire de l'instance).
-const tries = new Map();
-function tooMany(ip, now = Date.now()) {
-  const key = String(ip || '?'), w = tries.get(key)?.filter(t => t > now - 600000) ?? [];
-  w.push(now); tries.set(key, w);
-  if (tries.size > 5000) tries.clear();
-  return w.length > 10;
-}
-
 const session = (s, m) => ({access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at ?? null, account: {...m.org, role: m.role, perf: m.perf, email: s.user?.email ?? null}});
 
 // POST /api/auth : connexion, renouvellement, changement de mot de passe, déconnexion. Renvoie [statut, corps].
@@ -67,7 +59,8 @@ async function authAction({store, auth}, {body, token, ip}, now = Date.now()) {
   if (b.action === 'login') {
     const email = String(b.email ?? '').trim().toLowerCase(), password = b.password;
     if (!EMAIL.test(email) || typeof password !== 'string' || !password || password.length > 128) return [400, {error: 'E-mail ou mot de passe invalide'}];
-    if (tooMany(ip, now)) return [429, {error: 'Trop de tentatives, réessaie dans quelques minutes'}];
+    // Chaque essai compte, réussi ou non : 10 par adresse et par quart d'heure, toutes instances confondues.
+    if (await limiter.failed(store, 'club', ip, now)) return [429, {error: limiter.MESSAGE}];
     const s = await auth.signIn(email, password);
     if (!s?.access_token || !s.user?.id) return [401, {error: 'E-mail ou mot de passe incorrect'}];
     const m = await membershipOf(store, s.user.id, now);
@@ -193,4 +186,4 @@ function supabaseAuth() {
   };
 }
 
-module.exports = {PLANS, ROLES, KINDS, isActive, membershipOf, verify, authAction, listAccounts, adminAction, supabaseAuth, _reset: () => { cache.clear(); tries.clear(); }};
+module.exports = {PLANS, ROLES, KINDS, isActive, membershipOf, verify, authAction, listAccounts, adminAction, supabaseAuth, _reset: () => { cache.clear(); limiter._reset(); }};

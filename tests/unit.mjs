@@ -599,8 +599,10 @@ test('facteurs de victoire : trop peu de matchs signalé', () => {
   const keep = {...process.env};
   const basic = (pw, user = 'basketball') => 'Basic ' + Buffer.from(user + ':' + pw).toString('base64');
   const req = (authorization, method = 'GET') => ({method, headers: authorization ? {authorization} : {}});
+  const realFetch = globalThis.fetch, realError = console.error; console.error = () => {};
   try {
     Object.assign(process.env, {SUPABASE_URL: 'https://exemple.invalid', SUPABASE_SERVICE_ROLE_KEY: 'k', DASHBOARD_PASSWORD: 'secret'});
+    globalThis.fetch = async () => { throw Error('hors ligne'); };
     delete process.env.PUBLIC_ACCESS; delete process.env.ADMIN_PASSWORD;
     assert.deepEqual((await sb.access(req())).error, [401, 'Mot de passe incorrect']);
     assert.equal((await sb.access(req(basic('secret')))).level, 'pro');
@@ -625,7 +627,7 @@ test('facteurs de victoire : trop peu de matchs signalé', () => {
     delete process.env.ADMIN_PASSWORD;
     assert.equal((await sb.access(req())).level, 'public', 'le public fonctionne sans mot de passe configuré');
     assert.equal((await sb.access(req(basic('secret')))).error[0], 503);
-  } finally { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'DASHBOARD_PASSWORD', 'ADMIN_PASSWORD', 'PUBLIC_ACCESS']) { if (k in keep) process.env[k] = keep[k]; else delete process.env[k]; } }
+  } finally { globalThis.fetch = realFetch; console.error = realError; require('../api/_lib/limiter.js')._reset(); sb._reset(); for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'DASHBOARD_PASSWORD', 'ADMIN_PASSWORD', 'PUBLIC_ACCESS']) { if (k in keep) process.env[k] = keep[k]; else delete process.env[k]; } }
   n++;
 }
 
@@ -1410,7 +1412,7 @@ test('langues : modèles de l’interface complets et textes construits traduits
 
   // Accès serveur : avec BETA_CODE, le public sans cookie est refusé, le pro passe, et rien n'est mis en cache CDN.
   const sb = require('../api/_lib/supabase.js');
-  const saved = {...process.env};
+  const saved = {...process.env}, realFetch = globalThis.fetch; globalThis.fetch = async () => ({ok: true, json: async () => 0});
   Object.assign(process.env, {SUPABASE_URL: 'https://exemple.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_x', DASHBOARD_PASSWORD: 'pw', PUBLIC_ACCESS: '1', BETA_CODE: 'Testeur2027'});
   assert.deepEqual(await sb.access({method: 'GET', headers: {}}), {error: [401, 'Code testeur requis']});
   assert.deepEqual(await sb.access({method: 'GET', headers: {cookie: 'btn_beta=' + fp}}), {level: 'public'});
@@ -1422,12 +1424,66 @@ test('langues : modèles de l’interface complets et textes construits traduits
   sb.cacheHeaders({setHeader: (k, v) => { hdr[k] = v; }}, 'public');
   assert.match(hdr['Cache-Control'], /s-maxage/); assert.equal(hdr.Vary, 'Authorization');
   for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
-  Object.assign(process.env, saved);
+  Object.assign(process.env, saved); globalThis.fetch = realFetch;
 
   const {filterFeedback} = await import('../public/avis.js');
   const fb = [{status: 'nouveau', kind: 'bug'}, {status: 'vu', kind: 'idee'}, {status: 'traite', kind: 'bug'}];
   assert.equal(filterFeedback(fb, 'ouverts', '').length, 2); assert.equal(filterFeedback(fb, 'tous', 'bug').length, 2); assert.equal(filterFeedback(fb, 'traite', '').length, 1);
   n++;
+}
+
+{
+  // Limite des essais : compteur partagé, repli en mémoire, bon mot de passe refusé pendant le blocage.
+  const lim = require('../api/_lib/limiter.js'), sb = require('../api/_lib/supabase.js');
+  lim._reset(); sb._reset();
+  const keep = {...process.env}, realFetch = globalThis.fetch, realError = console.error; console.error = () => {};
+  const shared = new Map(); let calls = 0, down = false;
+  globalThis.fetch = async (url, o) => {
+    if (down) throw Error('hors ligne');
+    assert.ok(String(url).endsWith('/rest/v1/rpc/auth_attempt')); calls++;
+    const {p_key, p_add} = JSON.parse(o.body); assert.ok(!p_key.includes('9.9.9.9'), 'adresse jamais envoyée en clair');
+    shared.set(p_key, (shared.get(p_key) ?? 0) + p_add);
+    return {ok: true, json: async () => shared.get(p_key)};
+  };
+  const ask = (pw, ip, user = 'admin') => sb.access({method: 'GET', headers: {authorization: 'Basic ' + Buffer.from(user + ':' + pw).toString('base64'), 'x-forwarded-for': ip}});
+  try {
+    Object.assign(process.env, {SUPABASE_URL: 'https://exemple.invalid', SUPABASE_SERVICE_ROLE_KEY: 'k', DASHBOARD_PASSWORD: 'pro', ADMIN_PASSWORD: 'admin'});
+    assert.equal((await ask('admin', '8.8.8.8')).level, 'admin'); const c = calls;
+    assert.equal((await ask('admin', '8.8.8.8')).level, 'admin'); assert.equal(calls, c, 'session déjà vérifiée : compteur non relu');
+    for (let i = 0; i < lim.MAX; i++) { lim._reset(); assert.equal((await ask('faux' + i, '9.9.9.9')).error[0], 401, 'essai ' + i); }
+    lim._reset(); // autre instance : seul le compteur partagé reste
+    assert.equal((await ask('faux', '9.9.9.9')).error[0], 429);
+    assert.equal((await ask('admin', '9.9.9.9')).error[0], 429, 'bon mot de passe refusé pendant le blocage');
+    assert.equal((await ask('pro', '9.9.9.9', 'basketball')).error[0], 429, 'pro et admin partagent la limite');
+    assert.equal((await ask('admin', '7.7.7.7')).level, 'admin', 'les autres adresses ne sont pas bloquées');
+    down = true; lim._reset();
+    for (let i = 0; i < lim.MAX; i++) assert.equal((await ask('faux', '6.6.6.6')).error[0], 401);
+    assert.equal((await ask('admin', '6.6.6.6')).error[0], 429, 'base injoignable : repli en mémoire');
+  } finally { globalThis.fetch = realFetch; console.error = realError; for (const k of Object.keys(process.env)) if (!(k in keep)) delete process.env[k]; Object.assign(process.env, keep); lim._reset(); sb._reset(); }
+  // Fenêtre expirée : l'adresse est libérée.
+  for (let i = 0; i < lim.MAX; i++) await lim.failed(null, 'x', '1', 1000);
+  assert.equal(await lim.blocked(null, 'x', '1', 1000), true); assert.equal(await lim.blocked(null, 'x', '1', 1000 + lim.WINDOW * 1000), false);
+  // Code testeur : même limite.
+  const {handle} = require('../api/beta.js'), env = {PUBLIC_ACCESS: '1', BETA_CODE: 'Testeur2027'};
+  const enter = code => handle({env, delay: 0, store: null}, {method: 'POST', url: '/api/beta', headers: {'x-forwarded-for': '5.5.5.5'}, body: {action: 'enter', code}});
+  assert.equal((await enter('Testeur2027'))[0], 200);
+  for (let i = 0; i < lim.MAX; i++) assert.equal((await enter('faux'))[0], 401);
+  assert.equal((await enter('Testeur2027'))[0], 429);
+  lim._reset(); n++;
+}
+{
+  // Lectures publiques : partagées en mémoire, jamais un échec, jamais une saison inventée.
+  const {memo, TTL, _reset} = require('../api/_lib/memo.js'); _reset();
+  let reads = 0; const load = async () => ++reads;
+  assert.deepEqual(await Promise.all([memo('a', load, 0), memo('a', load, 0)]), [1, 1]);
+  assert.equal(await memo('a', load, TTL - 1), 1); assert.equal(await memo('a', load, TTL + 1), 2);
+  await assert.rejects(memo('b', async () => { throw Error('panne'); })); assert.equal(await memo('b', async () => 'ok'), 'ok');
+  _reset();
+  const {publicResults} = require('../api/fans.js'), store = memoryStore({matches: [], playerStats: [], teams: []});
+  store.tables.seasons = [{code: '2026-2027'}];
+  assert.equal((await publicResults(store, 's', {method: 'GET', url: '/api/fans?season=2026-2027&x=1', headers: {}}))[0], 200);
+  assert.equal((await publicResults(store, 's', {method: 'GET', url: '/api/fans?season=1999-2000', headers: {}}))[0], 404);
+  _reset(); n++;
 }
 
 console.log(`${n} tests unitaires OK`);
