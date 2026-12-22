@@ -696,7 +696,7 @@ a{color:var(--navy);text-decoration:none;text-underline-offset:3px}a:hover{text-
 .nw-crests{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,44px));justify-content:start;gap:8px;margin:0 0 12px;padding:8px 10px;border-radius:var(--r);background:var(--navy-soft)}.nw-crests>span{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:2px;min-width:0}.nw-crests .team-code{font-size:var(--fs-xs);font-weight:800;color:var(--ink);text-decoration:none}.nw-crests .crest.lg{width:100%;max-width:32px;height:auto;aspect-ratio:1;padding:4px;box-shadow:0 0 0 1px var(--border)}
 .nw-club-tag{white-space:nowrap}.nw-club-tag .crest{margin-inline-end:4px;vertical-align:-5px}
 /* Mobile : le choix de langue a la même hauteur que les boutons voisins. */
-@media (max-width:760px){.heading-actions .lang-switch button{min-height:calc(var(--tap) - 2px)}}
+@media (max-width:760px){.head-tools .lang-switch button{min-height:calc(var(--tap) - 2px)}}
 
 /* Plateforme de marque HoopSalla : en-tête et pied de page bleu nuit, écrans d'accès, accent rouge vif. */
 header{background:var(--navy);border-bottom:0;border-top:0}
@@ -768,3 +768,17 @@ footer p{margin:0}footer a{color:#fff}.foot-brand{display:flex;align-items:cente
 @media(max-width:820px){.fan-hero,.fan-build{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.fans{gap:12px}.fan-hero{padding:18px}.fan-panel{padding:16px 14px}.fan-grid{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.fan-winner label>span{transition:none}}
+
+/* Recherche et langues dans l'en-tête ; Pro discret pour les visiteurs ; filtres sur une ligne. */
+.head-tools{display:flex;align-items:center;gap:8px;margin-inline-start:auto}header nav#tabs{order:3;flex-basis:100%}
+body:has(#dashboard[hidden]) .head-tools{display:none}
+.head-tools .icon-btn{min-height:44px;background:transparent;color:#fff;border:1px solid #ffffff66;border-radius:var(--r)}.head-tools .icon-btn:hover{background:#ffffff14}
+.head-tools .lang-switch{border-color:#ffffff66}.head-tools .lang-switch button{min-height:42px;background:transparent;color:#fff}.head-tools .lang-switch button+button{border-color:#ffffff66}.head-tools .lang-switch button.active{background:#fff;color:var(--navy)}
+body.is-public .heading-actions{display:none}
+.stat-views{display:flex;gap:8px;margin:0 0 12px}.stat-views .chip-btn{min-height:var(--tap)}
+.stat-fold>summary{cursor:pointer;font-weight:700;min-height:32px;display:flex;align-items:center}.stat-fold[open]>summary{margin-bottom:10px}
+.more-pro{display:grid;gap:2px;width:100%;margin-top:14px;min-height:56px;text-align:start;justify-items:start}.more-pro small{font-weight:400;opacity:.85}
+@media (max-width:1000px){.more-grid button{background:var(--navy-soft);color:var(--ink);border-color:var(--border)}#more-sheet .search-head{margin-bottom:10px}#more-sheet .search-head h2{margin:0}}
+@media (max-width:760px){header:not(.annex-header) .brand small{display:none}header{flex-wrap:nowrap}.head-tools{gap:6px}.head-tools .icon-btn{padding:0 10px}.head-tools .lang-switch button{padding:0 9px;min-width:36px}
+ #filters{padding-block:6px;margin-top:10px}}
+.filters-fold>summary::after,.stat-fold>summary::after{content:"";width:7px;height:7px;margin-inline-start:auto;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}.filters-fold[open]>summary::after,.stat-fold[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
