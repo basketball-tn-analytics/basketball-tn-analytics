@@ -670,6 +670,8 @@ try {
     // Ouverture : la connexion pro ne doit jamais apparaître avant l'espace public, seulement l'écran de chargement.
     await page.addInitScript(() => {
       window.loginSeen = false;
+      window.draws = 0;
+      addEventListener('DOMContentLoaded', () => new MutationObserver(m => { if (m.some(x => x.addedNodes.length)) window.draws++; }).observe(document.getElementById('content'), {childList: true}));
       const look = () => { const l = document.getElementById('login'); if (l && l.getClientRects().length) window.loginSeen = true; if (!document.querySelector('#dashboard:not([hidden])')) requestAnimationFrame(look); };
       requestAnimationFrame(look);
     });
@@ -677,6 +679,10 @@ try {
     await page.waitForSelector('#dashboard:not([hidden])', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px : le dashboard ne s'ouvre pas sans mot de passe`));
     if (await page.evaluate(() => window.loginSeen)) fail(`public ${viewport.width}px : la connexion pro s'affiche à l'ouverture`);
     if (await page.isVisible('#boot')) fail(`public ${viewport.width}px : l'écran de chargement reste affiché`);
+    // La page s'affiche complète : pas de redessin quand les logos, le calendrier ou les articles arrivent.
+    await page.waitForTimeout(600);
+    const draws = await page.evaluate(() => window.draws);
+    if (draws !== 1) fail(`public ${viewport.width}px : ${draws} affichages successifs à l'ouverture au lieu d'un`);
     if ((await page.textContent('#access-badge')) !== 'Accès public') fail(`public ${viewport.width}px : badge d'accès absent`);
     if (await page.isVisible('.validation-link')) fail(`public ${viewport.width}px : lien Validation visible`);
     const locked = await page.$$eval('[data-tab].locked', b => b.map(x => x.dataset.tab).sort().join(','));

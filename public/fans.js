@@ -63,12 +63,15 @@ function load(cache, season, url, opts) {
   let c = cache.get(season);
   if (c) return c;
   c = {status: 'loading'}; cache.set(season, c);
-  fetch(url, opts).then(async r => { const j = await r.json().catch(() => null); if (!r.ok || !j) throw Error(j?.error || tr('Erreur serveur', 'خطأ في الخادم', 'Server error') + ' (' + r.status + ')'); c.status = 'ok'; c.data = j; })
+  c.done = fetch(url, opts).then(async r => { const j = await r.json().catch(() => null); if (!r.ok || !j) throw Error(j?.error || tr('Erreur serveur', 'خطأ في الخادم', 'Server error') + ' (' + r.status + ')'); c.status = 'ok'; c.data = j; })
     .catch(e => { c.status = 'error'; c.error = e.message; }).finally(() => { if (cache.get(season) === c) ctx.rerender(); });
   return c;
 }
 const loadResults = season => load(results, season, '/api/fans?' + new URLSearchParams({season}), {headers: ctx.getAuth() ? {Authorization: ctx.getAuth()} : {}, cache: ctx.getAuth() ? 'no-store' : 'default'});
 const loadMine = season => load(mine, season, '/api/fans?' + new URLSearchParams({season, mine: '1'}), {headers: headers(), cache: 'no-store'});
+
+// Calendrier et votes prêts avant le premier affichage ; mes choix seulement dans l'espace fans.
+export const warmFans = (season, own) => Promise.all([loadResults(season).done, own && loadMine(season).done]);
 
 const DONE = () => ({
   mvp: tr('Vote enregistré ! +10 XP', 'تم تسجيل صوتك! ‎+10 XP', 'Vote saved! +10 XP'),
