@@ -178,7 +178,7 @@ function fiveChart(r, color, l) {
 }
 export function roundCharts(r, {color, lang = 'fr'} = {}) {
   if (!r) return '';
-  const col = color ?? (() => '#1d428a');
+  const col = color ?? (() => '#0a1530');
   const sec = (k, body) => body ? '<section class="ms-block"><h3 dir="auto">' + esc(T(LBL[k], lang)) + '</h3>' + body + '</section>' : '';
   return '<div class="ms-charts rs-charts" dir="ltr">' + sec('kpi', tiles(r, lang)) + sec('margins', marginsChart(r, col)) + sec('five', fiveChart(r, col, lang)) + '</div>';
 }

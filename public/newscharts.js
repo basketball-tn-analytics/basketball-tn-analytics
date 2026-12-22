@@ -5,7 +5,7 @@
 // Chaque graphique porte un titre, une légende dès deux séries et un tableau des données. Voir docs/actualites.md.
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 // Palette contrôlée (daltonisme) : bleu et rouge du site, ambre ; l'ambre est toujours accompagné de sa valeur écrite.
-const COLORS = ['#2553a8', '#c8102e', '#d99a00'], SOFT = '#8d99ae';
+const COLORS = ['#2553a8', '#e8203a', '#d99a00'], SOFT = '#8d99ae';
 const T = {
   data: {fr: 'Voir les données', ar: 'عرض البيانات', en: 'View the data'},
   bad: {fr: 'Graphique illisible : vérifier les données du bloc.', ar: 'تعذّر عرض الرسم البياني.', en: 'Chart unavailable: check the block data.'},

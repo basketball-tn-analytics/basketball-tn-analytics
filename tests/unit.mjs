@@ -933,7 +933,7 @@ test('langues : modèles de l’interface complets et textes construits traduits
 }
 {
   const {against} = await import('../public/visual.js');
-  assert.equal(against('CA'), '#4b5563'); assert.equal(against('ESS'), '#4b5563'); assert.equal(against('JSK'), '#c8102e'); n++;
+  assert.equal(against('CA'), '#4b5563'); assert.equal(against('ESS'), '#4b5563'); assert.equal(against('JSK'), '#e8203a'); n++;
 }
 {
   // Plusieurs compétitions : saison -> compétition, saisons jouées, sélecteur, clubs, état valide.

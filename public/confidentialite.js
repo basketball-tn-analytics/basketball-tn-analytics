@@ -7,9 +7,9 @@ let site = null;
 
 const S = [
   [{fr: 'Confidentialité', ar: 'سياسة الخصوصية', en: 'Privacy'}, {
-    fr: 'Basketball TN publie des statistiques de basket-ball à partir des feuilles de match officielles. Cette page explique quelles données le site traite, pourquoi, et comment exercer tes droits.',
-    ar: 'ينشر Basketball TN إحصائيات كرة السلة انطلاقًا من أوراق المباريات الرسمية. توضّح هذه الصفحة البيانات التي يعالجها الموقع وسبب ذلك وكيفية ممارسة حقوقك.',
-    en: 'Basketball TN publishes basketball statistics from official box scores. This page explains which data the site processes, why, and how to exercise your rights.'}],
+    fr: 'HoopSalla publie des statistiques de basket-ball à partir des feuilles de match officielles. Cette page explique quelles données le site traite, pourquoi, et comment exercer tes droits.',
+    ar: 'ينشر موقع هوب سلة إحصائيات كرة السلة انطلاقًا من أوراق المباريات الرسمية. توضّح هذه الصفحة البيانات التي يعالجها الموقع وسبب ذلك وكيفية ممارسة حقوقك.',
+    en: 'HoopSalla publishes basketball statistics from official box scores. This page explains which data the site processes, why, and how to exercise your rights.'}],
   [{fr: 'Joueurs, entraîneurs et clubs', ar: 'اللاعبون والمدربون والأندية', en: 'Players, coaches and clubs'}, {
     fr: 'Noms, numéros et statistiques viennent des feuilles de match officielles. Les fiches (taille, poste, parcours) citent toujours leur source ; une photo n’est publiée que si ses droits sont vérifiés. Un joueur ou un club peut demander la correction ou le retrait d’une information de sa fiche.',
     ar: 'الأسماء والأرقام والإحصائيات مأخوذة من أوراق المباريات الرسمية. تذكر البطاقات (الطول، المركز، المسيرة) مصدرها دائمًا، ولا تُنشر الصورة إلا بعد التحقق من حقوقها. يمكن للاعب أو النادي طلب تصحيح معلومة في بطاقته أو حذفها.',
@@ -43,12 +43,13 @@ const S = [
 
 function render() {
   document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-  document.title = L(S[0][0]) + ' · Basketball TN';
+  document.title = L(S[0][0]) + ' · HoopSalla';
+  document.querySelector('.brand-name').textContent = L({fr: 'hoopsalla', ar: 'هوب سلة', en: 'hoopsalla'});
   $('brand-tag').textContent = L({fr: 'Stats et analyses du basket tunisien', ar: 'إحصائيات وتحليلات كرة السلة التونسية', en: 'Tunisian basketball stats and analysis'});
   document.querySelectorAll('[data-lang]').forEach(b => { const on = b.dataset.lang === lang; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
   const contact = site?.contact ? '<a href="mailto:' + esc(site.contact) + '">' + esc(site.contact) + '</a>' : esc(L({fr: 'adresse publiée au lancement du site', ar: 'عنوان يُنشر عند إطلاق الموقع', en: 'address published at launch'}));
   const [head, ...rest] = S;
-  $('privacy').innerHTML = '<p class="eyebrow">BASKETBALL TN</p><h1>' + esc(L(head[0])) + '</h1><p>' + esc(L(head[1])) + '</p>' +
+  $('privacy').innerHTML = '<p class="eyebrow">HOOPSALLA</p><h1>' + esc(L(head[0])) + '</h1><p>' + esc(L(head[1])) + '</p>' +
     rest.map(([h, p, more, url]) => '<h2>' + esc(L(h)) + '</h2><p>' + esc(L(p)) + (more ? ' <a href="' + esc(url) + '" rel="noopener" target="_blank">' + esc(L(more)) + '</a>.' : '') + '</p>').join('') +
     '<p><strong>' + esc(L({fr: 'Contact', ar: 'الاتصال', en: 'Contact'})) + ' :</strong> ' + contact + '</p>' +
     '<p class="muted">' + esc(L({fr: 'Mise à jour : 20 décembre 2026.', ar: 'آخر تحديث: 20 ديسمبر 2026.', en: 'Last updated: 20 December 2026.'})) + ' <a href="/">' + esc(L({fr: 'Retour au site', ar: 'العودة إلى الموقع', en: 'Back to the site'})) + '</a></p>';

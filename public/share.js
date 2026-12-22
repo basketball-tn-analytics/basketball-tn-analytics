@@ -1,6 +1,14 @@
 // Cartes à partager sur les réseaux (format portrait 1080 × 1350, Instagram et Facebook).
 // Dessinées dans un canvas à partir des données affichées, puis partagées (mobile) ou téléchargées.
-const W = 1080, H = 1350, NAVY = '#1d428a', RED = '#c8102e', INK = '#111111', MUTED = '#5b6270', RULE = '#e1e4e8';
+const W = 1080, H = 1350, NAVY = '#0a1530', RED = '#e8203a', INK = '#0a1530', MUTED = '#5b6270', RULE = '#e1e4e8';
+
+// Symbole de la marque (« Ballon H ») sur fond blanc, dans un carré de côté `size`.
+function drawMark(ctx, x, y, size) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(size / 200, size / 200);
+  ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(100, 100, 92, 0, 2 * Math.PI); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 17; ctx.stroke(new Path2D('M38 14Q96 100 38 186M162 14Q104 100 162 186M66 100H134'));
+  ctx.restore();
+}
 
 function fit(ctx, text, max) {
   let t = String(text);
@@ -15,9 +23,8 @@ export async function drawCard(card) {
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = INK; ctx.fillRect(0, 0, W, 14);
-  ctx.fillStyle = NAVY; ctx.fillRect(72, 84, 44, 88); ctx.fillStyle = RED; ctx.fillRect(116, 84, 44, 88);
-  ctx.fillStyle = '#fff'; ctx.font = '800 44px "Barlow Condensed", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('BT', 116, 144);
-  ctx.textAlign = 'left'; ctx.fillStyle = INK; ctx.font = '800 40px "Barlow Condensed", Arial, sans-serif'; ctx.fillText('BASKETBALL TN', 184, 124);
+  drawMark(ctx, 72, 84, 88);
+  ctx.textAlign = 'left'; ctx.fillStyle = INK; ctx.font = '800 48px Outfit, Arial, sans-serif'; ctx.fillText('hoopsalla', 184, 126);
   ctx.fillStyle = MUTED; ctx.font = '600 24px Barlow, Arial, sans-serif'; ctx.fillText(card.eyebrow ?? 'PRO A · TUNISIE', 184, 160);
   ctx.fillStyle = RED; ctx.font = '700 30px Barlow, Arial, sans-serif'; ctx.fillText(fit(ctx, card.subtitle ?? '', W - 144), 72, 262);
   ctx.fillStyle = INK; ctx.font = '800 84px "Barlow Condensed", Arial, sans-serif'; ctx.fillText(fit(ctx, String(card.title).toUpperCase(), W - 144), 72, 348);
@@ -35,7 +42,7 @@ export async function drawCard(card) {
   ctx.fillStyle = RULE; ctx.fillRect(72, H - 150, W - 144, 2);
   ctx.fillStyle = MUTED; ctx.font = '500 26px Barlow, Arial, sans-serif'; ctx.textAlign = 'left';
   ctx.fillText(fit(ctx, card.note ?? 'Stats officielles FIBA · feuilles de match', W - 144), 72, H - 100);
-  ctx.fillStyle = NAVY; ctx.font = '700 28px Barlow, Arial, sans-serif'; ctx.fillText(location.host || 'Basketball TN', 72, H - 60);
+  ctx.fillStyle = NAVY; ctx.font = '700 28px Barlow, Arial, sans-serif'; ctx.fillText(location.host || 'HoopSalla', 72, H - 60);
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
 

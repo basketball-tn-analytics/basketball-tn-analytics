@@ -35,6 +35,6 @@
 .admin-tool:hover,.admin-tool:focus-visible{border-color:var(--navy);box-shadow:0 4px 14px #0b1a3a1f}
 /* Avis des testeurs (avis.html) */
 .fb-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:12px 0}.fb-filters label{display:grid;gap:4px;font-weight:700;font-size:.85rem}
-.fb-list{list-style:none;padding:0;margin:0;display:grid;gap:10px}.fb-item{margin:0}.fb-item.fb-nouveau{border-inline-start:4px solid #c8102e}.fb-item.fb-traite{opacity:.7}
-.fb-meta{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:.8rem;color:#5c636e}.fb-kind{font-weight:800;color:#1d428a;text-transform:uppercase;letter-spacing:.5px}
+.fb-list{list-style:none;padding:0;margin:0;display:grid;gap:10px}.fb-item{margin:0}.fb-item.fb-nouveau{border-inline-start:4px solid var(--red)}.fb-item.fb-traite{opacity:.7}
+.fb-meta{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:.8rem;color:#5c636e}.fb-kind{font-weight:800;color:var(--navy);text-transform:uppercase;letter-spacing:.5px}
 .fb-message{white-space:pre-wrap;margin:8px 0;line-height:1.55}.fb-page,.fb-contact{margin:4px 0;font-size:.85rem}.fb-actions{display:flex;gap:6px;margin-top:8px}.fb-actions button{padding:6px 12px}

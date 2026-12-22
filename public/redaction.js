@@ -60,7 +60,7 @@ function renderEditor() {
     '<label class="check wide"><input type="checkbox" name="cover_rights_ok"' + (a.cover_rights_ok ? ' checked' : '') + '> Droits de l’image vérifiés (licence libre ou autorisation écrite)</label>' +
     '<label class="wide">Note de correction (visible des lecteurs si l’article publié a été corrigé)<input name="correction" maxlength="600" value="' + esc(a.correction ?? '') + '"></label>' +
     '<div class="wide admin-actions"><button name="go" value="draft"' + (busy ? ' disabled' : '') + ' class="secondary">Enregistrer en brouillon</button><button name="go" value="published"' + (busy ? ' disabled' : '') + '>' + (a.status === 'published' ? 'Enregistrer (reste publié)' : 'Publier') + '</button><button type="button" class="secondary" data-preview="1" aria-pressed="' + preview + '">' + (preview ? 'Masquer l’aperçu' : 'Aperçu') + '</button>' +
-    (a.id ? (confirmDelete ? '<button type="button" data-delete="1" style="background:#c8102e;border-color:#c8102e">Confirmer la suppression</button><button type="button" class="secondary" data-cancel-delete="1">Annuler</button>' : '<button type="button" class="secondary" data-ask-delete="1">Supprimer</button>') : '') +
+    (a.id ? (confirmDelete ? '<button type="button" data-delete="1" style="background:var(--red);border-color:var(--red)">Confirmer la suppression</button><button type="button" class="secondary" data-cancel-delete="1">Annuler</button>' : '<button type="button" class="secondary" data-ask-delete="1">Supprimer</button>') : '') +
     (a.updated_at ? '<span class="muted">Mise à jour : ' + esc(day(a.updated_at)) + '</span>' : '') + '</div>' + msg + '</form></section>' + pv;
 }
 function render() { renderList(); renderEditor(); }

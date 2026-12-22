@@ -70,7 +70,7 @@ async function goTab(page, k) {
   await page.click('#bottom-nav [data-nav="more"]');
   await page.click(`#more-sheet [data-more="${k}"]`);
 }
-const types = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'};
+const types = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png'};
 // Mêmes en-têtes de sécurité qu'en production (vercel.json) : un script ou une image bloqués font échouer le parcours.
 // Seul ajout : l'adresse de la régie fictive, absente de la politique tant qu'aucune publicité n'est activée.
 const security = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root, '..', 'vercel.json'), 'utf8')).headers[0].headers.map(h => [h.key, h.value.replace("script-src 'self'", "script-src 'self' https://pagead2.googlesyndication.com")]));
