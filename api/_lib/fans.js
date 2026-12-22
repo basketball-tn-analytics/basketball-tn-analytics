@@ -69,17 +69,19 @@ async function results(store, q, now = Date.now()) {
   ]);
   const mvpBy = byKey(mvp, v => String(v.match_id)), teamBy = byKey(team, v => Number(v.round_no)), predBy = byKey(preds, p => String(p.fixture_id));
   const played = new Map(matches.map(m => [[m.season_code, m.round_no, m.home_team, m.away_team].join('|'), m]));
-  const scores = new Map();
+  const scores = new Map(), roundScores = new Map();
+  const credit = (board, key, pts) => { const s = board.get(key) ?? {points: 0, played: 0, correct: 0}; s.points += pts; s.played++; s.correct += pts > 0; board.set(key, s); };
   const fx = fixtures.map(f => {
     const ps = predBy.get(String(f.id)) ?? [], m = played.get([f.season_code, f.round_no, f.home_team, f.away_team].join('|'));
     const margins = ps.map(p => p.margin).filter(Number.isFinite);
-    if (m) for (const p of ps) { const pts = scorePrediction(p, m.home_score, m.away_score); if (pts == null) continue; const s = scores.get(p.fan_key) ?? {points: 0, played: 0, correct: 0}; s.points += pts; s.played++; s.correct += pts > 0; scores.set(p.fan_key, s); }
+    if (m) for (const p of ps) { const pts = scorePrediction(p, m.home_score, m.away_score); if (pts == null) continue; credit(scores, p.fan_key, pts); if (!roundScores.has(f.round_no)) roundScores.set(f.round_no, new Map()); credit(roundScores.get(f.round_no), p.fan_key, pts); }
     return {id: f.id, round_no: f.round_no, home_team: f.home_team, away_team: f.away_team, tipoff_at: f.tipoff_at, open: now < Date.parse(f.tipoff_at) && !m,
       ballots: ps.length, tally: {home: ps.filter(p => p.winner === 'home').length, away: ps.filter(p => p.winner === 'away').length},
       margin_avg: margins.length ? margins.reduce((s, x) => s + x, 0) / margins.length : null,
       result: m ? {match_id: m.id, home_score: m.home_score, away_score: m.away_score} : null};
   }).sort((a, b) => String(a.tipoff_at).localeCompare(String(b.tipoff_at)));
-  const leaderboard = [...scores].map(([k, s]) => ({code: fanCode(k), ...s})).sort((a, b) => b.points - a.points || b.correct - a.correct || a.played - b.played || a.code.localeCompare(b.code)).slice(0, 20);
+  const rank = board => [...board].map(([k, s]) => ({code: fanCode(k), ...s})).sort((a, b) => b.points - a.points || b.correct - a.correct || a.played - b.played || a.code.localeCompare(b.code)).slice(0, 20);
+  const leaderboard = rank(scores), lastRound = Math.max(...roundScores.keys());
   return {status: 'ok', season, now: new Date(now).toISOString(), rules: {vote_days: VOTE_DAYS, team_size: TEAM_SIZE, points: POINTS},
     rounds: rounds.map(r => {
       const ts = teamBy.get(r.round_no) ?? [];
@@ -87,7 +89,7 @@ async function results(store, q, now = Date.now()) {
         matches: r.matches.map(m => { const vs = mvpBy.get(String(m.id)) ?? []; return {match_id: m.id, votable: !!m.verified, ballots: vs.length, tally: tally(vs, v => String(v.player_id))}; }),
         team: {ballots: ts.length, tally: tally(ts, v => (v.player_ids ?? []).map(String))}};
     }),
-    fixtures: fx, leaderboard, fans: scores.size};
+    fixtures: fx, leaderboard, round_leaderboard: roundScores.size ? {round_no: lastRound, rows: rank(roundScores.get(lastRound))} : null, fans: scores.size};
 }
 
 // Votes et pronostics de l'appareil qui demande (jamais mis en cache).

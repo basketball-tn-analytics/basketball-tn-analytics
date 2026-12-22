@@ -1,7 +1,7 @@
 import {glossary,glossaryCats} from './glossary.js';
 import {phaseLabel,comparePhases} from './phases.js';
 import {methodScreen,reportUrl} from './method.js';
-import {fansScreen,fanRounds,initFans,resetFans,fixturesState,fixtureWhen,mvpVote,fansReady} from './fans.js';
+import {fansScreen,fanRounds,initFans,resetFans,fixturesState,fixtureWhen,mvpVote,fansReady,showMvp} from './fans.js';
 import {matchdayCards,pickRound,roundCounts,pickFeatured} from './matchday.js';
 import {appearances,toggleFavorite,search as globalSearch} from './appearances.js';
 import {VIEWS,periodSummary,matchLeaders,benchPoints,sortSheet,ratio as safeRatio} from './matchsheet.js';
@@ -978,7 +978,7 @@ function statsScreen(m){
 }
 // Liens partagés : l'adresse garde l'écran et ses réglages (comparateur, seuil, affiche visée).
 // Un changement d'écran (onglet, match, joueur, vue) crée une entrée d'historique ; un réglage local la remplace.
-const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fixture','gameView','gameRound','game','gview','lcat','lteam','ssort','qp','split','csec','psec','lfull','scat','article','nkind','nteam'];
+const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fview','fixture','gameView','gameRound','game','gview','lcat','lteam','ssort','qp','split','csec','psec','lfull','scat','article','nkind','nteam'];
 const screenKey=()=>[tab,state.gameView,state.game,state.gview,state.qp,state.player,state.fixture,state.article].join('|');
 let lastScreen=null,fromHistory=false;
 function saveHash(){try{const q=new URLSearchParams({tab});for(const k of hashKeys)if(state[k])q.set(k,state[k]);const url='#'+q,sk=screenKey();
@@ -1015,7 +1015,7 @@ function render(){
    body=state.scoutOpp?scoutScreen(m,state.team,state.scoutOpp):panel('Scouting','<p class="muted">Choisis un adversaire.</p>');
  }else if(tab==='fans'){
    const rs=fanRounds(data,state.season);filters+=field('fanRound','Journée',choose('fanRound',rs.map(r=>opt(r,'J'+r))));
-   $('filters').innerHTML=foldFilters(filters);saveHash();$('content').innerHTML=adSlot('top')+fansScreen(data,state.season,state.fanRound,access);return;
+   $('filters').innerHTML=foldFilters(filters);saveHash();$('content').innerHTML=adSlot('top')+fansScreen(data,state.season,state.fanRound,access,state.fview);return;
  }else if(tab==='home'){
    // Journées importées et journées du calendrier (même sans feuille), la plus récente d'abord.
    const rs=[...new Set([...(roundSummary(data,state.season,null,state.phase)?.rounds??[]),...matchday().rounds])].sort((a,b)=>b-a);
@@ -1172,16 +1172,16 @@ function scoreboard(m){
 document.addEventListener('click',e=>{if(!data)return;const r=e.target.closest('[data-round-pick]'),bd=e.target.closest('[data-board]'),fz=e.target.closest('[data-goto-fans]');
  if(r){state.gameRound=r.dataset.roundPick;render();return}
  if(bd){state.gameView='board';state.gameRound=bd.dataset.board;render();scrollTo(0,0);return}
- if(fz){tab='fans';state.fixture=fz.dataset.fixtureId||'';render();if(state.fixture)focusFixture(state.fixture);else scrollTo(0,0)}});
+ if(fz){tab='fans';state.fview='pred';state.fixture=fz.dataset.fixtureId||'';render();if(state.fixture)focusFixture(state.fixture);else scrollTo(0,0)}});
 // « Voter MVP » / « Voir le MVP des fans » : journée et carte du match ciblées dans l'Espace fans.
-document.addEventListener('click',e=>{const b=e.target.closest('[data-goto-mvp]');if(!b||!data)return;tab='fans';state.fanRound=b.dataset.round||'';render();focusMvp(b.dataset.gotoMvp)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-goto-mvp]');if(!b||!data)return;tab='fans';state.fview='mvp';state.fanRound=b.dataset.round||'';showMvp(b.dataset.gotoMvp);render();focusMvp(b.dataset.gotoMvp)});
 function focusMvp(id,tries=0){
  if(tab!=='fans')return;
  if(!fansReady(state.season)&&tries<40){setTimeout(()=>focusMvp(id,tries+1),150);return}
  const el=document.getElementById('mvp-'+id);
  if(!el){if(tries<40){setTimeout(()=>focusMvp(id,tries+1),150);return}
   const n=document.createElement('p');n.className='notice';n.setAttribute('role','status');n.textContent=t('Ce vote n’est plus disponible : voici l’espace fans de la journée.');$('content').prepend(n);scrollTo(0,0);return}
- el.scrollIntoView({block:'center'});const target=el.querySelector('input[type=radio]:checked,input[type=radio],h3')||el;if(target===el)el.tabIndex=-1;target.focus({preventScroll:true});
+ el.scrollIntoView({block:'center'});const target=[...el.querySelectorAll('input,button,summary')].find(x=>x.offsetParent)||el;if(target===el)el.tabIndex=-1;target.focus({preventScroll:true});
 }
 // Place le focus sur l'affiche visée dans l'Espace fans, une fois le calendrier chargé. Si l'affiche a déjà
 // son résultat importé, ouvre la fiche du match ; si elle est introuvable, l'explique.
@@ -1194,6 +1194,7 @@ function focusFixture(id,tries=0){
  const el=document.getElementById('fx-'+id);
  if(!el){if(fs.status==='ok'&&tries<40&&f){setTimeout(()=>focusFixture(id,tries+1),150);return}
   const n=document.createElement('p');n.className='notice';n.setAttribute('role','status');n.textContent=t('Cette affiche n’est plus disponible : voici l’espace fans de la saison.');$('content').prepend(n);scrollTo(0,0);return}
+ el.closest('details')?.setAttribute('open','');
  el.scrollIntoView({block:'center'});const target=el.querySelector('input:not([disabled]),button:not([disabled])')??el;if(target===el)el.setAttribute('tabindex','-1');target.focus({preventScroll:true});
 }
 document.addEventListener('change',e=>{if(data&&newsChange(e,newsCtx())){render();return}});
@@ -1672,17 +1673,21 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('more-sheet')?.h
 function refreshFans(){
  if(!data || !(tab==='fans'||tab==='home'||(tab==='game'&&state.gameView==='board')))return;
  const y=scrollY, active=document.activeElement;
- const form=active?.closest('form[data-fan-form="predict"]');
+ const form=active?.closest('form[data-fan-form="predict"],form[data-fan-form="mvp"]');
  const card=form?.closest('.fan-card');
  const changes=form ? [...form.querySelectorAll('input:checked')].filter(el=>!el.defaultChecked) : [];
  render();scrollTo(0,y);
  if(!card?.id)return;
- const next=document.getElementById(card.id)?.querySelector('form[data-fan-form="predict"]');
+ const next=document.getElementById(card.id)?.querySelector('form[data-fan-form]');
  if(!next || next.dataset.season!==form.dataset.season)return;
  const controls=[...next.elements];
  const equivalent=old=>controls.find(el=>el.type===old.type && el.name===old.name && el.value===old.value);
  for(const old of changes){const el=equivalent(old);if(el)el.checked=true}
- equivalent(active)?.focus({preventScroll:true});
+ const same=equivalent(active);
+ // Vote enregistré : les candidats se replient, le focus passe au bouton suivant de la carte.
+ (same?.offsetParent?same:[...document.getElementById(card.id).querySelectorAll('button,summary')].find(x=>x.offsetParent))?.focus({preventScroll:true});
 }
-initFans({rerender:refreshFans,getAuth:()=>auth});
+// Hauteur réelle de l'en-tête (il passe sur deux lignes selon la largeur) : les barres collantes se calent dessous.
+{const h=document.querySelector('header');new ResizeObserver(()=>document.documentElement.style.setProperty('--header-h',h.offsetHeight+'px')).observe(h)}
+initFans({rerender:refreshFans,getAuth:()=>auth,setView:v=>{state.fview=v;state.fixture='';refreshFans()}});
 start();

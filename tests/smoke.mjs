@@ -481,23 +481,36 @@ try {
     // Espace fans : vote MVP, équipe type (5 joueurs), pronostic, puis ajout d'un match au calendrier (pro).
     await goTab(page, 'fans');
     await pick(page, '#f-fanRound', {index: 0}).catch(() => fail(`${viewport.width}px · fans : filtre Journée absent`));
-    await page.waitForSelector('form[data-fan-form="mvp"]', {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : formulaire MVP absent`));
+    await page.waitForSelector('form[data-fan-form="mvp"]', {state: 'attached', timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : formulaire MVP absent`));
     if (await page.$('form[data-fan-form="mvp"]')) {
-      await page.click('form[data-fan-form="mvp"] .fan-cand');
-      await page.click('form[data-fan-form="mvp"] button[type=submit]');
+      // Un geste suffit : toucher un joueur enregistre le vote.
+      await page.click('.fan-nav [data-fan-view="mvp"]');
+      await page.click('.fan-mvp-card:not([hidden]) form[data-fan-form="mvp"] .fan-cand');
       await page.waitForFunction(() => document.querySelector('.fan-note.ok')?.textContent.includes('Vote enregistré'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : vote MVP non enregistré`));
       // « Ton vote » arrive après le rechargement des votes de l'appareil (requête distincte) : on l'attend.
       await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Ton vote'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : vote MVP non affiché`));
       await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Premier vote'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : badges absents`));
     }
+    await page.click('.fan-nav [data-fan-view="team"]');
+    if (await page.$$eval('.fans > .fan-panel', xs => xs.filter(x => !x.hidden && x.id !== 'fan-admin').length) !== 1) fail(`${viewport.width}px · fans : une seule vue doit être visible`);
     for (let i = 0; i < 6; i++) { const b = (await page.$$('[data-fan-pick]'))[i]; if (b && !(await b.isDisabled())) await b.check({force: true}).catch(() => {}); }
     if ((await page.textContent('#fan-counter').catch(() => '')) !== '5 / 5') fail(`${viewport.width}px · fans : plus de 5 joueurs sélectionnables`);
     await page.click('#fan-team-submit').catch(() => fail(`${viewport.width}px · fans : bouton équipe type absent`));
     await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Équipe type enregistrée'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : équipe type non enregistrée`));
-    await page.click('form[data-fan-form="predict"] .fan-winner label:first-of-type span').catch(() => fail(`${viewport.width}px · fans : pronostic absent`));
-    await page.click('form[data-fan-form="predict"] .fan-chips label:nth-child(2) span').catch(() => fail(`${viewport.width}px · fans : écarts absents`));
-    await page.click('form[data-fan-form="predict"] button[type=submit]').catch(() => {});
+    // Partage du 5 : une image est bien produite (téléchargée quand le navigateur ne sait pas partager un fichier).
+    {
+      const [img] = await Promise.all([page.waitForEvent('download', {timeout: 10000}).catch(() => null), page.click('[data-fan-share="five"]').catch(() => {})]);
+      if (img?.suggestedFilename() !== 'hoopsalla-five.png') fail(`${viewport.width}px · fans : image « Mon 5 » non produite`);
+    }
+    await page.click('.fan-nav [data-fan-view="pred"]');
+    await page.click('form[data-fan-form="predict"] .fan-winner label:first-of-type > span').catch(() => fail(`${viewport.width}px · fans : pronostic absent`));
     await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Pronostic enregistré'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : pronostic non enregistré`));
+    await page.click('form[data-fan-form="predict"] .fan-chips label:nth-child(2) span').catch(() => fail(`${viewport.width}px · fans : écarts absents`));
+    await page.waitForFunction(() => document.querySelector('#content').textContent.includes('Changement enregistré'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : écart non enregistré`));
+    // Le dernier choix (équipe et écart) est bien celui gardé par le serveur.
+    if (!fanStore.tables.fan_predictions.some(x => x.winner === 'home' && x.margin === 3)) fail(`${viewport.width}px · fans : pronostic (vainqueur et écart) absent du stockage`);
+    await page.click('form[data-fan-form="predict"] ~ .fan-more summary').catch(() => fail(`${viewport.width}px · fans : duel en chiffres absent`));
+    await page.waitForSelector('.fan-duel', {timeout: 3000}).catch(() => fail(`${viewport.width}px · fans : duel en chiffres non déplié`));
     // Calendrier : outil d'administration, jamais visible avec le mot de passe pro (testé plus bas avec l'administration).
     if ((await page.textContent('#content')).includes('Calendrier des matchs à venir')) fail(`${viewport.width}px · fans : calendrier d'administration visible en pro`);
     const fansText = await page.textContent('#content');
@@ -506,7 +519,7 @@ try {
     if (!fanLogos.some(u => u.includes('logo-ok'))) fail(`${viewport.width}px · fans : logo absent du pronostic`);
     if (await page.$('img[src*="logo-cache"]')) fail(`${viewport.width}px · fans : logo non vérifié affiché`);
     // Pastilles logo : taille fixe quel que soit le conteneur (le prochain match du bandeau compris), image visible.
-    const badBadges = await page.$$eval('.fan-badge.logo', xs => xs.filter(x => { const b = x.getBoundingClientRect(), i = x.querySelector('img').getBoundingClientRect(); return b.width > 60 || Math.abs(b.width - b.height) > 1 || i.width < 10 || i.height < 10; }).length);
+    const badBadges = await page.$$eval('.fan-badge.logo', xs => xs.filter(x => x.offsetParent).filter(x => { const b = x.getBoundingClientRect(), i = x.querySelector('img').getBoundingClientRect(); return b.width > 60 || Math.abs(b.width - b.height) > 1 || i.width < 10 || i.height < 10; }).length);
     if (badBadges) fail(`${viewport.width}px · fans : ${badBadges} pastille(s) logo déformée(s) ou vide(s)`);
     // Duel avant match : la ligne Forme (pastilles V/D) reste dans sa carte, y compris sur mobile.
     const duelOut = await page.$$eval('.fan-card', cards => cards.flatMap(c => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll('.fan-form-dots i, .fan-duel-row > *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.left < r.left - 1 || b.right > r.right + 1); }).map(e => e.textContent); }));

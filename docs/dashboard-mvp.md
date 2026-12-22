@@ -26,10 +26,10 @@ Do not use NEXT_PUBLIC_ prefixes or commit secrets. The API refuses access unles
  
 ## Espace fans (onglet Fans)
 
-Ouvert à tous en mode public (ou dans l'espace pro). Trois jeux, par journée :
+Ouvert à tous en mode public (ou dans l'espace pro). Cinq vues (`fview` dans l'adresse : `pred`, `mvp`, `team`, `board`, `me`) ; la page s'ouvre sur les pronostics tant qu'il en reste d'ouverts. Un choix (équipe, écart, MVP) est enregistré dès qu'on le touche. La tendance des fans n'apparaît qu'après le vote, pour ne pas l'influencer. « Mon 5 » et les pronostics d'une journée se partagent en image (`public/share.js`). Trois jeux, par journée :
 - **MVP de chaque match** : un vote par appareil parmi les joueurs ayant joué (box score validé uniquement).
 - **Équipe type de la journée** : 5 joueurs distincts ayant joué la journée ; à côté, le « 5 des stats » (meilleures évaluations) comme repère.
-- **Pronostics** : vainqueur + écart facultatif sur les matchs du calendrier, clos au coup d'envoi. Barème : 3 points pour le bon vainqueur, +2 si l'écart est à 5 points près. Classement des pronostiqueurs (top 20) par code anonyme (`Fan XXXXX`), sans pseudo libre à modérer.
+- **Pronostics** : vainqueur + écart facultatif sur les matchs du calendrier, clos au coup d'envoi. Barème : 3 points pour le bon vainqueur, +2 si l'écart est à 5 points près. Classement des pronostiqueurs (top 20, saison et dernière journée jouée) par code anonyme (`Fan XXXXX`), sans pseudo libre à modérer.
 
 Votes MVP / équipe type ouverts jusqu'à minuit (heure de Tunis) 7 jours après le dernier match de la journée ; modifiables jusque-là.
 Le calendrier des matchs à venir se saisit dans l'onglet Fans de l'espace pro (heure de Tunis) ; un match qui a des pronostics ne peut plus être retiré.
