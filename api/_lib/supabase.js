@@ -114,7 +114,7 @@ async function loadPlayerData() {
 
 // Stockage de l'espace fans (api/_lib/fans.js) et des fiches (api/_lib/profiles.js) : filtres d'égalité simples, upsert et suppression.
 // Seules écritures du dashboard : tables fan_* et fixtures, fiches et articles de l'espace administrateur.
-const WRITABLE = new Set(['organizations', 'memberships', 'fixtures', 'fan_mvp_votes', 'fan_team_votes', 'fan_predictions', 'fan_profiles', 'team_profiles', 'player_profiles', 'profile_facts', 'news_articles', 'beta_feedback']);
+const WRITABLE = new Set(['organizations', 'memberships', 'fixtures', 'fan_mvp_votes', 'fan_team_votes', 'fan_predictions', 'fan_profiles', 'fan_emails', 'fan_devices', 'fan_email_codes', 'team_profiles', 'player_profiles', 'profile_facts', 'news_articles', 'beta_feedback']);
 function supabaseStore() {
   const {SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY} = process.env;
   const base = SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/';

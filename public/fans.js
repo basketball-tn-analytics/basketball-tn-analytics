@@ -2,7 +2,7 @@
 // Votes anonymes : un jeton aléatoire par appareil (localStorage), envoyé dans l'en-tête X-Fan-Id.
 // Les résultats viennent de /api/fans ; noms, lignes de stats et formes viennent des données déjà chargées.
 // Textes en trois langues via tr(fr, ar, en) ; la mise en page suit le sens de la page (RTL en arabe).
-import {L, locale} from './i18n.js';
+import {L, lang, locale} from './i18n.js';
 import {preview} from './insights.js';
 import {logoImg} from './profiles.js';
 import {CLUB_COLORS} from './visual.js';
@@ -42,6 +42,8 @@ const unfolded = new Map();
 const fold = (key, open, cls, summary, body) => `<details class="${cls}" data-fan-fold="${esc(key)}"${unfolded.get(key) ?? open ? ' open' : ''}><summary>${summary}</summary>${body}</details>`;
 // Profil en cours de modification (null : formulaire fermé), gardé d'un rendu à l'autre.
 let editing = null;
+// E-mail du profil : étape en cours (adresse, puis code reçu) et action à confirmer. L'adresse n'est gardée que le temps de la saisie.
+let mail = {step: 'email', email: ''}, asking = '';
 const AVATARS = {ball: '🏀', fire: '🔥', star: '⭐', crown: '👑', bolt: '⚡', lion: '🦁', eagle: '🦅', wolf: '🐺', drum: '🥁', horn: '📣', rocket: '🚀', cool: '😎'};
 const avatar = a => `<span class="fan-ava" aria-hidden="true">${AVATARS[a] ?? AVATARS.ball}</span>`;
 // Nom affiché d'un fan : son pseudo, sinon le code donné par le site. Jamais traduit.
@@ -81,6 +83,14 @@ const REFUSED = () => ({
   nick_format: tr('Choisis un pseudo de 2 à 16 lettres ou chiffres, avec 5 chiffres au plus.', 'اختر اسمًا من 2 إلى 16 حرفًا أو رقمًا، بخمسة أرقام على الأكثر.', 'Choose a nickname of 2 to 16 letters or digits, with 5 digits at most.'),
   nick_refused: tr('Ce pseudo n’est pas autorisé. Essaies-en un autre.', 'هذا الاسم غير مسموح به. جرّب اسمًا آخر.', 'This nickname is not allowed. Try another one.'),
   nick_taken: tr('Ce pseudo est déjà pris. Essaies-en un autre.', 'هذا الاسم مستعمل بالفعل. جرّب اسمًا آخر.', 'This nickname is already taken. Try another one.'),
+  mail_off: tr('L’e-mail n’est pas disponible pour l’instant.', 'البريد الإلكتروني غير متاح حاليًا.', 'Email is not available for now.'),
+  mail_format: tr('Cette adresse e-mail n’est pas valide. Vérifie-la.', 'عنوان البريد غير صحيح. تحقّق منه.', 'This email address is not valid. Check it.'),
+  mail_linked: tr('Un e-mail est déjà associé à ce profil.', 'يوجد بريد مرتبط بهذا الملف بالفعل.', 'An email is already linked to this profile.'),
+  mail_limit: tr('Trop de codes demandés. Réessaie demain.', 'طُلبت رموز كثيرة. حاول غدًا.', 'Too many codes requested. Try again tomorrow.'),
+  mail_send: tr('Le code n’a pas pu être envoyé. Vérifie l’adresse ou réessaie plus tard.', 'تعذّر إرسال الرمز. تحقّق من العنوان أو حاول لاحقًا.', 'The code could not be sent. Check the address or try again later.'),
+  mail_code: tr('Ce code n’est pas le bon. Vérifie l’e-mail reçu.', 'الرمز غير صحيح. راجع الرسالة التي وصلتك.', 'This code is not right. Check the email you received.'),
+  mail_expired: tr('Ce code a expiré. Demande un nouveau code.', 'انتهت صلاحية الرمز. اطلب رمزًا جديدًا.', 'This code has expired. Ask for a new one.'),
+  mail_tries: tr('Trop d’essais. Demande un nouveau code.', 'محاولات كثيرة. اطلب رمزًا جديدًا.', 'Too many attempts. Ask for a new code.'),
   nick_limit: tr('Trop de profils créés depuis cette connexion. Réessaie demain.', 'أُنشئت ملفات كثيرة من هذا الاتصال. حاول غدًا.', 'Too many profiles created from this connection. Try again tomorrow.'),
 });
 // Range un choix (envoyé ou relu) dans les votes de l'appareil.
@@ -112,7 +122,7 @@ async function send(season, body, target) {
     if (j?.results) results.set(season, {status: 'ok', data: j.results});
     const m = mine.get(season);
     if (body.action === 'profile') {
-      try { if (body.team) localStorage.setItem('btn-fav-team', body.team); else localStorage.removeItem('btn-fav-team'); } catch {}
+      setFav(body.team);
       editing = null;
       // Le profil vaut pour toutes les saisons : les autres seront relues.
       for (const k of [...mine.keys()]) if (k !== season) mine.delete(k);
@@ -128,6 +138,42 @@ async function send(season, body, target) {
     const q = queued.get(target); queued.delete(target);
     if (q) send(q[0], q[1], target); else ctx.rerender();
   }
+}
+// Appareil remis à zéro : un nouvel identifiant aléatoire, donc un nouveau profil vide.
+function forgetDevice() {
+  try { localStorage.removeItem('btn-fan-id'); } catch {}
+  setFav(''); forgetChoices();
+}
+const forgetChoices = () => { mine.clear(); drafts.clear(); pending.clear(); queued.clear(); editing = null; };
+const setFav = team => { try { if (team) localStorage.setItem('btn-fav-team', team); else localStorage.removeItem('btn-fav-team'); } catch {} };
+// E-mail et données du profil : demande et vérification du code, dissociation, déconnexion, effacement.
+async function account(season, action, extra = {}) {
+  if (inflight.has('account')) return;
+  asking = '';
+  const say = (kind, text) => notes.set('account', {kind, text});
+  if (action === 'logout') { forgetDevice(); mail = {step: 'email', email: ''}; say('ok', tr('Tu es déconnecté sur ce téléphone.', 'تم تسجيل خروجك من هذا الهاتف.', 'You are signed out on this phone.')); ctx.rerender(); return; }
+  inflight.add('account'); say('wait', tr('Envoi…', 'جارٍ الإرسال…', 'Sending…')); ctx.rerender();
+  try {
+    const r = await fetch('/api/fans?' + new URLSearchParams({season}), {method: 'POST', headers: {...headers(), 'Content-Type': 'application/json'}, body: JSON.stringify({season, action, lang, ...extra}), cache: 'no-store'});
+    const j = await r.json().catch(() => null);
+    if (!r.ok) {
+      if (['mail_expired', 'mail_tries'].includes(j?.code)) mail.step = 'email';
+      throw Error(REFUSED()[j?.code] || j?.error || tr('Erreur serveur', 'خطأ في الخادم', 'Server error') + ' (' + r.status + ')');
+    }
+    if (action === 'email-code') { mail.step = 'code'; say('ok', tr('Code envoyé. Regarde aussi dans les indésirables.', 'تم إرسال الرمز. راجع أيضًا البريد غير المرغوب فيه.', 'Code sent. Check your spam folder too.')); }
+    else {
+      mail = {step: 'email', email: ''};
+      if (j?.results) { results.clear(); results.set(season, {status: 'ok', data: j.results}); }
+      if (action === 'erase') { forgetDevice(); say('ok', tr('Tes votes et ton profil sont effacés.', 'تم حذف أصواتك وملفك.', 'Your votes and profile are deleted.')); }
+      else {
+        // Un autre profil a pu s'ouvrir ici : ses votes et son club sont relus.
+        if (j?.restored) { forgetChoices(); setFav(j.profile?.team); }
+        mine.clear();
+        say('ok', action === 'email-unlink' ? tr('E-mail dissocié.', 'تم فصل البريد.', 'Email unlinked.') : j?.restored ? tr('Ton profil est de retour.', 'عاد ملفك.', 'Your profile is back.') : tr('E-mail associé à ton profil.', 'تم ربط البريد بملفك.', 'Email linked to your profile.'));
+      }
+    }
+  } catch (e) { say('error', e.message); }
+  finally { inflight.delete('account'); ctx.rerender(); }
 }
 const note = target => { const n = notes.get(target); return n ? `<p class="fan-note ${n.kind}" role="status">${n.kind === 'ok' ? '<span class="fan-pop" aria-hidden="true">✦</span>' : ''}${esc(n.text)}</p>` : ''; };
 
@@ -207,12 +253,33 @@ function identity(my, season) {
     ${note('profile')}<div class="fan-edit-actions"><button type="submit"${busy}>${tr('Enregistrer', 'احفظ', 'Save')}</button><button type="button" class="secondary" data-fan-edit="0"${busy}>${tr('Annuler', 'إلغاء', 'Cancel')}</button></div></form>`;
 }
 
+// E-mail facultatif et gestion des données : sous les badges, dans Profil.
+function accountBlock(my, season) {
+  const on = my.email?.on, isLinked = my.email?.linked, busy = inflight.has('account') ? ' disabled' : '', s = `data-season="${esc(season)}"`;
+  const field = mail.step === 'code'
+    ? `<div class="field"><label for="fan-code">${tr('Code à 6 chiffres', 'الرمز المكوّن من 6 أرقام', '6-digit code')}</label><input id="fan-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" dir="ltr" required aria-describedby="fan-code-help"><small id="fan-code-help" class="muted">${tr('Envoyé à', 'أُرسل إلى', 'Sent to')} <bdi data-no-tr>${esc(mail.email)}</bdi>. ${tr('Il est valable 10 minutes.', 'صالح لمدة 10 دقائق.', 'It is valid for 10 minutes.')}</small></div>${note('account')}<div class="fan-edit-actions"><button type="submit"${busy}>${tr('Valider', 'تأكيد', 'Confirm')}</button><button type="button" class="secondary" data-fan-account="back"${busy}>${tr('Changer d’adresse', 'غيّر العنوان', 'Change address')}</button></div>`
+    : `<div class="field"><label for="fan-email">${tr('Ton e-mail', 'بريدك الإلكتروني', 'Your email')}</label><input id="fan-email" name="email" type="email" autocomplete="email" maxlength="254" dir="ltr" data-no-tr required value="${esc(mail.email)}" aria-describedby="fan-email-help"><small id="fan-email-help" class="muted">${tr('Il sert seulement à t’envoyer un code. Il n’est ni affiché ni enregistré en clair. S’il a déjà un profil, ce profil s’ouvrira ici à la place de l’actuel.', 'يُستعمل فقط لإرسال رمز إليك. لا يُعرض ولا يُحفظ بشكل مقروء. إذا كان له ملف سابق، فسيُفتح هنا بدل الملف الحالي.', 'It is only used to send you a code. It is never shown, nor stored in readable form. If it already has a profile, that profile opens here instead of the current one.')}</small></div>${note('account')}<div class="fan-edit-actions"><button type="submit"${busy}>${tr('Recevoir un code', 'أرسل لي رمزًا', 'Send me a code')}</button></div>`;
+  const title = isLinked ? tr('E-mail associé', 'البريد مرتبط', 'Email linked') : tr('Retrouve ton profil sur un autre téléphone', 'استرجع ملفك على هاتف آخر', 'Get your profile back on another phone');
+  const lead = isLinked ? tr('Sur un nouveau téléphone, ouvre Profil et saisis le même e-mail pour retrouver tes votes et tes points.', 'على هاتف جديد، افتح ملفي وأدخل البريد نفسه لاسترجاع أصواتك ونقاطك.', 'On a new phone, open Profile and enter the same email to get your votes and points back.') : tr('Associe ton e-mail, c’est facultatif. Tu gardes tes votes, tes points et ton pseudo si tu changes de téléphone.', 'اربط بريدك، وهذا اختياري. تحتفظ بأصواتك ونقاطك واسمك إذا غيّرت هاتفك.', 'Link your email, it is optional. You keep your votes, points and nickname if you change phones.');
+  const ASK = {
+    logout: [tr('Me déconnecter ici', 'تسجيل الخروج هنا', 'Sign out here'), tr('Ce téléphone repartira avec un profil vide. Tu retrouveras le tien avec ton e-mail.', 'سيبدأ هذا الهاتف بملف فارغ. تسترجع ملفك ببريدك.', 'This phone will start with an empty profile. You get yours back with your email.')],
+    'email-unlink': [tr('Dissocier l’e-mail', 'افصل البريد', 'Unlink the email'), tr('Tu gardes ton profil ici, mais tu ne pourras plus le retrouver ailleurs avec cet e-mail.', 'تحتفظ بملفك هنا، لكن لن تتمكن من استرجاعه بهذا البريد.', 'You keep your profile here, but you can no longer get it back with this email.')],
+    erase: [tr('Effacer mes données', 'احذف بياناتي', 'Delete my data'), tr('Tes votes, tes pronostics, tes points et ton profil seront effacés pour toujours, sur tous tes appareils.', 'ستُحذف أصواتك وتوقّعاتك ونقاطك وملفك نهائيًا من كل أجهزتك.', 'Your votes, predictions, points and profile will be deleted for good, on all your devices.')],
+  };
+  const keys = isLinked ? ['logout', 'email-unlink', 'erase'] : ['erase'];
+  const manage = ASK[asking] && keys.includes(asking)
+    ? `<div class="fan-ask" role="alertdialog" aria-labelledby="fan-ask-text"><p id="fan-ask-text">${ASK[asking][1]}</p><div class="fan-edit-actions"><button type="button" data-fan-account="${asking}" ${s}${busy}>${ASK[asking][0]}</button><button type="button" class="secondary" data-fan-ask=""${busy}>${tr('Annuler', 'إلغاء', 'Cancel')}</button></div></div>`
+    : `<div class="fan-manage">${keys.map(k => `<button type="button" class="secondary" data-fan-ask="${k}"${busy}>${ASK[k][0]}</button>`).join('')}</div>`;
+  const form = on && !isLinked;
+  return `<section class="fan-account" id="fan-account">${form || isLinked ? `<h3 class="fan-sub">${isLinked ? '✓ ' : ''}${title}</h3><p class="fan-hint">${lead}</p>` : ''}${form ? `<form class="fan-form fan-edit" data-fan-form="${mail.step === 'code' ? 'email-verify' : 'email-code'}" ${s}>${field}</form>` : note('account')}${manage}</section>`;
+}
+
 function profilePanel(pr, my, rank, hidden, season) {
   const span = pr.nextAt == null ? 1 : pr.nextAt - pr.floor, into = pr.nextAt == null ? 1 : pr.xp - pr.floor, w = Math.round(100 * into / span);
   const done = pr.badges.filter(b => b.done).length;
   const tiles = [[pr.votes, tr('votes MVP', 'صوت لأفضل لاعب', 'MVP votes')], [pr.teams, tr('équipes types', 'تشكيلة', 'teams')], [pr.preds, tr('pronostics', 'توقّعات', 'predictions')], [pr.points, tr('points de pronostic', 'نقاط التوقّع', 'prediction points')]];
   return section('fan-me', tr('Ton profil fan', 'ملفك كمشجّع', 'Your fan profile'), my.code, identity(my, season) + `<div class="fan-profile"><div class="fan-level"><div class="fan-level-ring" style="--p:${w}"><strong>${pr.level}</strong><small>${tr('niveau', 'المستوى', 'level')}</small></div><div class="fan-level-body"><b>${esc(pr.levelName)}</b><div class="fan-xp"><i style="width:${w}%"></i></div><p class="muted">${esc(pr.xp)} XP${pr.nextAt != null ? ' · ' + tr(`encore ${pr.nextAt - pr.xp} XP pour « ${pr.nextName} »`, `بقي ${pr.nextAt - pr.xp} XP للوصول إلى «${pr.nextName}»`, `${pr.nextAt - pr.xp} XP to “${pr.nextName}”`) : ' · ' + tr('niveau maximum', 'أعلى مستوى', 'max level')}${rank >= 0 ? ' · ' + tr('rang', 'الترتيب', 'rank') + ' #' + (rank + 1) : ''}</p><p class="fan-xp-rules muted">${tr('Vote MVP +10 · Équipe type +20 · Pronostic +5 · Chaque point de pronostic +10', 'صوت +10 · تشكيلة +20 · توقّع +5 · كل نقطة توقّع +10', 'MVP vote +10 · Team +20 · Prediction +5 · Each prediction point +10')}</p></div></div><div class="fan-tiles">${tiles.map(([v, l]) => `<div><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`).join('')}</div></div>
-    <h3 class="fan-sub">${tr('Badges', 'الشارات', 'Badges')} · <bdi dir="ltr">${done} / ${pr.badges.length}</bdi></h3><div class="fan-badges">${pr.badges.map(b => `<div class="fan-ach${b.done ? ' done' : ''}"><span class="fan-ach-icon" aria-hidden="true">${b.icon}</span><b>${esc(b.name)}</b><small>${esc(b.goal)}</small><span class="fan-ach-bar"><i style="width:${pct(b.have, b.need)}%"></i></span><small class="fan-ach-count">${b.done ? tr('Débloqué', 'مفتوحة', 'Unlocked') : '<bdi dir="ltr">' + b.have + ' / ' + b.need + '</bdi>'}</small></div>`).join('')}</div>`, hidden);
+    <h3 class="fan-sub">${tr('Badges', 'الشارات', 'Badges')} · <bdi dir="ltr">${done} / ${pr.badges.length}</bdi></h3><div class="fan-badges">${pr.badges.map(b => `<div class="fan-ach${b.done ? ' done' : ''}"><span class="fan-ach-icon" aria-hidden="true">${b.icon}</span><b>${esc(b.name)}</b><small>${esc(b.goal)}</small><span class="fan-ach-bar"><i style="width:${pct(b.have, b.need)}%"></i></span><small class="fan-ach-count">${b.done ? tr('Débloqué', 'مفتوحة', 'Unlocked') : '<bdi dir="ltr">' + b.have + ' / ' + b.need + '</bdi>'}</small></div>`).join('')}</div>` + accountBlock(my, season), hidden);
 }
 
 function bars(entries, total, names) {
@@ -481,6 +548,8 @@ export function initFans(opts) {
     const s = f.dataset.season, fd = new FormData(f), kind = f.dataset.fanForm;
     if (kind === 'team') { const key = s + ':' + f.dataset.round; unfolded.delete('pick:' + key); send(s, {action: 'team', round_no: Number(f.dataset.round), player_ids: [...(drafts.get(key) ?? [])]}, 'team:' + key); }
     else if (kind === 'profile') { editing = {name: String(fd.get('name') ?? ''), avatar: fd.get('avatar') || 'ball', team: String(fd.get('team') ?? '')}; send(s, {action: 'profile', ...editing}, 'profile').then(() => document.querySelector(editing ? '#fan-nick' : '[data-fan-edit]')?.focus({preventScroll: true})); }
+    else if (kind === 'email-code') { mail.email = String(fd.get('email') ?? '').trim(); account(s, kind, {email: mail.email}).then(() => document.querySelector('#fan-code,#fan-email')?.focus({preventScroll: true})); }
+    else if (kind === 'email-verify') account(s, kind, {code: String(fd.get('code') ?? '')}).then(() => document.querySelector('#fan-code,#fan-email')?.focus({preventScroll: true}));
     else if (kind === 'fixture') {
       const local = String(fd.get('tipoff') || '');
       if (fd.get('home') === fd.get('away')) { notes.set('fixture', {kind: 'error', text: 'Choisis deux équipes différentes.'}); ctx.rerender(); return; }
@@ -504,7 +573,7 @@ export function initFans(opts) {
     redrawPicker(`[data-fan-pick][value="${CSS.escape(box.value)}"]`);
   });
   // Saisie du profil gardée si la page se redessine pendant ce temps.
-  const keep = e => { const f = e.target.closest?.('form[data-fan-form="profile"]'); if (f && editing) editing[e.target.name] = e.target.value; };
+  const keep = e => { const f = e.target.closest?.('form[data-fan-form="profile"]'); if (f && editing) editing[e.target.name] = e.target.value; if (e.target.id === 'fan-email') mail.email = e.target.value; };
   document.addEventListener('input', keep); document.addEventListener('change', keep);
   document.addEventListener('input', e => { if (e.target.id === 'fan-team-search') filterPicks(); });
   // Comptes à rebours tenus à jour ; au coup d'envoi, la page se redessine et ferme les pronostics.
@@ -543,6 +612,14 @@ export function initFans(opts) {
       document.querySelector(editing ? '#fan-nick' : '[data-fan-edit]')?.focus({preventScroll: true});
       return;
     }
+    const ak = e.target.closest?.('[data-fan-ask]');
+    if (ak) { asking = ak.dataset.fanAsk; notes.delete('account'); ctx.rerender(); document.querySelector(asking ? '.fan-ask .secondary' : '.fan-manage button')?.focus({preventScroll: true}); return; }
+    const ac = e.target.closest?.('[data-fan-account]');
+    if (ac) {
+      if (ac.dataset.fanAccount === 'back') { mail.step = 'email'; notes.delete('account'); ctx.rerender(); document.querySelector('#fan-email')?.focus({preventScroll: true}); }
+      else account(ac.dataset.season, ac.dataset.fanAccount);
+      return;
+    }
     const hd = e.target.closest?.('[data-fan-hide]');
     if (hd) { send([...results.keys()].at(-1), {action: 'profile-hide', code: hd.dataset.fanHide, hidden: hd.dataset.hidden === '1'}, 'profile-hide'); return; }
     const bd = e.target.closest?.('[data-fan-board]');
@@ -559,4 +636,4 @@ export function initFans(opts) {
 }
 
 // Oubli des résultats en cache (changement d'accès : public ↔ pro).
-export function resetFans() { results.clear(); mine.clear(); notes.clear(); pending.clear(); queued.clear(); editing = null; }
+export function resetFans() { results.clear(); mine.clear(); notes.clear(); pending.clear(); queued.clear(); editing = null; mail = {step: 'email', email: ''}; asking = ''; }

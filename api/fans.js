@@ -3,11 +3,13 @@
 // GET  /api/fans?season=2026-2027&mine=1     votes de l'appareil (en-tête X-Fan-Id, jamais en cache)
 // POST /api/fans {action: 'mvp'|'team'|'predict', ...}   vote (en-tête X-Fan-Id)
 // POST /api/fans {action: 'profile', name, avatar, team}  profil du fan ; 'profile-hide' {code, hidden} : administration
+// POST /api/fans {action: 'email-code', email, lang} puis {action: 'email-verify', code} ; 'email-unlink', 'erase' (tout effacer)
 // POST /api/fans {action: 'fixture'|'fixture-delete', ...}  calendrier, espace pro seulement
 // Même accès que /api/stats : public si PUBLIC_ACCESS=1, sinon mot de passe de l'espace pro.
 'use strict';
 const {SEASON_RE, access, cacheHeaders, supabaseStore} = require('./_lib/supabase.js');
 const fans = require('./_lib/fans.js');
+const {mailer} = require('./_lib/fanmail.js');
 const {memo} = require('./_lib/memo.js');
 
 const clientIp = req => String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.socket?.remoteAddress || '').split(',')[0].trim();
@@ -21,20 +23,20 @@ async function readBody(req) {
 }
 
 // Traitement commun (Vercel et serveur de test) : renvoie [statut, corps, niveau de cache].
-async function handle(store, salt, req, level, now = Date.now()) {
+async function handle(store, salt, req, level, now = Date.now(), mail = mailer()) {
   const q = new URL(req.url, 'http://local').searchParams;
   const season = q.get('season') || undefined;
   if (season && !SEASON_RE.test(season)) return [400, {error: 'Saison invalide'}, 'private'];
   const fanId = String(req.headers['x-fan-id'] || '');
   if (req.method === 'GET') {
-    if (q.get('mine')) return [...await fans.mine(store, salt, fanId, {season}), 'private'];
+    if (q.get('mine')) return [...await fans.mine(store, salt, fanId, {season}, mail), 'private'];
     return [200, await fans.results(store, {season}, now), level];
   }
   let body;
   try { body = await readBody(req); } catch { return [400, {error: 'Requête invalide'}, 'private']; }
-  const [status, out] = await fans.cast(store, salt, {fanId, ip: clientIp(req), level, body}, now);
+  const [status, out] = await fans.cast(store, salt, {fanId, ip: clientIp(req), level, body, mail}, now);
   // Après un vote, résultats frais (la version publique peut rester quelques minutes en cache CDN).
-  if (status === 200) out.results = await fans.results(store, {season: season ?? body?.season}, now);
+  if (status === 200 && !['email-code', 'email-unlink'].includes(body?.action)) out.results = await fans.results(store, {season: season ?? body?.season}, now);
   return [status, out, 'private'];
 }
 
