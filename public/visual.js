@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 
 // Couleur principale relevée sur le logo de chaque club (lisible sur fond clair).
 export const CLUB_COLORS = {CA: '#d71920', CSS: '#1f1f1f', CSHS: '#b8902a', DSG: '#2e3a87', ESG: '#0f8a43', ESR: '#2f4fa2', ESS: '#c8102e', JSK: '#1f7a3d', JSM: '#0c2a4a', SN: '#e06a1b', USA: '#2f5a2f', USM: '#1d2fd6'};
-export const clubColor = code => CLUB_COLORS[code] ?? '#1d428a';
+export const clubColor = code => CLUB_COLORS[code] ?? '#0a1530';
 
 // Logo dans un cercle blanc, ou code de l'équipe sur la couleur du club si aucun logo n'est publié.
 export const crest = (code, size = '') => {
@@ -17,7 +17,7 @@ export const crest = (code, size = '') => {
 // En-tête d'écran : logo, titre, sous-titre, badges (déjà échappés par l'appelant) et chiffres clés.
 // Couleur de contraste pour l'adversaire / les points encaissés : rouge, sauf si le club est déjà rouge (alors gris foncé).
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-export function against(code, base = '#c8102e', alt = '#4b5563') {
+export function against(code, base = '#e8203a', alt = '#4b5563') {
   const a = rgb(clubColor(code)), b = rgb(base);
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 110 ? alt : base;
 }

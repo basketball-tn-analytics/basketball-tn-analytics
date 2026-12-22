@@ -388,7 +388,7 @@ function scorersChart(f, color, l) {
 // Bloc complet pour un article : trois graphiques, légendes traduites.
 export function matchCharts(f, {color, lang = 'fr'} = {}) {
   if (!f) return '';
-  const col = color ?? (() => '#1d428a');
+  const col = color ?? (() => '#0a1530');
   const sec = (k, body) => body ? '<section class="ms-block"><h3 dir="auto">' + esc(T(LBL[k], lang)) + '</h3>' + body + '</section>' : '';
   return '<div class="ms-charts" dir="ltr">' + sec('flow', flowChart(f, col, lang)) + sec('duel', duelChart(f, col, lang)) + sec('players', scorersChart(f, col, lang)) + '</div>';
 }

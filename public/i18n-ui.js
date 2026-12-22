@@ -81,7 +81,7 @@ export const UI = {
   "Ballons récupérés sur l’adversaire": ["كرات مسترجعة من المنافس", "Balls taken from the opponent"],
   "Barre = position parmi les équipes de la saison et de la phase choisies (à droite = meilleur ; pour le rythme et le volume à # pts, à droite = plus élevé, sans jugement de valeur ; peu de paniers assistés ne prouve pas un jeu d’isolation). Indicateurs estimés sur les lignes d’équipe disponibles ; voir le Lexique": ["الشريط = الترتيب بين فرق الموسم والمرحلة المختارة (اليمين = الأفضل ؛ للإيقاع وحجم الرميات من # نقاط، اليمين = الأعلى دون حكم قيمي ؛ قلة السلات المساعَدة لا تثبت اللعب الفردي). مؤشرات تقديرية من سطور الفرق المتاحة ؛ انظر المعجم", "Bar = rank among teams of the chosen season and phase (right = better; for pace and #-pt volume, right = higher, no value judgment; few assisted baskets do not prove isolation play). Estimated from available team lines; see the Glossary"],
   "Base de tous les ratings « pour # possessions »": ["أساس كل التقييمات « لكل # استحواذ »", "Basis of all « per # possessions » ratings"],
-  "Basketball TN Analytics": ["تحليلات كرة السلة التونسية", "Basketball TN Analytics"],
+  "HoopSalla Pro": ["هوب سلة برو", "HoopSalla Pro"],
   "Bilan V−D": ["الحصيلة ف−خ", "W−L record"],
   "Bilan cumulé victoires moins défaites par journée": ["الحصيلة التراكمية: الانتصارات ناقص الهزائم في كل جولة", "Cumulative wins minus losses by round"],
   "Bilan vs Top #": ["الحصيلة ضد أفضل #", "Record vs Top #"],

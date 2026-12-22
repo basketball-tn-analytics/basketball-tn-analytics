@@ -1,4 +1,6 @@
-# Basketball TN Analytics
+# HoopSalla
+
+Plateforme de statistiques du basket tunisien (dépôt `basketball-tn-analytics`).
 
 Plateforme d’analyse statistique du championnat tunisien de basketball (Pro A).
 
