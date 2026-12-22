@@ -722,6 +722,7 @@ try {
     {
       await goTab(page, 'news');
       await page.waitForSelector('.nw-card [data-article="analyse-fictive"]', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · actualités : article publié absent`));
+      { const h = await page.$$eval('.nw-chips .chip-btn', b => b.map(x => Math.round(x.getBoundingClientRect().height))); if (h.length && Math.max(...h) > 48) fail(`public ${viewport.width}px · actualités : filtre sur plusieurs lignes (${h})`); }
       if (!(await page.$('.nw-card [data-article^="analyse-j"]'))) fail(`public ${viewport.width}px · actualités : analyses générées des matchs absentes`);
       if ((await page.textContent('#content')).includes('Brouillon fictif')) fail(`public ${viewport.width}px · actualités : brouillon visible du public`);
       // Carte d'un article lié à six clubs : 4 écussons au plus (+N), rien ne dépasse de la carte.
