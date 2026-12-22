@@ -511,6 +511,19 @@ try {
     if (!fanStore.tables.fan_predictions.some(x => x.winner === 'home' && x.margin === 3)) fail(`${viewport.width}px · fans : pronostic (vainqueur et écart) absent du stockage`);
     await page.click('form[data-fan-form="predict"] ~ .fan-more summary').catch(() => fail(`${viewport.width}px · fans : duel en chiffres absent`));
     await page.waitForSelector('.fan-duel', {timeout: 3000}).catch(() => fail(`${viewport.width}px · fans : duel en chiffres non déplié`));
+    // Profil : pseudo refusé puis accepté, avatar et club gardés après rechargement des votes.
+    await page.click('.fan-nav [data-fan-view="me"]');
+    await page.click('[data-fan-edit="1"]').catch(() => fail(`${viewport.width}px · fans : bouton de modification du profil absent`));
+    await page.fill('#fan-nick', 'Hoop Salla'); await page.click('[data-fan-form="profile"] .fan-avas label:nth-child(6) span'); await page.selectOption('#fan-club', 'JSK');
+    await page.click('[data-fan-form="profile"] button[type=submit]');
+    await page.waitForFunction(() => document.querySelector('.fan-edit .fan-note.error'), null, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : pseudo réservé accepté`));
+    // Refus voulu : le navigateur consigne un seul 400, retiré ici ; toute autre erreur reste signalée.
+    { const i = errors.findIndex(x => /status of 400/.test(x)); if (i < 0) fail(`${viewport.width}px · fans : refus du pseudo sans réponse 400`); else errors.splice(i, 1); }
+    if (await page.inputValue('#fan-nick') !== 'Hoop Salla' || !(await page.isChecked('.fan-avas input[value=lion]'))) fail(`${viewport.width}px · fans : saisie du profil perdue après un refus`);
+    await page.fill('#fan-nick', 'Victoire ' + viewport.width); await page.click('[data-fan-form="profile"] button[type=submit]');
+    await page.waitForFunction(w => document.querySelector('.fan-id b')?.textContent === 'Victoire ' + w && document.querySelector('.fan-id').textContent.includes('JSK'), viewport.width, {timeout: 5000}).catch(() => fail(`${viewport.width}px · fans : profil non enregistré`));
+    if (!fanStore.tables.fan_profiles.some(x => x.nickname === 'Victoire ' + viewport.width && x.avatar === 'lion' && x.team_code === 'JSK')) fail(`${viewport.width}px · fans : profil absent du stockage`);
+    await page.click('.fan-nav [data-fan-view="pred"]');
     // Calendrier : outil d'administration, jamais visible avec le mot de passe pro (testé plus bas avec l'administration).
     if ((await page.textContent('#content')).includes('Calendrier des matchs à venir')) fail(`${viewport.width}px · fans : calendrier d'administration visible en pro`);
     const fansText = await page.textContent('#content');

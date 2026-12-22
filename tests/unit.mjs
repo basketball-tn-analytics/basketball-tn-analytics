@@ -772,6 +772,44 @@ test('jeton fan haché, code public court sans texte libre', () => {
     assert.equal((await fans.results(store, {season: '2026-2027'}, now)).round_leaderboard, null);
   });
 
+  await atest('profil fan : pseudo unique et filtré, avatar, club, masquage par l’administration', async () => {
+    const save = (id, p, ip) => cast(id, {action: 'profile', avatar: 'ball', team: '', ...p}, ip);
+    let r = await save(FAN_A, {name: '  Lynx   Fictif ', avatar: 'lion', team: 'JSK'});
+    assert.deepEqual(r, [200, {ok: true, profile: {name: 'Lynx Fictif', avatar: 'lion', team: 'JSK', hidden: false}}]);
+    r = await save(FAN_B, {name: 'lynx-fictif'});
+    assert.equal(r[0], 409); assert.equal(r[1].code, 'nick_taken');
+    for (const name of ['a', '<b>x</b>', '0612345678', '😀😀', 'x'.repeat(17), 'nom\u202Einverse']) assert.equal((await save(FAN_B, {name}))[1].code, 'nick_format', name);
+    for (const name of ['Fan A1B2C', 'Hoop Salla', 'Admin 1', 'c0nnard', 'C.o.n']) assert.equal((await save(FAN_B, {name}))[1].code, 'nick_refused', name);
+    for (const name of ['Constantin', 'Dominique', 'زبيدة', 'نيكول', 'Zied_99']) assert.equal((await save(FAN_B, {name}))[0], 200, name);
+    assert.equal((await save(FAN_B, {avatar: 'inconnu'}))[0], 400); assert.equal((await save(FAN_B, {team: 'ZZZ'}))[0], 400);
+    assert.equal((await save('pas-un-jeton', {name: 'Test'}))[0], 400);
+    // Pseudo vide : retour au code.
+    assert.equal((await save(FAN_B, {name: ''}))[1].profile.name, '');
+    d.matches.push({id: 999, season_code: '2026-2027', round_no: 30, home_team: 'JSK', away_team: 'EST', played_on: '2027-01-10', home_score: 80, away_score: 71, status: 'final', verified: false});
+    const code = fans.fanCode(fans.fanKey(SALT, FAN_A)), row = async () => (await fans.results(store, {season: '2026-2027'}, now)).leaderboard[0];
+    assert.deepEqual(await row(), {code, name: 'Lynx Fictif', avatar: 'lion', team: 'JSK', points: 5, played: 1, correct: 1});
+    assert.equal((await cast(FAN_B, {action: 'profile-hide', code}))[0], 401);
+    assert.equal((await cast(FAN_B, {action: 'profile-hide', code}, '1.1.1.1', 'admin'))[0], 200);
+    assert.equal((await row()).name, undefined);
+    // Changer de pseudo ne lève pas le masquage.
+    assert.equal((await save(FAN_A, {name: 'Autre Fictif'}))[1].profile.hidden, true); assert.equal((await row()).name, undefined);
+    assert.equal((await cast('', {action: 'profile-hide', code, hidden: false}, '1.1.1.1', 'admin'))[0], 200);
+    assert.equal((await row()).name, 'Autre Fictif');
+    assert.equal((await fans.mine(store, SALT, FAN_A, {season: '2026-2027'}))[1].profile.name, 'Autre Fictif');
+    // Table absente : le classement reste lisible, avec les codes.
+    const err = console.error; console.error = () => {};
+    try { const broken = {...store, rows: (t, ...a) => t === 'fan_profiles' ? Promise.reject(Error('absente')) : store.rows(t, ...a)}; assert.deepEqual((await fans.results(broken, {season: '2026-2027'}, now)).leaderboard[0], {code, points: 5, played: 1, correct: 1}); } finally { console.error = err; }
+    let last = 0;
+    for (let i = 0; i <= fans.IP_CAP; i++) last = (await save(i.toString(16).padStart(32, 'e'), {}, '8.8.8.8'))[0];
+    assert.equal(last, 429);
+    d.matches.pop(); store.tables.fan_profiles.length = 0;
+  });
+
+  await atest('avatars : mêmes choix côté page et côté serveur', async () => {
+    const src = require('node:fs').readFileSync(new URL('../public/fans.js', import.meta.url), 'utf8');
+    assert.deepEqual([.../const AVATARS = \{([^}]*)\}/.exec(src)[1].matchAll(/(\w+):/g)].map(x => x[1]), fans.AVATARS);
+  });
+
   await atest('API : votes de l’appareil, saison invalide, corps illisible', async () => {
     const req = (method, url, headers = {}, body) => ({method, url, headers, body});
     let [status, body] = await fanHandle(store, SALT, req('GET', '/api/fans?season=2026-2027&mine=1', {'x-fan-id': FAN_A}), 'public', now);

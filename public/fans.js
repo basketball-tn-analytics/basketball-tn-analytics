@@ -40,6 +40,12 @@ const pending = new Map(), inflight = new Set(), queued = new Map();
 // Blocs dépliés par le visiteur : gardés d'un rendu à l'autre.
 const unfolded = new Map();
 const fold = (key, open, cls, summary, body) => `<details class="${cls}" data-fan-fold="${esc(key)}"${unfolded.get(key) ?? open ? ' open' : ''}><summary>${summary}</summary>${body}</details>`;
+// Profil en cours de modification (null : formulaire fermé), gardé d'un rendu à l'autre.
+let editing = null;
+const AVATARS = {ball: '🏀', fire: '🔥', star: '⭐', crown: '👑', bolt: '⚡', lion: '🦁', eagle: '🦅', wolf: '🐺', drum: '🥁', horn: '📣', rocket: '🚀', cool: '😎'};
+const avatar = a => `<span class="fan-ava" aria-hidden="true">${AVATARS[a] ?? AVATARS.ball}</span>`;
+// Nom affiché d'un fan : son pseudo, sinon le code donné par le site. Jamais traduit.
+const fanName = l => `<bdi data-no-tr>${esc(l.name || l.code)}</bdi>`;
 let mvpActive = '', boardMode = 'season', pickTeam = '', shown = null, teamNames = new Map();
 const teamName = code => teamNames.get(code) || code;
 
@@ -67,7 +73,15 @@ const DONE = () => ({
   team: tr('Équipe type enregistrée ! +20 XP', 'تم تسجيل تشكيلتك! ‎+20 XP', 'Team of the round saved! +20 XP'),
   predict: tr('Pronostic enregistré ! +5 XP', 'تم تسجيل توقّعك! ‎+5 XP', 'Prediction saved! +5 XP'),
   change: tr('Changement enregistré.', 'تم حفظ التغيير.', 'Change saved.'),
+  profile: tr('Profil enregistré.', 'تم حفظ ملفك.', 'Profile saved.'), 'profile-hide': 'Pseudo mis à jour.',
   fixture: 'Match ajouté au calendrier.', del: 'Match retiré du calendrier.',
+});
+// Refus d'un pseudo : le serveur donne un code, le texte suit la langue de la page.
+const REFUSED = () => ({
+  nick_format: tr('Choisis un pseudo de 2 à 16 lettres ou chiffres, avec 5 chiffres au plus.', 'اختر اسمًا من 2 إلى 16 حرفًا أو رقمًا، بخمسة أرقام على الأكثر.', 'Choose a nickname of 2 to 16 letters or digits, with 5 digits at most.'),
+  nick_refused: tr('Ce pseudo n’est pas autorisé. Essaies-en un autre.', 'هذا الاسم غير مسموح به. جرّب اسمًا آخر.', 'This nickname is not allowed. Try another one.'),
+  nick_taken: tr('Ce pseudo est déjà pris. Essaies-en un autre.', 'هذا الاسم مستعمل بالفعل. جرّب اسمًا آخر.', 'This nickname is already taken. Try another one.'),
+  nick_limit: tr('Trop de profils créés depuis cette connexion. Réessaie demain.', 'أُنشئت ملفات كثيرة من هذا الاتصال. حاول غدًا.', 'Too many profiles created from this connection. Try again tomorrow.'),
 });
 // Range un choix (envoyé ou relu) dans les votes de l'appareil.
 function applyChoice(my, b) {
@@ -94,9 +108,17 @@ async function send(season, body, target) {
   try {
     const r = await fetch('/api/fans?' + new URLSearchParams({season}), {method: 'POST', headers: {...headers(), 'Content-Type': 'application/json'}, body: JSON.stringify({season, ...body}), cache: 'no-store'});
     const j = await r.json().catch(() => null);
-    if (!r.ok) throw Error(j?.error || tr('Erreur serveur', 'خطأ في الخادم', 'Server error') + ' (' + r.status + ')');
+    if (!r.ok) throw Error(REFUSED()[j?.code] || j?.error || tr('Erreur serveur', 'خطأ في الخادم', 'Server error') + ' (' + r.status + ')');
     if (j?.results) results.set(season, {status: 'ok', data: j.results});
     const m = mine.get(season);
+    if (body.action === 'profile') {
+      try { if (body.team) localStorage.setItem('btn-fav-team', body.team); else localStorage.removeItem('btn-fav-team'); } catch {}
+      editing = null;
+      // Le profil vaut pour toutes les saisons : les autres seront relues.
+      for (const k of [...mine.keys()]) if (k !== season) mine.delete(k);
+      for (const k of [...results.keys()]) if (k !== season) results.delete(k);
+      if (m?.status === 'ok') m.data = {...m.data, profile: j.profile}; else mine.delete(season);
+    } else
     // Votes déjà chargés : on y range le choix. Sinon la réponse en route est périmée, on les relit.
     if (vote && m?.status === 'ok') { m.data = copyMine(m.data); applyChoice(m.data, body); if (!queued.has(target)) pending.delete(target); } else mine.delete(season);
     notes.set(target, {kind: 'ok', text: again ? DONE().change : DONE()[body.action === 'fixture-delete' ? 'del' : body.action]});
@@ -173,11 +195,23 @@ export function fanProfile(my, res, matches) {
   return {xp, level: i + 1, levelName: levels[i][1], nextAt: next?.[0] ?? null, nextName: next?.[1] ?? null, floor: levels[i][0], points, correct, exact, scored, votes: mvp.length, teams: team.length, preds: Object.keys(preds).length, rounds: rounds.size, badges};
 }
 
-function profilePanel(pr, my, rank, hidden) {
+// Pseudo, avatar et club : carte du fan, puis formulaire quand il touche « Modifier mon profil ».
+function identity(my, season) {
+  const p = my.profile, club = p ? p.team : favTeam();
+  if (!editing) return `<div class="fan-id">${avatar(p?.avatar)}<div><b>${fanName({name: p?.name, code: my.code})}</b><small>${club ? badge(club, 'sm') + ' ' + esc(club) : tr('Aucun club choisi', 'لم تختر ناديًا', 'No club chosen')}</small></div><button type="button" class="secondary" data-fan-edit="1" data-season="${esc(season)}">${p ? tr('Modifier mon profil', 'عدّل ملفي', 'Edit my profile') : tr('Personnaliser mon profil', 'خصّص ملفي', 'Customise my profile')}</button></div>${p?.hidden && p.name ? `<p class="fan-hint">${tr('Ton pseudo a été masqué par l’administration : le classement montre ton code.', 'أخفت الإدارة اسمك: يظهر رمزك في الترتيب.', 'Your nickname was hidden by the site team: the leaderboard shows your code.')}</p>` : ''}${note('profile')}`;
+  const busy = inflight.has('profile') ? ' disabled' : '';
+  return `<form class="fan-form fan-edit" data-fan-form="profile" data-season="${esc(season)}">
+    <div class="field"><label for="fan-nick">${tr('Pseudo', 'الاسم المستعار', 'Nickname')}</label><input id="fan-nick" name="name" type="text" maxlength="16" autocomplete="off" spellcheck="false" dir="auto" data-no-tr value="${esc(editing.name)}" placeholder="${esc(my.code)}" aria-describedby="fan-nick-help"><small id="fan-nick-help" class="muted">${tr('Visible par tous dans le classement. N’écris pas ton nom complet. Laisse vide pour garder ton code.', 'يظهر للجميع في الترتيب. لا تكتب اسمك الكامل. اتركه فارغًا للاحتفاظ برمزك.', 'Everyone sees it on the leaderboard. Do not use your full name. Leave it empty to keep your code.')}</small></div>
+    <fieldset class="fan-avas"><legend>${tr('Avatar', 'الصورة الرمزية', 'Avatar')}</legend><div>${Object.entries(AVATARS).map(([k, x], i) => `<label><input type="radio" name="avatar" value="${k}"${k === editing.avatar ? ' checked' : ''} aria-label="${esc(tr('Avatar', 'صورة', 'Avatar') + ' ' + (i + 1))}"><span aria-hidden="true">${x}</span></label>`).join('')}</div></fieldset>
+    <div class="field"><label for="fan-club">${tr('Ton club', 'ناديك', 'Your club')}</label><select id="fan-club" name="team"><option value="">${tr('Aucun', 'بدون', 'None')}</option>${[...teamNames.keys()].sort().map(c => `<option value="${esc(c)}"${c === editing.team ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+    ${note('profile')}<div class="fan-edit-actions"><button type="submit"${busy}>${tr('Enregistrer', 'احفظ', 'Save')}</button><button type="button" class="secondary" data-fan-edit="0"${busy}>${tr('Annuler', 'إلغاء', 'Cancel')}</button></div></form>`;
+}
+
+function profilePanel(pr, my, rank, hidden, season) {
   const span = pr.nextAt == null ? 1 : pr.nextAt - pr.floor, into = pr.nextAt == null ? 1 : pr.xp - pr.floor, w = Math.round(100 * into / span);
   const done = pr.badges.filter(b => b.done).length;
   const tiles = [[pr.votes, tr('votes MVP', 'صوت لأفضل لاعب', 'MVP votes')], [pr.teams, tr('équipes types', 'تشكيلة', 'teams')], [pr.preds, tr('pronostics', 'توقّعات', 'predictions')], [pr.points, tr('points de pronostic', 'نقاط التوقّع', 'prediction points')]];
-  return section('fan-me', tr('Ton profil fan', 'ملفك كمشجّع', 'Your fan profile'), my.code, `<div class="fan-profile"><div class="fan-level"><div class="fan-level-ring" style="--p:${w}"><strong>${pr.level}</strong><small>${tr('niveau', 'المستوى', 'level')}</small></div><div class="fan-level-body"><b>${esc(pr.levelName)}</b><div class="fan-xp"><i style="width:${w}%"></i></div><p class="muted">${esc(pr.xp)} XP${pr.nextAt != null ? ' · ' + tr(`encore ${pr.nextAt - pr.xp} XP pour « ${pr.nextName} »`, `بقي ${pr.nextAt - pr.xp} XP للوصول إلى «${pr.nextName}»`, `${pr.nextAt - pr.xp} XP to “${pr.nextName}”`) : ' · ' + tr('niveau maximum', 'أعلى مستوى', 'max level')}${rank >= 0 ? ' · ' + tr('rang', 'الترتيب', 'rank') + ' #' + (rank + 1) : ''}</p><p class="fan-xp-rules muted">${tr('Vote MVP +10 · Équipe type +20 · Pronostic +5 · Chaque point de pronostic +10', 'صوت +10 · تشكيلة +20 · توقّع +5 · كل نقطة توقّع +10', 'MVP vote +10 · Team +20 · Prediction +5 · Each prediction point +10')}</p></div></div><div class="fan-tiles">${tiles.map(([v, l]) => `<div><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`).join('')}</div></div>
+  return section('fan-me', tr('Ton profil fan', 'ملفك كمشجّع', 'Your fan profile'), my.code, identity(my, season) + `<div class="fan-profile"><div class="fan-level"><div class="fan-level-ring" style="--p:${w}"><strong>${pr.level}</strong><small>${tr('niveau', 'المستوى', 'level')}</small></div><div class="fan-level-body"><b>${esc(pr.levelName)}</b><div class="fan-xp"><i style="width:${w}%"></i></div><p class="muted">${esc(pr.xp)} XP${pr.nextAt != null ? ' · ' + tr(`encore ${pr.nextAt - pr.xp} XP pour « ${pr.nextName} »`, `بقي ${pr.nextAt - pr.xp} XP للوصول إلى «${pr.nextName}»`, `${pr.nextAt - pr.xp} XP to “${pr.nextName}”`) : ' · ' + tr('niveau maximum', 'أعلى مستوى', 'max level')}${rank >= 0 ? ' · ' + tr('rang', 'الترتيب', 'rank') + ' #' + (rank + 1) : ''}</p><p class="fan-xp-rules muted">${tr('Vote MVP +10 · Équipe type +20 · Pronostic +5 · Chaque point de pronostic +10', 'صوت +10 · تشكيلة +20 · توقّع +5 · كل نقطة توقّع +10', 'MVP vote +10 · Team +20 · Prediction +5 · Each prediction point +10')}</p></div></div><div class="fan-tiles">${tiles.map(([v, l]) => `<div><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`).join('')}</div></div>
     <h3 class="fan-sub">${tr('Badges', 'الشارات', 'Badges')} · <bdi dir="ltr">${done} / ${pr.badges.length}</bdi></h3><div class="fan-badges">${pr.badges.map(b => `<div class="fan-ach${b.done ? ' done' : ''}"><span class="fan-ach-icon" aria-hidden="true">${b.icon}</span><b>${esc(b.name)}</b><small>${esc(b.goal)}</small><span class="fan-ach-bar"><i style="width:${pct(b.have, b.need)}%"></i></span><small class="fan-ach-count">${b.done ? tr('Débloqué', 'مفتوحة', 'Unlocked') : '<bdi dir="ltr">' + b.have + ' / ' + b.need + '</bdi>'}</small></div>`).join('')}</div>`, hidden);
 }
 
@@ -324,16 +358,16 @@ function predPanel(season, res, my, forms, hidden) {
 function podium(board, my) {
   if (!board.length) return '';
   const order = [board[1], board[0], board[2]].filter(Boolean);
-  return '<div class="fan-podium">' + order.map(l => { const rank = board.indexOf(l) + 1; return `<div class="fan-step r${rank}${my && l.code === my.code ? ' me' : ''}"><span class="fan-medal">${['🥇', '🥈', '🥉'][rank - 1]}</span><b>${esc(l.code)}</b><strong>${l.points}</strong><small>${PTS()}</small></div>`; }).join('') + '</div>';
+  return '<div class="fan-podium">' + order.map(l => { const rank = board.indexOf(l) + 1; return `<div class="fan-step r${rank}${my && l.code === my.code ? ' me' : ''}"><span class="fan-medal">${['🥇', '🥈', '🥉'][rank - 1]}</span><b>${l.avatar ? avatar(l.avatar) + ' ' : ''}${fanName(l)}</b><strong>${l.points}</strong><small>${PTS()}</small></div>`; }).join('') + '</div>';
 }
 
-function boardPanel(res, my, pr, hidden) {
+function boardPanel(res, my, pr, hidden, admin) {
   const last = res.round_leaderboard, mode = last && boardMode === 'round' ? 'round' : 'season', board = mode === 'round' ? last.rows : res.leaderboard;
   const tabs = last ? `<div class="fan-teams" role="group" aria-label="${esc(tr('Période', 'الفترة', 'Period'))}">${[['season', tr('Saison', 'الموسم', 'Season')], ['round', tr('Journée', 'الجولة', 'Round') + ' ' + last.round_no]].map(([k, l]) => `<button type="button" data-fan-board="${k}" class="${k === mode ? 'on' : ''}" aria-pressed="${k === mode}">${esc(l)}</button>`).join('')}</div>` : '';
   const me = my && board.some(l => l.code === my.code);
   const out = my && !me && mode === 'season' ? `<p class="fan-hint">${pr?.scored ? tr(`Tu as ${pr.points} pts. Il en faut un peu plus pour entrer dans le top 20.`, `لديك ${pr.points} نقطة. تحتاج إلى المزيد لدخول أفضل 20.`, `You have ${pr.points} pts. A few more and you are in the top 20.`) : tr('Tu entres au classement dès ton premier match pronostiqué et joué.', 'تدخل الترتيب بعد أول مباراة تتوقّعها وتُلعب.', 'You join the leaderboard once your first predicted game is played.')}</p>` : '';
-  const table = () => podium(board, my) + `<div class="table-wrap"><table><thead><tr><th>#</th><th>${tr('Fan', 'المشجع', 'Fan')}</th><th>${tr('Points', 'النقاط', 'Points')}</th><th>${tr('Bons vainqueurs', 'فائز صحيح', 'Right winners')}</th></tr></thead><tbody>${board.map((l, i) => `<tr${my && l.code === my.code ? ' class="fan-me"' : ''}><td>${i + 1}</td><td>${esc(l.code)}${my && l.code === my.code ? ' (' + tr('toi', 'أنت', 'you') + ')' : ''}</td><td><b>${l.points}</b></td><td><bdi dir="ltr">${l.correct} / ${l.played}</bdi></td></tr>`).join('')}</tbody></table></div>`;
-  return section('fan-board', tr('Classement', 'الترتيب', 'Leaderboard'), tr('Les meilleurs pronostiqueurs', 'أفضل المتوقّعين', 'Top predictors'), tabs + (board.length ? table() : `<div class="state-empty"><strong>${tr('Le classement démarre après le premier match pronostiqué.', 'يبدأ الترتيب بعد أول مباراة متوقّعة.', 'The leaderboard starts after the first predicted game.')}</strong><p>${tr('Pronostique dès maintenant pour viser le podium.', 'توقّع الآن لتنافس على المنصّة.', 'Predict now to aim for the podium.')}</p></div>`) + out, hidden);
+  const table = () => podium(board, my) + `<div class="table-wrap"><table><thead><tr><th>#</th><th>${tr('Fan', 'المشجع', 'Fan')}</th><th>${tr('Points', 'النقاط', 'Points')}</th><th>${tr('Bons vainqueurs', 'فائز صحيح', 'Right winners')}</th></tr></thead><tbody>${board.map((l, i) => `<tr${my && l.code === my.code ? ' class="fan-me"' : ''}><td>${i + 1}</td><td><span class="fan-who">${l.avatar ? avatar(l.avatar) : ''}${fanName(l)}${l.team ? badge(l.team, 'sm') : ''}</span>${my && l.code === my.code ? ' (' + tr('toi', 'أنت', 'you') + ')' : ''}${admin && (l.name || l.avatar) ? ` <button type="button" class="secondary" data-fan-hide="${esc(l.code)}" data-hidden="${l.name ? 1 : 0}">${l.name ? 'Masquer le pseudo' : 'Rétablir le pseudo'}</button>` : ''}</td><td><b>${l.points}</b></td><td><bdi dir="ltr">${l.correct} / ${l.played}</bdi></td></tr>`).join('')}</tbody></table></div>`;
+  return section('fan-board', tr('Classement', 'الترتيب', 'Leaderboard'), tr('Les meilleurs pronostiqueurs', 'أفضل المتوقّعين', 'Top predictors'), tabs + (admin ? note('profile-hide') : '') + (board.length ? table() : `<div class="state-empty"><strong>${tr('Le classement démarre après le premier match pronostiqué.', 'يبدأ الترتيب بعد أول مباراة متوقّعة.', 'The leaderboard starts after the first predicted game.')}</strong><p>${tr('Pronostique dès maintenant pour viser le podium.', 'توقّع الآن لتنافس على المنصّة.', 'Predict now to aim for the podium.')}</p></div>`) + out, hidden);
 }
 
 function calendarAdmin(data, season, res) {
@@ -402,14 +436,14 @@ export function fansScreen(data, season, roundNo, access, wanted) {
   };
   const cta = !own ? '' : todo.length ? todo.filter(k => k !== view).slice(0, 2).map(k => { const [l, xp] = ACTIONS[k](left(k)); return `<button type="button" class="fan-todo" data-fan-view="${k}">${esc(l)}<em dir="ltr">+${xp} XP</em></button>`; }).join('') : `<p class="fan-alldone">✓ ${tr('Tout est fait. Reviens après la prochaine journée !', 'أنجزت كل شيء. عد بعد الجولة القادمة!', 'All done. Come back after the next round!')}</p>`;
   const w = pr ? (pr.nextAt == null ? 100 : Math.round(100 * (pr.xp - pr.floor) / (pr.nextAt - pr.floor))) : 0;
-  const level = pr ? `<button type="button" class="fan-lvl" data-fan-view="me"><strong>${pr.level}</strong><span><b>${esc(pr.levelName)}</b><i class="fan-xp"><i style="width:${w}%"></i></i><small><bdi dir="ltr">${pr.xp}${pr.nextAt != null ? ' / ' + pr.nextAt : ''} XP</bdi>${rank >= 0 ? ' · ' + tr('rang', 'الترتيب', 'rank') + ' ' + (rank + 1) : ''}</small></span></button>` : '';
+  const level = pr ? `<button type="button" class="fan-lvl" data-fan-view="me"><strong>${own.profile ? avatar(own.profile.avatar) : pr.level}</strong><span><b>${own.profile?.name ? fanName(own.profile) + ' · ' : ''}${esc(pr.levelName)}</b><i class="fan-xp"><i style="width:${w}%"></i></i><small><bdi dir="ltr">${pr.xp}${pr.nextAt != null ? ' / ' + pr.nextAt : ''} XP</bdi>${rank >= 0 ? ' · ' + tr('rang', 'الترتيب', 'rank') + ' ' + (rank + 1) : ''}</small></span></button>` : '';
   const lead = next ? `${tr('Prochain match', 'المباراة القادمة', 'Next game')} : <b>${esc(next.home_team)} – ${esc(next.away_team)}</b>, <span data-fan-tip="${esc(next.tipoff_at)}">${countdown(next.tipoff_at)}</span>.` : tr('Pronostique, élis les MVP et compose ton 5 : chaque choix rapporte de l’XP.', 'توقّع، اختر الأفضل وكوّن تشكيلتك: كل اختيار يمنحك نقاط خبرة.', 'Predict, pick the MVPs and build your five: every choice earns XP.');
   const hero = `<section class="fan-hero"><div class="fan-hero-main"><p class="eyebrow">${tr('ESPACE FANS · Yalla, HoopSalla !', 'فضاء المشجعين · يلا هوب سلة!', 'FAN ZONE · Yalla, HoopSalla!')}</p><h2>${own && !todo.length ? tr('Tu es à jour', 'أنت على اطّلاع', 'You’re all caught up') : tr('À toi de jouer', 'دورك الآن', 'Your move')}</h2><p>${lead}</p>${cta ? `<div class="fan-todos">${cta}</div>` : ''}</div>${level}</section>`
     + `<nav class="fan-nav" aria-label="${esc(title)}">${views.map(([k, icon, l]) => { const c = count[k]; return `<button type="button" data-fan-view="${k}"${k === view ? ' class="on" aria-current="true"' : ''}><span aria-hidden="true">${icon}</span><b>${esc(l)}</b>${c?.[1] ? `<small class="${c[0] === c[1] ? 'ok' : ''}" dir="ltr">${k === 'team' ? (c[0] ? '✓' : '0 / 1') : (c[0] === c[1] ? '✓ ' : '') + c[0] + ' / ' + c[1]}</small>` : '<small aria-hidden="true">&nbsp;</small>'}</button>`; }).join('')}</nav>`;
   const off = k => k !== view;
-  const profile = pr ? profilePanel(pr, own, rank, off('me')) : section('fan-me', tr('Ton profil fan', 'ملفك كمشجّع', 'Your fan profile'), mc.status === 'error' ? tr('Indisponible pour l’instant', 'غير متاح حاليًا', 'Unavailable for now') : tr('Chargement…', 'جارٍ التحميل…', 'Loading…'), mc.status === 'error' ? `<p class="muted">${esc(mc.error)}</p>` : '', off('me'));
+  const profile = pr ? profilePanel(pr, own, rank, off('me'), season) : section('fan-me', tr('Ton profil fan', 'ملفك كمشجّع', 'Your fan profile'), mc.status === 'error' ? tr('Indisponible pour l’instant', 'غير متاح حاليًا', 'Unavailable for now') : tr('Chargement…', 'جارٍ التحميل…', 'Loading…'), mc.status === 'error' ? `<p class="muted">${esc(mc.error)}</p>` : '', off('me'));
   const admin = access === 'admin' ? calendarAdmin(data, season, res) : '';
-  return `<div class="fans">${hero}${predPanel(season, res, my, forms, off('pred'))}${round ? mvpPanel(data, season, round, games, my, status, off('mvp')) + teamPanel(data, season, round, games, round, my, status, !!own, off('team')) : ''}${boardPanel(res, own, pr, off('board'))}${profile}${admin}<p class="muted fan-foot">${tr(`Les votes des fans sont une opinion : ils n’entrent dans aucune statistique ni aucun modèle. Un vote par appareil ; un plafond par connexion limite les abus. Les votes de chaque journée ferment ${res.rules.vote_days} jours après son dernier match.`, `أصوات المشجعين رأي فقط: لا تدخل في أي إحصائية أو نموذج. صوت واحد لكل جهاز، مع حدّ لكل اتصال لمنع التجاوزات. يُغلق تصويت كل جولة بعد ${res.rules.vote_days} أيام من آخر مبارياتها.`, `Fan votes are opinions: they never enter any statistic or model. One vote per device; a per-connection cap limits abuse. Each round’s voting closes ${res.rules.vote_days} days after its last game.`)}</p></div>`;
+  return `<div class="fans">${hero}${predPanel(season, res, my, forms, off('pred'))}${round ? mvpPanel(data, season, round, games, my, status, off('mvp')) + teamPanel(data, season, round, games, round, my, status, !!own, off('team')) : ''}${boardPanel(res, own, pr, off('board'), access === 'admin')}${profile}${admin}<p class="muted fan-foot">${tr(`Les votes des fans sont une opinion : ils n’entrent dans aucune statistique ni aucun modèle. Un vote par appareil ; un plafond par connexion limite les abus. Les votes de chaque journée ferment ${res.rules.vote_days} jours après son dernier match.`, `أصوات المشجعين رأي فقط: لا تدخل في أي إحصائية أو نموذج. صوت واحد لكل جهاز، مع حدّ لكل اتصال لمنع التجاوزات. يُغلق تصويت كل جولة بعد ${res.rules.vote_days} أيام من آخر مبارياتها.`, `Fan votes are opinions: they never enter any statistic or model. One vote per device; a per-connection cap limits abuse. Each round’s voting closes ${res.rules.vote_days} days after its last game.`)}</p></div>`;
 }
 
 // Images à partager : mon 5 de la journée, mes pronostics d'une journée.
@@ -446,6 +480,7 @@ export function initFans(opts) {
     e.preventDefault();
     const s = f.dataset.season, fd = new FormData(f), kind = f.dataset.fanForm;
     if (kind === 'team') { const key = s + ':' + f.dataset.round; unfolded.delete('pick:' + key); send(s, {action: 'team', round_no: Number(f.dataset.round), player_ids: [...(drafts.get(key) ?? [])]}, 'team:' + key); }
+    else if (kind === 'profile') { editing = {name: String(fd.get('name') ?? ''), avatar: fd.get('avatar') || 'ball', team: String(fd.get('team') ?? '')}; send(s, {action: 'profile', ...editing}, 'profile').then(() => document.querySelector(editing ? '#fan-nick' : '[data-fan-edit]')?.focus({preventScroll: true})); }
     else if (kind === 'fixture') {
       const local = String(fd.get('tipoff') || '');
       if (fd.get('home') === fd.get('away')) { notes.set('fixture', {kind: 'error', text: 'Choisis deux équipes différentes.'}); ctx.rerender(); return; }
@@ -468,6 +503,9 @@ export function initFans(opts) {
     drafts.set(box.dataset.fanPick, d);
     redrawPicker(`[data-fan-pick][value="${CSS.escape(box.value)}"]`);
   });
+  // Saisie du profil gardée si la page se redessine pendant ce temps.
+  const keep = e => { const f = e.target.closest?.('form[data-fan-form="profile"]'); if (f && editing) editing[e.target.name] = e.target.value; };
+  document.addEventListener('input', keep); document.addEventListener('change', keep);
   document.addEventListener('input', e => { if (e.target.id === 'fan-team-search') filterPicks(); });
   // Comptes à rebours tenus à jour ; au coup d'envoi, la page se redessine et ferme les pronostics.
   setInterval(() => {
@@ -497,6 +535,16 @@ export function initFans(opts) {
       b?.scrollIntoView({block: 'nearest', inline: 'center'}); b?.focus({preventScroll: true});
       return;
     }
+    const ed = e.target.closest?.('[data-fan-edit]');
+    if (ed) {
+      const p = mine.get(ed.dataset.season)?.data?.profile;
+      editing = ed.dataset.fanEdit === '1' ? {name: p?.name ?? '', avatar: p?.avatar ?? 'ball', team: p ? p.team : favTeam()} : null;
+      notes.delete('profile'); ctx.rerender();
+      document.querySelector(editing ? '#fan-nick' : '[data-fan-edit]')?.focus({preventScroll: true});
+      return;
+    }
+    const hd = e.target.closest?.('[data-fan-hide]');
+    if (hd) { send([...results.keys()].at(-1), {action: 'profile-hide', code: hd.dataset.fanHide, hidden: hd.dataset.hidden === '1'}, 'profile-hide'); return; }
     const bd = e.target.closest?.('[data-fan-board]');
     if (bd) { boardMode = bd.dataset.fanBoard; ctx.rerender(); document.querySelector(`[data-fan-board="${boardMode}"]`)?.focus({preventScroll: true}); return; }
     const tm = e.target.closest?.('[data-fan-team]');
@@ -511,4 +559,4 @@ export function initFans(opts) {
 }
 
 // Oubli des résultats en cache (changement d'accès : public ↔ pro).
-export function resetFans() { results.clear(); mine.clear(); notes.clear(); pending.clear(); queued.clear(); }
+export function resetFans() { results.clear(); mine.clear(); notes.clear(); pending.clear(); queued.clear(); editing = null; }
