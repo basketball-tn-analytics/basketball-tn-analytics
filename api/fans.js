@@ -2,6 +2,7 @@
 // GET  /api/fans?season=2026-2027            résultats publics (cache CDN)
 // GET  /api/fans?season=2026-2027&mine=1     votes de l'appareil (en-tête X-Fan-Id, jamais en cache)
 // POST /api/fans {action: 'mvp'|'team'|'predict', ...}   vote (en-tête X-Fan-Id)
+// POST /api/fans {action: 'profile', name, avatar, team}  profil du fan ; 'profile-hide' {code, hidden} : administration
 // POST /api/fans {action: 'fixture'|'fixture-delete', ...}  calendrier, espace pro seulement
 // Même accès que /api/stats : public si PUBLIC_ACCESS=1, sinon mot de passe de l'espace pro.
 'use strict';

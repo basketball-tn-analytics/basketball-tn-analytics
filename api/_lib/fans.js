@@ -5,6 +5,7 @@
 // pour plafonner les bulletins venant d'une même adresse. Rien ici ne modifie les statistiques.
 'use strict';
 const {createHmac} = require('node:crypto');
+const {checkNickname} = require('./nickname.js');
 
 const VOTE_DAYS = 7;           // votes MVP / équipe type ouverts 7 jours après le dernier match de la journée
 const IP_CAP = 20;             // bulletins max par adresse IP pour une même cible (match, journée, pronostic)
@@ -18,10 +19,13 @@ const {SEASON_RE: SEASON} = require('./supabase.js');
 const TEAM = /^[A-Za-z0-9_-]{1,20}$/;
 const FAN = /^[0-9a-f]{32}$/;
 
+// Avatars proposés (public/fans.js garde les images correspondantes).
+const AVATARS = ['ball', 'fire', 'star', 'crown', 'bolt', 'lion', 'eagle', 'wolf', 'drum', 'horn', 'rocket', 'cool'];
+
 const hmac = (salt, s) => createHmac('sha256', salt).update(s).digest('hex').slice(0, 32);
 const fanKey = (salt, id) => hmac(salt, 'fan:' + id);
 const ipHash = (salt, ip) => hmac(salt, 'ip:' + (ip || 'inconnue'));
-// Code public court d'un fan (classement des pronostiqueurs), sans texte libre à modérer.
+// Code public court d'un fan (classement des pronostiqueurs), remplacé à l'affichage par son pseudo s'il en a choisi un.
 const fanCode = key => 'Fan ' + key.slice(0, 5).toUpperCase();
 
 // Clôture des votes d'une journée : minuit (heure de Tunis) VOTE_DAYS jours après le dernier match.
@@ -56,17 +60,25 @@ async function seasonRounds(store, season, now) {
   return {matches, rounds};
 }
 
+// Profils choisis par les fans. Une lecture impossible ne bloque pas l'espace fans : les codes restent affichés.
+const PROFILE = 'fan_key,nickname,avatar,team_code,hidden';
+async function profiles(store, filter = {}) {
+  try { return await store.rows('fan_profiles', filter, PROFILE); } catch (e) { console.error(e.message); return []; }
+}
+
 // Résultats publics d'une saison (sans aucun identifiant de fan, mis en cache par le CDN).
 async function results(store, q, now = Date.now()) {
   const season = await seasonOf(store, q);
   if (!season) return {status: 'empty', season: null, rounds: [], fixtures: [], leaderboard: []};
-  const [{matches, rounds}, mvp, team, fixtures, preds] = await Promise.all([
+  const [{matches, rounds}, mvp, team, fixtures, preds, fanProfiles] = await Promise.all([
     seasonRounds(store, season, now),
     store.rows('fan_mvp_votes', {season_code: season}, 'match_id,player_id'),
     store.rows('fan_team_votes', {season_code: season}, 'round_no,player_ids'),
     store.rows('fixtures', {season_code: season}, 'id,season_code,round_no,home_team,away_team,tipoff_at'),
     store.rows('fan_predictions', {season_code: season}, 'fixture_id,fan_key,winner,margin'),
+    profiles(store),
   ]);
+  const who = new Map(fanProfiles.map(p => [p.fan_key, {...(p.nickname && !p.hidden ? {name: p.nickname} : {}), avatar: p.avatar, ...(p.team_code ? {team: p.team_code} : {})}]));
   const mvpBy = byKey(mvp, v => String(v.match_id)), teamBy = byKey(team, v => Number(v.round_no)), predBy = byKey(preds, p => String(p.fixture_id));
   const played = new Map(matches.map(m => [[m.season_code, m.round_no, m.home_team, m.away_team].join('|'), m]));
   const scores = new Map(), roundScores = new Map();
@@ -80,7 +92,7 @@ async function results(store, q, now = Date.now()) {
       margin_avg: margins.length ? margins.reduce((s, x) => s + x, 0) / margins.length : null,
       result: m ? {match_id: m.id, home_score: m.home_score, away_score: m.away_score} : null};
   }).sort((a, b) => String(a.tipoff_at).localeCompare(String(b.tipoff_at)));
-  const rank = board => [...board].map(([k, s]) => ({code: fanCode(k), ...s})).sort((a, b) => b.points - a.points || b.correct - a.correct || a.played - b.played || a.code.localeCompare(b.code)).slice(0, 20);
+  const rank = board => [...board].map(([k, s]) => ({code: fanCode(k), ...who.get(k), ...s})).sort((a, b) => b.points - a.points || b.correct - a.correct || a.played - b.played || a.code.localeCompare(b.code)).slice(0, 20);
   const leaderboard = rank(scores), lastRound = Math.max(...roundScores.keys());
   return {status: 'ok', season, now: new Date(now).toISOString(), rules: {vote_days: VOTE_DAYS, team_size: TEAM_SIZE, points: POINTS},
     rounds: rounds.map(r => {
@@ -92,16 +104,19 @@ async function results(store, q, now = Date.now()) {
     fixtures: fx, leaderboard, round_leaderboard: roundScores.size ? {round_no: lastRound, rows: rank(roundScores.get(lastRound))} : null, fans: scores.size};
 }
 
-// Votes et pronostics de l'appareil qui demande (jamais mis en cache).
+const publicProfile = p => ({name: p.nickname ?? '', avatar: p.avatar, team: p.team_code ?? '', hidden: !!p.hidden});
+
+// Votes, pronostics et profil de l'appareil qui demande (jamais mis en cache).
 async function mine(store, salt, fanId, q) {
   if (!FAN.test(fanId ?? '')) return [400, {error: 'Identifiant fan invalide'}];
   const key = fanKey(salt, fanId), season = await seasonOf(store, q);
-  const [mvp, team, preds] = await Promise.all([
+  const [mvp, team, preds, [profile]] = await Promise.all([
     store.rows('fan_mvp_votes', {fan_key: key, season_code: season}, 'match_id,player_id'),
     store.rows('fan_team_votes', {fan_key: key, season_code: season}, 'round_no,player_ids'),
     store.rows('fan_predictions', {fan_key: key, season_code: season}, 'fixture_id,winner,margin'),
+    profiles(store, {fan_key: key}),
   ]);
-  return [200, {code: fanCode(key), season,
+  return [200, {code: fanCode(key), season, profile: profile ? publicProfile(profile) : null,
     mvp: Object.fromEntries(mvp.map(v => [String(v.match_id), String(v.player_id)])),
     team: Object.fromEntries(team.map(v => [String(v.round_no), (v.player_ids ?? []).map(String)])),
     predictions: Object.fromEntries(preds.map(p => [String(p.fixture_id), {winner: p.winner, margin: p.margin ?? null}]))}];
@@ -119,8 +134,10 @@ const bad = msg => [400, {error: msg}];
 async function cast(store, salt, {fanId, ip, level, body}, now = Date.now()) {
   const b = body && typeof body === 'object' ? body : {};
   if (b.action === 'fixture' || b.action === 'fixture-delete') return fixtureAdmin(store, level, b);
+  if (b.action === 'profile-hide') return hideProfile(store, level, b);
   if (!FAN.test(fanId ?? '')) return bad('Identifiant fan invalide');
   const key = fanKey(salt, fanId), iph = ipHash(salt, ip);
+  if (b.action === 'profile') return saveProfile(store, key, iph, b, now);
   if (b.action === 'mvp') {
     if (!ID.test(String(b.match_id ?? '')) || !ID.test(String(b.player_id ?? ''))) return bad('Vote invalide');
     const [m] = await store.rows('matches', {id: b.match_id, status: 'final'}, 'id,season_code,round_no,played_on,verified');
@@ -163,6 +180,32 @@ async function cast(store, salt, {fanId, ip, level, body}, now = Date.now()) {
   return bad('Action inconnue');
 }
 
+// Profil : pseudo (facultatif, unique), avatar et club. Un pseudo masqué par l'administration le reste après un changement.
+async function saveProfile(store, key, iph, b, now) {
+  const nick = checkNickname(b.name), avatar = String(b.avatar ?? 'ball'), team = String(b.team ?? '');
+  if (nick.error) return [400, nick];
+  if (!AVATARS.includes(avatar)) return bad('Avatar inconnu');
+  if (team && (!TEAM.test(team) || !(await store.rows('teams', {code: team}, 'code')).length)) return bad('Équipe inconnue');
+  const [same, near] = await Promise.all([
+    nick.key ? store.rows('fan_profiles', {nick_key: nick.key}, 'fan_key') : [],
+    store.rows('fan_profiles', {ip_hash: iph}, 'fan_key,updated_at'),
+  ]);
+  if (same.some(p => p.fan_key !== key)) return [409, {error: 'Ce pseudo est déjà pris', code: 'nick_taken'}];
+  if (near.filter(p => p.fan_key !== key && now - Date.parse(p.updated_at) < DAY).length >= IP_CAP) return [429, {error: 'Trop de profils créés depuis cette connexion aujourd’hui', code: 'nick_limit'}];
+  await store.upsert('fan_profiles', {fan_key: key, nickname: nick.nickname, nick_key: nick.key, avatar, team_code: team || null, ip_hash: iph, updated_at: new Date(now).toISOString()}, 'fan_key');
+  const [p] = await store.rows('fan_profiles', {fan_key: key}, PROFILE);
+  return [200, {ok: true, profile: publicProfile(p)}];
+}
+
+// Pseudo masqué (ou rétabli) dans le classement public, à partir du code du fan.
+async function hideProfile(store, level, b) {
+  if (level !== 'admin') return [401, {error: 'Réservé à l’administration du site'}];
+  const rows = (await store.rows('fan_profiles', {}, PROFILE)).filter(p => fanCode(p.fan_key) === b.code);
+  if (!rows.length) return [404, {error: 'Profil introuvable'}];
+  for (const p of rows) await store.update('fan_profiles', {fan_key: p.fan_key}, {hidden: b.hidden !== false});
+  return [200, {ok: true}];
+}
+
 // Calendrier des matchs à venir, tenu depuis l'espace pro (heure saisie en heure de Tunis).
 async function fixtureAdmin(store, level, b) {
   if (level !== 'admin') return [401, {error: 'Réservé à l’administration du site'}];
@@ -183,4 +226,4 @@ async function fixtureAdmin(store, level, b) {
   return [200, {ok: true}];
 }
 
-module.exports = {results, mine, cast, scorePrediction, roundCloses, fanKey, ipHash, fanCode, VOTE_DAYS, IP_CAP, TEAM_SIZE, POINTS};
+module.exports = {results, mine, cast, scorePrediction, roundCloses, fanKey, ipHash, fanCode, AVATARS, VOTE_DAYS, IP_CAP, TEAM_SIZE, POINTS};
