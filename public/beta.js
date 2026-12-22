@@ -12,7 +12,8 @@ export const KINDS = [
 ];
 const TXT = {
   gateEyebrow: {fr: 'VERSION BÊTA', ar: 'نسخة تجريبية', en: 'BETA VERSION'},
-  gateSlogan: {fr: 'Le basket tunisien en chiffres', ar: 'كرة السلة التونسية بالأرقام', en: 'Tunisian basketball by the numbers'},
+  gateSlogan: {fr: 'Le basket arabe en chiffres', ar: 'كرة السلة العربية بالأرقام', en: 'Arab basketball by the numbers'},
+  gateStart: {fr: 'On commence par la Tunisie', ar: 'نبدأ من تونس', en: 'Starting with Tunisia'},
   gateTitle: {fr: 'Accès testeurs', ar: 'دخول المختبِرين', en: 'Testers access'},
   gateText: {fr: 'Le site est en test avant son ouverture. Saisis le code testeur qu’on t’a transmis pour entrer.', ar: 'الموقع قيد التجربة قبل افتتاحه. أدخل رمز المختبِر الذي وصلك للدخول.', en: 'The site is being tested before launch. Enter the tester code you were given to come in.'},
   gateLabel: {fr: 'Code testeur', ar: 'رمز المختبِر', en: 'Tester code'},
@@ -51,7 +52,7 @@ export async function betaState(force = false) {
 
 // Écran du code testeur. onAdmitted() est appelé après un code accepté ; onPro() ouvre la connexion pro.
 export function betaGateHtml() {
-  return '<p class="eyebrow">' + esc(text('gateEyebrow')) + ' · ' + esc(text('gateTitle')) + '</p><h1>' + esc(text('gateSlogan')) + '</h1>' +
+  return '<p class="eyebrow">' + esc(text('gateEyebrow')) + ' · ' + esc(text('gateTitle')) + '</p><h1>' + esc(text('gateSlogan')) + '</h1><p class="gate-start">' + esc(text('gateStart')) + '</p>' +
     '<div class="lang-switch beta-langs" role="group" aria-label="Langue / اللغة / Language"><button type="button" data-beta-lang="fr" lang="fr">FR</button><button type="button" data-beta-lang="ar" lang="ar">ع</button><button type="button" data-beta-lang="en" lang="en">EN</button></div>' +
     '<p>' + esc(text('gateText')) + '</p><form id="beta-form"><label for="beta-code">' + esc(text('gateLabel')) + '</label>' +
     '<input id="beta-code" type="text" required maxlength="128" autocomplete="one-time-code" autocapitalize="none" spellcheck="false"><button type="submit">' + esc(text('gateSubmit')) + '</button></form>' +

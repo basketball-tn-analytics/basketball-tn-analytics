@@ -45,7 +45,7 @@ function render() {
   document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   document.title = L(S[0][0]) + ' · HoopSalla';
   document.querySelector('.brand-name').textContent = L({fr: 'hoopsalla', ar: 'هوب سلة', en: 'hoopsalla'});
-  $('brand-tag').textContent = L({fr: 'Le basket tunisien en chiffres', ar: 'كرة السلة التونسية بالأرقام', en: 'Tunisian basketball by the numbers'});
+  $('brand-tag').textContent = L({fr: 'Le basket arabe en chiffres', ar: 'كرة السلة العربية بالأرقام', en: 'Arab basketball by the numbers'});
   document.querySelectorAll('[data-lang]').forEach(b => { const on = b.dataset.lang === lang; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
   const contact = site?.contact ? '<a href="mailto:' + esc(site.contact) + '">' + esc(site.contact) + '</a>' : esc(L({fr: 'adresse publiée au lancement du site', ar: 'عنوان يُنشر عند إطلاق الموقع', en: 'address published at launch'}));
   const [head, ...rest] = S;
