@@ -542,7 +542,7 @@ th button,.lang-switch button,.chip-btn{min-height:0}
 @media (max-width:760px){:root{--tap:44px}}
 /* Actualités : cartes d'articles et lecture (mobile d'abord, lecture confortable ≤ 70 caractères) */
 .news .nw-intro{margin:0 0 12px;color:var(--muted);max-width:70ch}
-.nw-chips{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px}
+.nw-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px}.nw-chips::-webkit-scrollbar{display:none}.nw-chips .chip-btn{flex:0 0 auto;min-height:40px;padding:0 13px;white-space:nowrap}
 .nw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .nw-card{position:relative;display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface);min-width:0}
 .nw-card:hover{border-color:var(--border-strong)}.nw-card:focus-within{outline:2px solid var(--navy);outline-offset:2px}
@@ -711,3 +711,5 @@ a{color:var(--navy);text-decoration:none;text-underline-offset:3px}a:hover{text-
 @media (max-width:760px){.nc{padding:12px}}
 .nw-crests{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,44px));justify-content:start;gap:8px;margin:0 0 12px;padding:8px 10px;border-radius:var(--r);background:var(--navy-soft)}.nw-crests>span{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:2px;min-width:0}.nw-crests .team-code{font-size:var(--fs-xs);font-weight:800;color:var(--ink);text-decoration:none}.nw-crests .crest.lg{width:100%;max-width:32px;height:auto;aspect-ratio:1;padding:4px;box-shadow:0 0 0 1px var(--border)}
 .nw-club-tag{white-space:nowrap}.nw-club-tag .crest{margin-inline-end:4px;vertical-align:-5px}
+/* Mobile : le choix de langue a la même hauteur que les boutons voisins. */
+@media (max-width:760px){.heading-actions .lang-switch button{min-height:calc(var(--tap) - 2px)}}
