@@ -1449,6 +1449,10 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.ok(new Set(many.map(x => x.fr.title)).size >= 3, 'titres variés');
   assert.ok(new Set(many.map(x => x.en.body.split('\n')[0])).size >= 2, 'intertitres variés');
   for (const x of many) for (const l of ['fr', 'ar', 'en']) assert.ok(!/undefined|NaN|\{\w+\}/.test(x[l].title + x[l].summary + x[l].body), l + ' : gabarit incomplet');
+  // Ton respectueux envers les clubs (demande du 23/12/2026) : aucun titre humiliant, même sur un gros écart.
+  const rude = /écras|déroule|démonstration|étouff|punit|plier|fatale|frappe fort|rout|overwhelm|smother|punish|يكتسح|يسحق|يخنق|يعاقب|يُخضع|تُسقط/i;
+  const blowout = Array.from({length: 12}, (_, i) => writeAnalysis(matchFacts({...g, id: 'b' + i, home_score: 99, away_score: 48, periods: null}, ts.map(r => ({...r, match_id: 'b' + i})), ps.map(r => ({...r, match_id: 'b' + i})))));
+  for (const x of [...many, ...blowout]) for (const l of ['fr', 'ar', 'en']) assert.ok(!rude.test(x[l].title + x[l].summary), l + ' : ton irrespectueux : ' + x[l].title);
   assert.ok(!/passes/.test(t.fr.body.split('Joueur Deux')[1]?.split('\n')[0] ?? ''), 'passes inconnues non affichées');
   const html = matchCharts(f, {lang: 'ar'});
   assert.ok(html.includes('<svg') && html.includes('ms-duel') && html.includes('مجريات المباراة'));
