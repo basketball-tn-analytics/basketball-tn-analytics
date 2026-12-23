@@ -820,6 +820,8 @@ try {
         const c = await page.$eval('[data-article="actualite-six-clubs"]', b => { const card = b.closest('.nw-card'); return {more: card.querySelector('.nw-more-teams')?.textContent, codes: card.querySelectorAll('.nw-teams .team-code').length, over: card.scrollWidth - card.clientWidth}; }).catch(() => null);
         if (!c || c.more !== '+3' || c.codes !== 3 || c.over > 1) fail(`public ${viewport.width}px · actualités : clubs de la carte mal affichés (${JSON.stringify(c)})`);
       }
+      const social = await page.$$eval('footer .foot-social a', x => x.map(a => new URL(a.href).hostname + ' ' + a.rel + ' ' + (a.getBoundingClientRect().height >= 40)));
+      if (social.join() !== 'www.instagram.com noopener me true,www.facebook.com noopener me true') fail(`public ${viewport.width}px · pied de page : liens Instagram et Facebook incorrects (${social})`);
       // Rubrique International : son filtre n'affiche que ses articles.
       await page.click('[data-nkind="international"]');
       if ((await page.$$('.nw-card')).length !== 1 || !(await page.$('.nw-card .k-international'))) fail(`public ${viewport.width}px · actualités : filtre International incorrect`);

@@ -1608,6 +1608,8 @@ test('langues : modèles de l’interface complets et textes construits traduits
   const [st, type, html] = await get({page: 'article', slug: 'article-un'});
   assert.equal(st, 200); assert.match(type, /^text\/html/);
   assert.ok(html.includes('<link rel="canonical" href="https://www.hoopsalla.xyz/article/article-un">') && html.includes('hreflang="ar" href="https://www.hoopsalla.xyz/ar/article/article-un"') && !html.includes('hreflang="en"'));
+  const index = require('node:fs').readFileSync(new URL('../public/index.html', import.meta.url), 'utf8'), social = /<p class="foot-social">.*?<\/p>/;
+  assert.equal(social.exec(html)[0], social.exec(index)[0], 'mêmes liens Instagram et Facebook dans l’application et les articles');
   assert.ok(html.includes('<h3>Partie</h3>') && html.includes('<strong>fort</strong>') && !html.includes('<img src=x>') && !html.includes('</script><b>') && !html.includes('javascript:'));
   assert.ok(!html.includes('exemple.org/c.png') && !html.includes('exemple.org/ca.png'), 'images sans droits vérifiés absentes');
   const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)[1])['@graph'][0];
