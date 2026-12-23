@@ -16,6 +16,8 @@ const T = {
   privacy: {fr: 'Confidentialité', ar: 'الخصوصية', en: 'Privacy'},
   langs: {fr: 'Langue', ar: 'اللغة', en: 'Language'},
 };
+// Mêmes liens que le pied de page de public/index.html.
+const SOCIAL = '<p class="foot-social"><a href="https://www.instagram.com/hoopsalla/" target="_blank" rel="noopener me"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17" cy="7" r=".8"/></svg>Instagram</a><a href="https://www.facebook.com/hoopsalla/" target="_blank" rel="noopener me"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 21v-8h3l.5-3.5H14V7.4c0-1.1.5-1.9 2-1.9h1.6V2.6A17 17 0 0 0 15.2 2.4c-2.6 0-4.4 1.6-4.4 4.6v2.5H8V13h2.8v8z"/></svg>Facebook</a></p>';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const https = u => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : ''; } catch { return ''; } };
 const web = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
@@ -31,7 +33,7 @@ const modified = a => a.updated_at ?? a.published_at;
 
 // Données structurées : bloc JSON inerte (jamais exécuté), « < » neutralisé pour ne pas fermer la balise.
 const jsonLd = o => '<script type="application/ld+json">' + JSON.stringify(o).replace(/</g, '\\u003c') + '</script>';
-const publisher = {'@type': 'Organization', name: NAME, url: SITE + '/', logo: {'@type': 'ImageObject', url: SITE + '/apple-touch-icon.png'}};
+const publisher = {'@type': 'Organization', name: NAME, url: SITE + '/', sameAs: ['https://www.instagram.com/hoopsalla/', 'https://www.facebook.com/hoopsalla/'], logo: {'@type': 'ImageObject', url: SITE + '/apple-touch-icon.png'}};
 
 function shell({l, title, description, path = '', paths = {}, type = 'website', image, head = '', body, noindex = false}) {
   const alternates = Object.entries(paths);
@@ -45,7 +47,7 @@ function shell({l, title, description, path = '', paths = {}, type = 'website', 
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="' + esc(FONTS) + '"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/styles.css"></head>\n' +
     '<body class="article-page"><header class="annex-header"><a class="brand" href="/"><span class="logo" aria-hidden="true"></span><div><span class="brand-name">hoopsalla</span> <small>' + esc(T.slogan[l]) + '</small></div></a>' +
     (alternates.length > 1 ? '<nav class="lang-switch" aria-label="' + esc(T.langs[l]) + '">' + alternates.map(([k, p]) => '<a href="' + esc(p) + '" hreflang="' + k + '" lang="' + k + '" data-page-lang="' + k + '"' + (k === l ? ' class="active" aria-current="page"' : '') + '>' + (k === 'ar' ? 'ع' : k.toUpperCase()) + '</a>').join('') + '</nav>' : '') + '</header>\n' +
-    '<main>' + body + '</main>\n<footer><p class="foot-brand"><span class="logo" aria-hidden="true"></span><span><b class="brand-name">hoopsalla</b><span>' + esc(T.slogan[l]) + '</span></span></p><p class="foot-text"><a href="/">' + esc(T.open[l]) + '</a> · <a href="' + listPath(l) + '">' + esc(T.list[l]) + '</a> · <a href="/confidentialite.html">' + esc(T.privacy[l]) + '</a></p></footer>' +
+    '<main>' + body + '</main>\n<footer><p class="foot-brand"><span class="logo" aria-hidden="true"></span><span><b class="brand-name">hoopsalla</b><span>' + esc(T.slogan[l]) + '</span></span></p>' + SOCIAL + '<p class="foot-text"><a href="/">' + esc(T.open[l]) + '</a> · <a href="' + listPath(l) + '">' + esc(T.list[l]) + '</a> · <a href="/confidentialite.html">' + esc(T.privacy[l]) + '</a></p></footer>' +
     '<script type="module" src="/article.js"></script></body></html>';
 }
 
