@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
-import {phaseLabel, comparePhases, isKnownPhase, normalizePhase, playoffRound, playoutRound, latestRound} from '../public/phases.js';
+import {phaseLabel, comparePhases, isKnownPhase, normalizePhase, playoffRound, playoutRound, latestRound, roundTag} from '../public/phases.js';
 import {mockData} from './mock-data.mjs';
 import * as idn from '../pipeline/identity.mjs';
 import {coverage, reportUrl, methodScreen} from '../public/method.js';
@@ -636,7 +636,7 @@ test('méthode : couverture calculée depuis les données, lien de signalement p
   const d = {matches: [{id: 1, season_code: 'S', round_no: 2, played_on: '2026-12-15', verified: true}, {id: 2, season_code: 'S', round_no: 3, played_on: '2026-12-20', verified: false}, {id: 3, season_code: 'T', round_no: 9}],
     playerStats: [{match_id: 1, player_id: 'a', played: true}, {match_id: 2, player_id: 'b', played: true}, {match_id: 2, player_id: 'c', played: false}, {match_id: 3, player_id: 'z', played: true}],
     links: [{player_id: 'a'}, {player_id: 'z'}]};
-  assert.deepEqual(coverage(d, 'S'), {matches: 2, verified: 1, lastRound: 3, lastDate: '2026-12-20', players: 2, linked: 1});
+  assert.deepEqual(coverage(d, 'S'), {matches: 2, verified: 1, lastRound: 3, lastTag: 'J3', lastDate: '2026-12-20', players: 2, linked: 1});
   const u = new URL(reportUrl('Stats', 'https://exemple.invalid/#tab=stats'));
   assert.equal(u.searchParams.get('title'), '[Erreur de données] Stats');
   assert.ok(u.searchParams.get('body').includes('https://exemple.invalid/#tab=stats'));
@@ -1023,6 +1023,7 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.deepEqual(recap({...g, away_score: 80}), []);
   const fa = {w: 4, l: 1, n: 5, games: [1, 1, 1, 1, 0].map((w, i) => ({opp: i === 2 ? 'BBB' : 'X', pf: w ? 80 : 60, pa: 70, round: i + 1}))};
   const fb = {w: 1, l: 4, n: 5, games: [0, 0, 0, 0, 1].map(w => ({opp: 'Y', pf: w ? 80 : 60, pa: 70, round: 1}))};
+  assert.match(preview('AAA', 'BBB', {...fa, games: fa.games.map(g => ({...g, tag: 'PO1'}))}, fb), /Dernier duel \(PO1\)/);
   assert.match(preview('AAA', 'BBB', fa, fb), /AAA \(4-1\) reçoit BBB \(1-4\).*AAA arrive en forme : 4 victoires.*Dernier duel \(J3\) : victoire de AAA de 10 points/);
   const rec = records([{points: 30, match_id: 1}, {points: 12, match_id: 2, blocks: 4}, {points: null}]);
   assert.equal(rec.find(r => r.key === 'points').v, 30);
@@ -1214,6 +1215,7 @@ test('langues : modèles de l’interface complets et textes construits traduits
     // Play-out en parallèle : numérotation à part, dernière journée choisie par date, play-offs en cas d'égalité.
     const rp = [...rs, ...[33, 34, 42].map(n => ({season_code: S, round_no: n, phase: 'playout'}))], G = (round_no, played_on) => ({round_no, played_on});
     assert.deepEqual([23, 33, 42].map(r => playoutRound(rp, S, r)), [null, 1, 10]); assert.equal(playoffRound(rp, S, 33), null);
+    assert.deepEqual([22, 23, 32, 33, 42].map(r => roundTag(rp, S, r)), ['J22', 'PO1', 'PO10', 'PT1', 'PT10']);
     assert.equal(latestRound(rp, S, [G(22, '2026-12-26'), G(23, '2027-01-02'), G(33, '2027-01-02')]), 23);
     assert.equal(latestRound(rp, S, [G(23, '2027-01-02'), G(33, '2027-01-02'), G(34, '2027-01-05')]), 34);
     assert.equal(latestRound(rp, S, [G(33, '2027-01-02'), G(22, '2026-12-26')]), 33);
@@ -1494,6 +1496,7 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.deepEqual(r.leader.map(x => x.code), ['CCC'], 'CCC 2-0, match de la journée 8 ignoré');
   assert.ok(Math.abs(r.fg3 - 100 * 31 / 96) < 1e-9);
   const t = writeRoundAnalysis(r);
+  { const po = writeRoundAnalysis({...r, phase: 'playout', no: 1}); assert.match(po.fr.title, /^Play-out, journée 1 : /); assert.match(po.en.title, /^Play-out, round 1: /); assert.match(t.fr.title, /^Journée 7 : /); }
   for (const l of ['fr', 'ar', 'en']) {
     const all = t[l].title + t[l].summary + t[l].body;
     assert.ok(!/undefined|NaN|null|Infinity|\[object/.test(all), l + ' : valeur invalide');

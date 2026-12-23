@@ -73,7 +73,7 @@ export function preview(home, away, a, b) {
   out.push(L({fr: `${home} (${a.w}-${a.l}) reçoit ${away} (${b.w}-${b.l}).`, ar: `${home} (${a.w}-${a.l}) يستقبل ${away} (${b.w}-${b.l}).`, en: `${home} (${a.w}-${a.l}) host ${away} (${b.w}-${b.l}).`}));
   if (Math.abs(fa - fb) >= 2) { const [t, k] = fa > fb ? [home, fa] : [away, fb]; out.push(L({fr: `${t} arrive en forme : ${k} victoires sur les 5 derniers matchs.`, ar: `${t} في أفضل حال: ${k} انتصارات في آخر 5 مباريات.`, en: `${t} come in hot: ${k} wins in their last 5.`})); }
   const prev = a.games.filter(g => g.opp === away).at(-1);
-  if (prev) { const d = prev.pf - prev.pa, t = d > 0 ? home : away; out.push(L({fr: `Dernier duel (J${prev.round}) : victoire de ${t} de ${Math.abs(d)} point${Math.abs(d) > 1 ? 's' : ''}.`, ar: `آخر مواجهة (ج${prev.round}): فوز ${t} بفارق ${Math.abs(d)} نقطة.`, en: `Last meeting (R${prev.round}): ${t} won by ${Math.abs(d)}.`})); }
+  if (prev) { const d = prev.pf - prev.pa, t = d > 0 ? home : away; out.push(L({fr: `Dernier duel (${/^P/.test(prev.tag) ? prev.tag : 'J' + prev.round}) : victoire de ${t} de ${Math.abs(d)} point${Math.abs(d) > 1 ? 's' : ''}.`, ar: `آخر مواجهة (${/^P/.test(prev.tag) ? prev.tag : 'ج' + prev.round}): فوز ${t} بفارق ${Math.abs(d)} نقطة.`, en: `Last meeting (${/^P/.test(prev.tag) ? prev.tag : 'R' + prev.round}): ${t} won by ${Math.abs(d)}.`})); }
   return out.join(' ');
 }
 

@@ -56,6 +56,13 @@ const within = codes => (rounds, season, round) => {
 };
 export const playoffRound = within(PLAYOFF_CODES), playoutRound = within(PLAYOUT_CODES);
 
+// Repère court d'une journée (axes, tableaux, historiques), le même dans les trois langues hors phase régulière :
+// J12, PO1 (play-offs, journée 1), PT1 (play-out, journée 1).
+export function roundTag(rounds, season, round) {
+  const po = playoffRound(rounds, season, round), pt = playoutRound(rounds, season, round);
+  return po ? 'PO' + po : pt ? 'PT' + pt : 'J' + (round ?? '—');
+}
+
 // Dernière journée jouée parmi games [{round_no, played_on}]. Play-offs et play-outs avancent en parallèle : entre les deux,
 // la plus récente par date gagne, les play-offs en cas d'égalité ou de date inconnue. Ailleurs, le plus grand numéro
 // (un match en retard ne fait pas reculer la journée).

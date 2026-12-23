@@ -168,7 +168,7 @@ function card(a, o, big = false) {
   const [title, tl] = a.auto ? [a.title, 'fr'] : localized(a, 'title');
   const [summary, sl] = a.auto ? [a.summary ?? '', 'fr'] : localized(a, 'summary');
   const g = o.matches?.find(x => x.id === a.match_id);
-  const shown = hide ? (a.kind === 'bilan' ? kindLabel('bilan') + ' · J' + a.round_no : L(W.hiddenTitle) + (g ? ' · ' + g.home_team + ' – ' + g.away_team : '')) : title;
+  const shown = hide ? (a.kind === 'bilan' ? kindLabel('bilan') + ' · ' + (o.roundName?.(a.round_no, a.season_code) ?? 'J' + a.round_no) : L(W.hiddenTitle) + (g ? ' · ' + g.home_team + ' – ' + g.away_team : '')) : title;
   const cover = !hide && big && safeUrl(a.cover_url, true);
   const top = big && !hide ? banner(a, o) : ''; // remplace la petite ligne de clubs
   const spark = !hide && a.match_id && o.spark ? o.spark(a.match_id) : '';
@@ -216,7 +216,7 @@ function articleView(o, c, list) {
   const [body, bl] = a.auto ? [null, 'fr'] : localized(a, 'body');
   const dirOf = l => l === 'ar' ? 'rtl' : 'ltr';
   const g = o.matches?.find(x => x.id === a.match_id);
-  const matchCard = g ? '<button type="button" class="nw-match" data-game="' + esc(g.id) + '"><span>' + o.crest(g.home_team, 'xs') + '<b>' + esc(g.home_team) + '</b></span><strong dir="ltr">' + (o.hideScores && !revealed.has(a.slug) ? '•••' : esc(g.home_score ?? '—') + ' – ' + esc(g.away_score ?? '—')) + '</strong><span><b>' + esc(g.away_team) + '</b>' + o.crest(g.away_team, 'xs') + '</span><small>' + esc(w('sheet')) + ' · J' + esc(g.round_no) + '</small></button>' : '';
+  const matchCard = g ? '<button type="button" class="nw-match" data-game="' + esc(g.id) + '"><span>' + o.crest(g.home_team, 'xs') + '<b>' + esc(g.home_team) + '</b></span><strong dir="ltr">' + (o.hideScores && !revealed.has(a.slug) ? '•••' : esc(g.home_score ?? '—') + ' – ' + esc(g.away_score ?? '—')) + '</strong><span><b>' + esc(g.away_team) + '</b>' + o.crest(g.away_team, 'xs') + '</span><small>' + esc(w('sheet')) + ' · ' + esc(o.roundName?.(g.round_no, g.season_code) ?? 'J' + g.round_no) + '</small></button>' : '';
   const cover = safeUrl(a.cover_url, true), logos = banner(a, o);
   const srcs = (a.sources ?? []).map(u => safeUrl(u)).filter(Boolean);
   const edited = a.published_at && a.updated_at && Date.parse(a.updated_at) - Date.parse(a.published_at) > 3600000;
