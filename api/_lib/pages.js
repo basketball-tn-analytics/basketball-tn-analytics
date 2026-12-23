@@ -81,7 +81,7 @@ function articlePage(a, l, {articles = [], teams = [], ui}) {
     (a.correction ? '<p class="nw-correction"><b>' + esc(w('correction')) + ' :</b> <span>' + esc(a.correction) + '</span></p>' : '') +
     (cover ? '<figure class="nw-figure"><img src="' + esc(cover) + '" alt="" referrerpolicy="no-referrer">' + (a.cover_credit ? '<figcaption>' + esc(a.cover_credit) + '</figcaption>' : '') + '</figure>'
       : codes.length ? '<div class="nw-crests" style="--cols:' + ui.crestCols(codes.length) + '">' + codes.map(c => '<span>' + crest(c, 'lg') + '<abbr class="team-code" title="' + esc(clubName(c)) + '">' + esc(c) + '</abbr></span>').join('') + '</div>' : '') +
-    (a.match_id ? '<p><a class="secondary nw-sheet" href="/#tab=game&amp;gameView=detail&amp;game=' + encodeURIComponent(a.match_id) + '">' + esc(w('sheet')) + '</a></p>' : '') +
+    (a.match_id ? '<p><a class="secondary nw-sheet" href="/#tab=game&amp;gameView=detail&amp;team=all&amp;game=' + encodeURIComponent(a.match_id) + '">' + esc(w('sheet')) + '</a></p>' : '') +
     '<div class="nw-body">' + ui.renderBody(a['body_' + l], l, {crest, logo, teams: codes}) + '</div>' +
     (sources.length ? '<div class="nw-sources"><h3>' + esc(w('sources')) + '</h3><ul>' + sources.map(u => '<li><a href="' + esc(u) + '" rel="noopener nofollow" target="_blank">' + esc(host(u)) + '</a></li>').join('') + '</ul></div>' : '') +
     '<div class="share-row"><button type="button" class="secondary" data-share-page data-done="' + esc(w('copied')) + '" hidden>' + esc(w('copy')) + '</button><a class="btn-link" href="/">' + esc(T.open[l]) + '</a></div></article>' +
