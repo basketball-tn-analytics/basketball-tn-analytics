@@ -53,7 +53,7 @@ export function roundHeadline(r) {
   const c = [], lead = r.leader, mvp = r.mvp, cb = r.comebacks?.[0];
   const and = {fr: ' et ', ar: ' و', en: ' and '};
   if (r.closest.margin <= 3) c.push({t: 'closest', fr: 'un final serré entre ' + r.closest.winner + ' et ' + r.closest.loser, ar: 'نهاية مثيرة بين ' + r.closest.winner + ' و' + r.closest.loser, en: 'a tight finish between ' + r.closest.winner + ' and ' + r.closest.loser});
-  if (r.biggest.margin >= 20) c.push({t: 'biggest', fr: r.biggest.winner + ' frappe fort', ar: 'فوز عريض لـ' + r.biggest.winner, en: r.biggest.winner + ' make a statement'});
+  if (r.biggest.margin >= 20) c.push({t: 'biggest', fr: 'large victoire de ' + r.biggest.winner, ar: 'فوز عريض لـ' + r.biggest.winner, en: 'a big win for ' + r.biggest.winner});
   if (mvp) c.push({t: 'mvp', fr: mvp.name + ' brille', ar: 'تألّق ' + mvp.name, en: mvp.name + ' shines'});
   if (r.scorer && r.scorer !== mvp && r.scorer.pts >= 25) c.push({t: 'scorer', fr: r.scorer.name + ' et ses ' + r.scorer.pts + ' points', ar: r.scorer.pts + ' نقطة لـ' + r.scorer.name, en: r.scorer.pts + ' points for ' + r.scorer.name});
   if (cb) c.push({t: 'comeback', fr: 'le retour gagnant de ' + cb.winner, ar: 'عودة ' + cb.winner + ' الرابحة', en: cb.winner + ' come back to win'});
