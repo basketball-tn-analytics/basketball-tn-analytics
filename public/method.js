@@ -1,5 +1,7 @@
 // Page « Méthode » publique : d'où viennent les chiffres, comment ils sont contrôlés, ce que disent les modèles.
 // Les chiffres de couverture sont calculés à partir des données chargées, jamais saisis à la main.
+import {latestRound} from './phases.js';
+
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const REPO = 'https://github.com/basketball-tn-analytics/basketball-tn-analytics';
 
@@ -13,7 +15,7 @@ export function coverage(data, season) {
   return {
     matches: matches.length,
     verified: matches.filter(m => m.verified).length,
-    lastRound: matches.length ? Math.max(...matches.map(m => m.round_no ?? 0)) : null,
+    lastRound: latestRound(data.rounds, season, matches),
     lastDate: dates.at(-1) ?? null,
     players: players.size,
     linked: [...players].filter(p => linked.has(p)).length,

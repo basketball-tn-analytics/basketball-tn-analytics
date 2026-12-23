@@ -321,6 +321,8 @@ export const UI = {
   "Calendrier des play-offs": ["رزنامة الأدوار النهائية", "Playoff schedule"],
   "Le club cité en premier reçoit.": ["الفريق المذكور أولًا هو المستضيف.", "The first club listed is at home."],
   "Heures à confirmer.": ["التوقيت يُحدَّد لاحقًا.", "Tip-off times to be confirmed."],
+  "Play-out": ["البلاي أوت", "Play-out"],
+  "Calendrier du play-out": ["رزنامة البلاي أوت", "Play-out schedule"],
   "Play-offs": ["الأدوار النهائية", "Playoffs"],
   "Player Profile": ["ملف اللاعب", "Player Profile"],
   "Plus c’est bas, meilleure est la défense": ["كلما انخفض كان الدفاع أفضل", "The lower, the better the defense"],

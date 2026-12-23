@@ -13,6 +13,8 @@
 // Un conflit (domicile/extérieur inversés entre calendrier et résultat) est signalé, jamais résolu en silence :
 // les pronostics de l'affiche ne sont pas réattribués au match inversé.
 
+import {latestRound} from './phases.js';
+
 export const STATUSES = ['scheduled', 'pending', 'external', 'final', 'verified'];
 const SCORED = new Set(['external', 'final', 'verified']);
 const finite = x => Number.isFinite(x);
@@ -97,8 +99,8 @@ export function matchdayCards({season, phase = 'all', matches = [], rounds = [],
   const order = c => c.played_on ?? (c.tipoff_at ? c.tipoff_at.slice(0, 10) : '9999');
   cards.sort((a, b) => a.round_no - b.round_no || String(order(a)).localeCompare(String(order(b))) || String(a.tipoff_at ?? '').localeCompare(String(b.tipoff_at ?? '')) || String(a.home_team).localeCompare(b.home_team));
   const rs = [...new Set(cards.map(c => c.round_no))].sort((a, b) => a - b);
-  const scored = cards.filter(c => SCORED.has(c.status)).map(c => c.round_no), sched = cards.filter(c => c.status === 'scheduled').map(c => c.round_no);
-  return {cards, rounds: rs, lastPlayed: scored.length ? Math.max(...scored) : null, nextScheduled: sched.length ? Math.min(...sched) : null, conflicts};
+  const scored = cards.filter(c => SCORED.has(c.status)), sched = cards.filter(c => c.status === 'scheduled').map(c => c.round_no);
+  return {cards, rounds: rs, lastPlayed: latestRound(rounds, season, scored), nextScheduled: sched.length ? Math.min(...sched) : null, conflicts};
 }
 
 // Journée affichée : lien explicite valide, sinon dernière journée avec résultats dans la phase, sinon première programmée.
