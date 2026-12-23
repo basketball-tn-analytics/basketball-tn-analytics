@@ -38,7 +38,8 @@ const value = (v, l) => !v ? '' : l === 'fr' ? v : VALUES[v]?.[l] ?? '';
 const num = (n, l, d = 1) => Number.isFinite(n) ? n.toLocaleString(LOCALE[l], {minimumFractionDigits: d, maximumFractionDigits: d}) : '—';
 const signed = (n, l) => (n > 0 ? '+' : '') + num(n, l);
 const time = s => Number.isFinite(s) ? Math.floor(Math.round(s) / 60) + ':' + String(Math.round(s) % 60).padStart(2, '0') : '—';
-const short = (iso, l) => iso ? new Date(iso.length > 10 ? iso : iso + 'T12:00:00Z').toLocaleDateString(LOCALE[l], {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Tunis'}) : '';
+const short = (iso, l) => iso ? new Date(iso.length > 10 ? iso : iso + 'T12:00:00Z').toLocaleDateString(LOCALE[l], {day: 'numeric', month: 'short', timeZone: 'Africa/Tunis'}) : '';
+const nowrap = s => '<span class="lp-date">' + esc(s) + '</span>';
 const bdi = s => '<bdi>' + esc(s) + '</bdi>';
 const plural = (n, l) => l === 'fr' ? n + (n > 1 ? ' matchs' : ' match') : n + (n === 1 ? ' game' : ' games');
 const cells = (tag, xs) => xs.map((x, i) => '<' + tag + (tag === 'th' ? ' scope="col"' : i ? '' : ' class="lp-first"') + '>' + x + '</' + tag + '>').join('');
@@ -108,7 +109,7 @@ function playerPage(x, p, l) {
   const body = '<div class="lp"' + view('/joueur/' + p.slug) + '>' + crumbs(l, trail) + hero(x, c, {kicker: clubLink(x, p.team, l) + ' · ' + bdi(p.season), title: name, sub: l === 'ar' && prof.name_ar ? bdi(p.name) : '', badges, stats: [[avg.pts, W.pts[l]], [avg.reb, W.reb[l]], [avg.ast, W.ast[l]], [s.games, W.games[l]]]}) +
     '<p class="lp-intro">' + esc(intro) + '</p>' + share(l, '/#tab=player&team=' + encodeURIComponent(p.team) + '&player=' + encodeURIComponent(p.team + ':' + p.key), W.openPlayer[l]) +
     panel(W.averages[l] + ' · ' + p.season, table([W.stat[l], W.value[l], W.rank[l]], [row('points', avg.pts), row('reb', avg.reb), row('assists', avg.ast), row('steals', num(s.steals, l)), row('blocks', num(s.blocks, l)), row('turnovers', num(s.turnovers, l), false), row('efficiency', num(s.efficiency, l)), row('seconds_played', avg.min, false), row('fg_pct', share100('fg_pct'), false), row('tp_pct', share100('tp_pct'), false), row('ft_pct', share100('ft_pct'), false)].filter(q => !/^<bdi>—/.test(q[1]))) + '<p class="muted">' + esc(W.sheets[l]) + '</p>') +
-    panel(W.log[l], table([W.date[l], W.opponent[l], W.score[l], W.min[l], W.pts[l], W.reb[l], W.ast[l], W.eff[l]], p.rows.slice().reverse().map(r => [esc(short(r.game.played_on, l)), opponent(x, r.game, r.team_code, l), outcome(r.game, r.team_code, l), time(r.seconds_played), ...[r.points, ui.add(r.off_rebounds, r.def_rebounds), r.assists, r.efficiency].map(v => bdi(v ?? '—'))]))) +
+    panel(W.log[l], table([W.date[l], W.opponent[l], W.score[l], W.min[l], W.pts[l], W.reb[l], W.ast[l], W.eff[l]], p.rows.slice().reverse().map(r => [nowrap(short(r.game.played_on, l)), opponent(x, r.game, r.team_code, l), outcome(r.game, r.team_code, l), time(r.seconds_played), ...[r.points, ui.add(r.off_rebounds, r.def_rebounds), r.assists, r.efficiency].map(v => bdi(v ?? '—'))]))) +
     (more ? panel(W.profile[l], more + sourcesLine(prof.sources, l)) : '') +
     (mates.length ? panel(W.teammates[l], '<ul class="lp-links">' + mates.map(q => '<li>' + playerLink(x, q, l) + '</li>').join('') + '</ul>') : '') + '</div>';
   const head = jsonLd({'@context': 'https://schema.org', '@graph': [
@@ -138,7 +139,7 @@ function clubPage(x, c, l, {articles, listCard}) {
     '<p class="lp-intro">' + esc(intro) + '</p>' + share(l, '/#tab=team&team=' + encodeURIComponent(c.code), W.openClub[l]) +
     (next.length ? panel(W.next[l], '<ul class="lp-next">' + next.map(f => '<li><span class="muted">' + when(f) + ' · ' + esc(roundName(x, f.round_no, l)) + '</span><b>' + clubLink(x, f.home_team, l) + ' – ' + clubLink(x, f.away_team, l) + '</b></li>').join('') + '</ul>') : '') +
     (squad.length ? panel(W.squad[l] + ' · ' + c.season, table([W.player[l], W.gp[l], W.min[l], W.pts[l], W.reb[l], W.ast[l]], squad.map(({p, s}) => [playerLink(x, p, l), s.games, time(s.seconds_played), num(s.points, l), num(s.reb, l), num(s.assists, l)])) + '<p class="muted">' + esc(W.sheets[l].split(l === 'ar' ? ' المركز بين' : l === 'fr' ? ' Rang parmi' : ' Rank among')[0]) + '</p>') : '') +
-    (r ? panel(W.results[l], table([W.date[l], W.opponent[l], W.score[l]], r.games.slice().reverse().map(({g}) => [g.played_on ? esc(short(g.played_on, l)) : esc(roundName(x, g.round_no, l)), opponent(x, g, c.code, l), outcome(g, c.code, l)]))) : '') +
+    (r ? panel(W.results[l], table([W.date[l], W.opponent[l], W.score[l]], r.games.slice().reverse().map(({g}) => [g.played_on ? nowrap(short(g.played_on, l)) : esc(roundName(x, g.round_no, l)), opponent(x, g, c.code, l), outcome(g, c.code, l)]))) : '') +
     (more ? panel(W.profile[l], more + sourcesLine([...(prof.sources ?? []), wiki].filter(Boolean), l)) : '') +
     (related.length ? panel(W.news[l], '<div class="nw-grid">' + related.map(a => listCard(a, l, ui)).join('') + '</div>') : '') + '</div>';
   const head = jsonLd({'@context': 'https://schema.org', '@graph': [
