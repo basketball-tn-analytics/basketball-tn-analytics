@@ -54,7 +54,7 @@ L'application s'affiche en JavaScript : sans page rendue par le serveur, ni Goog
 - `/articles`, `/ar/articles`, `/en/articles` : tous les articles publiés ;
 - `/sitemap.xml` et `/llms.txt`, à jour tout seuls. `public/robots.txt` ouvre le site à tous les robots.
 
-Un brouillon n'apparaît dans aucune de ces pages. Changer l'adresse d'un article publié casse les liens déjà partagés. Les analyses générées (`analyse-j…`, `bilan-j…`) n'ont pas encore de page.
+Un brouillon n'apparaît dans aucune de ces pages. Changer l'adresse d'un article publié casse les liens déjà partagés. Les analyses générées (`analyse-j…`, `bilan-j…`) n'ont pas encore de page. Les pages des joueurs, des clubs et du classement sont décrites dans [pages-publiques.md](pages-publiques.md).
 
 ## Autres flux (synthèses automatiques)
 

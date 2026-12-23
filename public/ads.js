@@ -57,7 +57,8 @@ export function loadAnalytics(site, doc = document) {
 const SCREENS = {home: '/', game: '/matchs', fans: '/fans', standings: '/classement', leader: '/stats', stats: '/stats/tableau', player: '/joueurs', team: '/clubs', news: '/actualites', glossary: '/lexique', method: '/methode'};
 let measuring = false, screen = '';
 export function trackView(tab, article = '') {
-  const next = tab === 'news' && article ? '/actualites/' + article : SCREENS[tab] ?? '/pro/' + tab;
+  // Page rendue par le serveur : son adresse française, quelle que soit la langue lue.
+  const next = tab === 'page' ? article : tab === 'news' && article ? '/actualites/' + article : SCREENS[tab] ?? '/pro/' + tab;
   if (next === screen) return false;
   screen = next; if (measuring) window.va('pageview', {path: screen});
   return true;

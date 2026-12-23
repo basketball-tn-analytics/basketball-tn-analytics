@@ -1611,14 +1611,14 @@ test('langues : modèles de l’interface complets et textes construits traduits
 
 // Pages rendues par le serveur : article par langue, plan du site et llms.txt, sans brouillon ni HTML saisi.
 {
-  const {handle} = require('../api/_lib/pages.js'), {load, ui} = require('../api/pages.js');
+  const {handle} = require('../api/_lib/pages.js'), {load, loadLeague, ui} = require('../api/pages.js');
   const store = memoryStore({matches: [], playerStats: [], teams: []});
   const row = {status: 'published', kind: 'analyse', origin: 'redaction', author: 'Rédaction', team_codes: ['CA'], sources: ['https://exemple.org/s', 'javascript:alert(1)'], cover_url: 'https://exemple.org/c.png', cover_rights_ok: false, published_at: '2026-12-02T10:00:00.000Z', updated_at: '2026-12-03T10:00:00.000Z'};
   store.tables.news_articles = [
     {...row, slug: 'article-un', title_fr: 'Titre </script><b>', summary_fr: 'Chapeau "un"', body_fr: '## Partie\n\nTexte **fort** <img src=x>', title_ar: 'عنوان', body_ar: 'نص المقال', title_en: 'Title only'},
     {...row, slug: 'brouillon-secret', status: 'draft', title_fr: 'Brouillon secret', body_fr: 'Texte secret'}];
   store.tables.team_profiles = [{team_code: 'CA', full_name: 'Club fictif', logo_url: 'https://exemple.org/ca.png', logo_rights_ok: false}];
-  const get = q => handle(q, {load: load(store), ui});
+  const get = q => handle(q, {load: load(store), loadLeague: loadLeague(store, async () => ({matches: [], teams: [], rounds: [], teamStats: [], playerStats: [], links: [], externalResults: [], competitions: [], seasons: []})), ui});
   const [st, type, html] = await get({page: 'article', slug: 'article-un'});
   assert.equal(st, 200); assert.match(type, /^text\/html/);
   assert.ok(html.includes('<link rel="canonical" href="https://www.hoopsalla.xyz/article/article-un">') && html.includes('hreflang="ar" href="https://www.hoopsalla.xyz/ar/article/article-un"') && !html.includes('hreflang="en"'));
@@ -1635,7 +1635,44 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.ok((await get({page: 'llms'}))[2].split('## International')[1].includes('/article/article-monde') && (await get({page: 'article', slug: 'article-monde'}))[2].includes('k-international">International<'));
   store.tables.news_articles.pop();
   for (const page of ['sitemap', 'llms', 'articles']) { const [s, , out] = await get({page}); assert.equal(s, 200); assert.ok(out.includes('/article/article-un') && !out.includes('secret'), page); }
-  assert.equal((await get({page: 'sitemap'}))[2].split('<url>').length, 7, 'accueil, trois listes et deux langues d’article');
+  assert.equal((await get({page: 'sitemap'}))[2].split('<url>').length, 13, 'accueil, trois listes, classement et joueurs en trois langues, deux langues d’article');
+  n++;
+}
+
+// Pages des joueurs, des clubs et du classement : mêmes chiffres que l'application, adresses stables, pas de page pour un nom illisible.
+{
+  const {handle} = require('../api/_lib/pages.js'), {load, loadLeague, ui} = require('../api/pages.js');
+  const data = mockData(), store = memoryStore(data), tools = await ui(), now = Date.parse('2026-12-20T00:00:00Z');
+  data.links = data.links.map(l => l.player_id === 'JSK-1' ? {...l, canonical_name: 'ALI BEN TEST'} : l.player_id === 'JSK-2' ? {...l, canonical_name: 'GLUEDNAME'} : l.player_id === 'JSK-3' || l.player_id === 'EST-3' ? {...l, canonical_name: 'Même Nom'} : l.player_id === 'JSK-4' ? {...l, canonical_name: 'Un <b>Piège</b>'} : l);
+  store.tables.team_profiles = [{team_code: 'JSK', full_name: 'Club Fictif', name_ar: 'نادي تجريبي', logo_url: 'https://exemple.org/j.png', logo_rights_ok: false}];
+  store.tables.player_profiles = [{canonical_key: 'JSK-c1', full_name: 'Ali Ben-Test', name_ar: 'علي', position: 'Meneur', nationality: 'Inconnue', photo_url: 'https://exemple.org/p.png', photo_rights_ok: false, sources: ['https://fr.wikipedia.org/wiki/X', 'https://exemple.org/x']}];
+  store.tables.fixtures = [{id: 'f1', season_code: '2026-2027', round_no: 25, home_team: 'JSK', away_team: 'CA', tipoff_at: '2026-12-27T16:00:00Z', time_tbc: false}, {id: 'f0', season_code: '2026-2027', round_no: 2, home_team: 'JSK', away_team: 'EST', tipoff_at: '2026-10-07T16:00:00Z'}];
+  const get = q => handle(q, {load: load(store), loadLeague: loadLeague(store, async () => data), ui, now});
+  const [st, , html] = await get({page: 'player', slug: 'ali-ben-test'});
+  assert.equal(st, 200);
+  const rows = data.playerStats.filter(r => r.player_id === 'JSK-1' && data.matches.find(m => m.id === r.match_id).verified), s = tools.stats(rows);
+  assert.ok(html.includes('<strong>' + s.points.toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + '</strong><span>PTS'), 'moyenne sur les feuilles validées');
+  assert.equal(html.split('@ <a').length + html.split('vs <a').length + html.split('vs <bdi').length + html.split('@ <bdi').length - 4, rows.length, 'une ligne par match joué');
+  assert.ok(html.includes('rel="canonical" href="https://www.hoopsalla.xyz/joueur/ali-ben-test"') && html.includes('hreflang="ar" href="https://www.hoopsalla.xyz/ar/joueur/ali-ben-test"') && html.includes('href="/club/club-fictif"'));
+  assert.ok(!html.includes('exemple.org') && html.includes('Inconnue'), 'images sans droits et sources sans rapport absentes');
+  const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)[1])['@graph'][0].mainEntity;
+  assert.deepEqual([ld['@type'], ld.name, ld.memberOf.name, ld.sameAs], ['Person', 'Ali Ben-Test', 'Club Fictif', ['https://fr.wikipedia.org/wiki/X']]);
+  const ar = (await get({page: 'player', slug: 'ali-ben-test', lang: 'ar'}))[2], en = (await get({page: 'player', slug: 'ali-ben-test', lang: 'en'}))[2];
+  assert.ok(ar.includes('<h1><bdi>علي</bdi></h1>') && ar.includes('صانع ألعاب') && en.includes('Point guard') && !en.includes('Inconnue'), 'valeur sans traduction : page française seulement');
+  // Ancienne graphie (nom collé, code du club) : redirection ; nom illisible ou inconnu : pas de page.
+  assert.deepEqual([(await get({page: 'player', slug: 'alibentest'})).filter((_, i) => i !== 1 && i !== 2), (await get({page: 'club', slug: 'jsk', lang: 'en'}))[3]], [[301, '/joueur/ali-ben-test'], '/en/club/club-fictif']);
+  for (const slug of ['gluedname', 'inconnu', '../x', '"><script>', undefined]) assert.equal((await get({page: 'player', slug}))[0], 404, String(slug));
+  // Homonymes : le club s'ajoute à l'adresse, et l'adresse sans club n'en choisit aucun.
+  assert.deepEqual(await Promise.all(['meme-nom-jsk', 'meme-nom-est', 'meme-nom'].map(async slug => (await get({page: 'player', slug}))[0])), [200, 200, 404]);
+  assert.ok(!(await get({page: 'players'}))[2].includes('<b>Piège'), 'nom échappé');
+  const club = (await get({page: 'club', slug: 'club-fictif'}))[2], top = tools.leagueTable(data.teams, data.matches), i = top.findIndex(r => r.team === 'JSK');
+  assert.ok(club.includes('<strong>' + top[i].w + '-' + top[i].l + '</strong>') && club.includes('<bdi>#' + (i + 1) + '</bdi>') && club.split('Prochains matchs')[1].includes('27 décembre') && !club.includes('octobre · '), 'bilan, rang et prochain match');
+  const list = (await get({page: 'table'}))[2]; assert.ok(top.every(r => list.includes('<td>' + r.gp + '</td><td>' + r.w + '</td><td>' + r.l + '</td>')));
+  const map = (await get({page: 'sitemap'}))[2], urls = [...map.matchAll(/<loc>https:\/\/www\.hoopsalla\.xyz(\/(?:ar\/|en\/)?(?:joueur|club|joueurs|classement)(?:\/[^<]*)?)<\/loc>/g)].map(m => m[1]);
+  assert.ok(urls.length > 60 && new Set(urls).size === urls.length && !map.includes('glued'));
+  // Chaque adresse du plan du site existe, et chaque lien interne d'une page mène à une page du plan.
+  for (const u of urls.filter((_, k) => k % 7 === 0)) { const [, lang, page, slug] = /^\/(?:(ar|en)\/)?(\w+)(?:\/(.+))?$/.exec(u); assert.equal((await get({page: {joueur: 'player', club: 'club', joueurs: 'players', classement: 'table'}[page], slug, lang}))[0], 200, u); }
+  for (const page of [html, club, list]) for (const [, h] of page.matchAll(/href="(\/(?:joueur|club)[^"#]*)"/g)) assert.ok(urls.includes(h), h);
   n++;
 }
 

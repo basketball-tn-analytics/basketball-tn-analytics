@@ -44,6 +44,54 @@
       "destination": "/api/pages?page=articles&lang=en"
     },
     {
+      "source": "/joueur/:slug",
+      "destination": "/api/pages?page=player&slug=:slug"
+    },
+    {
+      "source": "/ar/joueur/:slug",
+      "destination": "/api/pages?page=player&slug=:slug&lang=ar"
+    },
+    {
+      "source": "/en/joueur/:slug",
+      "destination": "/api/pages?page=player&slug=:slug&lang=en"
+    },
+    {
+      "source": "/club/:slug",
+      "destination": "/api/pages?page=club&slug=:slug"
+    },
+    {
+      "source": "/ar/club/:slug",
+      "destination": "/api/pages?page=club&slug=:slug&lang=ar"
+    },
+    {
+      "source": "/en/club/:slug",
+      "destination": "/api/pages?page=club&slug=:slug&lang=en"
+    },
+    {
+      "source": "/joueurs",
+      "destination": "/api/pages?page=players"
+    },
+    {
+      "source": "/ar/joueurs",
+      "destination": "/api/pages?page=players&lang=ar"
+    },
+    {
+      "source": "/en/joueurs",
+      "destination": "/api/pages?page=players&lang=en"
+    },
+    {
+      "source": "/classement",
+      "destination": "/api/pages?page=table"
+    },
+    {
+      "source": "/ar/classement",
+      "destination": "/api/pages?page=table&lang=ar"
+    },
+    {
+      "source": "/en/classement",
+      "destination": "/api/pages?page=table&lang=en"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/api/pages?page=sitemap"
     },
