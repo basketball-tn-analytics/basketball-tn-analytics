@@ -14,6 +14,7 @@ const {compute, PUBLIC_KINDS, PERF_KINDS} = require('../api/models.js');
 const fanApi = require('../api/fans.js');
 const profileApi = require('../api/profiles.js');
 const newsApi = require('../api/news.js');
+const pagesApi = require('../api/pages.js'), pagesLib = require('../api/_lib/pages.js');
 const authApi = require('../api/auth.js');
 const betaApi = require('../api/beta.js');
 const accounts = require('../api/_lib/accounts.js');
@@ -87,6 +88,7 @@ const types = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html
 // Mêmes en-têtes de sécurité qu'en production (vercel.json) : un script ou une image bloqués font échouer le parcours.
 // Seul ajout : l'adresse de la régie fictive, absente de la politique tant qu'aucune publicité n'est activée.
 const security = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root, '..', 'vercel.json'), 'utf8')).headers[0].headers.map(h => [h.key, h.value.replace("script-src 'self'", "script-src 'self' https://pagead2.googlesyndication.com")]));
+const PAGE_ROUTES = JSON.parse(fs.readFileSync(path.join(root, '..', 'vercel.json'), 'utf8')).rewrites.filter(r => r.destination.startsWith('/api/pages')).map(r => [new RegExp('^' + r.source.replace(/\./g, '\\.').replace(':slug', '([^/]+)') + '$'), r.destination]);
 const server = http.createServer(async (req, res) => {
   const adm = req.headers.authorization === 'Basic ' + Buffer.from('admin:' + ADMIN_PASSWORD).toString('base64');
   const pro = adm || req.headers.authorization === 'Basic ' + Buffer.from('basketball:' + PASSWORD).toString('base64');
@@ -129,6 +131,13 @@ const server = http.createServer(async (req, res) => {
     let raw = ''; req.on('data', c => { raw += c; });
     return req.on('end', () => newsApi.handle(fanStore, {method: req.method, url: req.url, headers: req.headers, body: raw ? JSON.parse(raw) : undefined}, level)
       .then(([status, out]) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(out)); }));
+  }
+  // Pages d'article : mêmes réécritures qu'en production.
+  const rw = PAGE_ROUTES.map(([re, dest]) => { const m = re.exec(req.url.split(/[?#]/)[0]); return m && dest.replace(':slug', m[1]); }).find(Boolean);
+  if (rw) {
+    const q = Object.fromEntries(new URL(rw, 'http://local').searchParams);
+    return pagesLib.handle(q, {load: pagesApi.load(fanStore), ui: pagesApi.ui}).then(([status, type, body, location]) => { res.writeHead(status, {...security, 'content-type': type, ...(location ? {location} : {})}); res.end(body); })
+      .catch(e => { res.writeHead(500); res.end(e.stack); });
   }
   if (req.url.startsWith('/api/profiles')) {
     if (!pro && !pub && !club) { res.writeHead(401, {'content-type': 'application/json'}); return res.end('{"error":"Mot de passe incorrect"}'); }
@@ -825,6 +834,24 @@ try {
       if (shots) await page.screenshot({path: path.join(shots, `actualites-article-ar-${viewport.width}.png`), fullPage: true});
       await page.click('[data-lang="fr"]');
       if (shots) await page.screenshot({path: path.join(shots, `actualites-article-${viewport.width}.png`), fullPage: true});
+      if ((await page.getAttribute('[data-copy-article]', 'data-copy-article')) !== '/article/analyse-fictive') fail(`public ${viewport.width}px · actualités : le lien partagé n'est pas la page de l'article`);
+      // Page propre de l'article : lisible sans l'application, traduite, sans script bloqué ni débordement.
+      {
+        const pp = await browser.newPage({viewport}), errs = [];
+        pp.on('pageerror', e => errs.push(e.message)); pp.on('console', m => { if (m.type() === 'error' && /Content Security|CSP/i.test(m.text())) errs.push(m.text()); });
+        await pp.route(/exemple\.org|fonts\.g/, r => r.fulfill({status: 200, contentType: 'text/css', body: ''}));
+        for (const [u, l, title] of [['article/analyse-fictive', 'fr', 'Analyse fictive : le tournant du match'], ['ar/article/analyse-fictive', 'ar', 'تحليل تجريبي: منعطف المباراة'], ['en/articles', 'en', 'Tunisian basketball analysis and news']]) {
+          const r = await pp.goto(base + u);
+          const got = await pp.evaluate(() => ({l: document.documentElement.lang, h: document.querySelector('h1')?.textContent, over: document.documentElement.scrollWidth - innerWidth, ld: [...document.querySelectorAll('[type="application/ld+json"]')].every(x => JSON.parse(x.textContent)), canonical: document.querySelector('link[rel=canonical]')?.getAttribute('href')}));
+          if (r.status() !== 200 || got.l !== l || got.h !== title || got.over > 1 || !got.ld || !got.canonical?.endsWith('/' + u)) fail(`page ${u} ${viewport.width}px : ${r.status()} ${JSON.stringify(got)}`);
+          if (shots) await pp.screenshot({path: path.join(shots, `page-${u.replace(/\//g, '-')}-${viewport.width}.png`), fullPage: true});
+        }
+        await pp.goto(base + 'en/article/analyse-fictive');
+        if (new URL(pp.url()).pathname !== '/article/analyse-fictive') fail(`page ${viewport.width}px : article non traduit sans retour au français`);
+        if ((await pp.goto(base + 'article/brouillon-inconnu')).status() !== 404) fail(`page ${viewport.width}px : article inconnu sans erreur 404`);
+        for (const e of errs) fail(`page d'article ${viewport.width}px : ${e}`);
+        await pp.close();
+      }
       await page.click('[data-news-back]');
       await page.waitForSelector('.news .nw-card.big', {timeout: 5000}).catch(() => fail(`public ${viewport.width}px · actualités : retour à la liste impossible`));
       if (shots) await page.screenshot({path: path.join(shots, `actualites-liste-${viewport.width}.png`), fullPage: true});

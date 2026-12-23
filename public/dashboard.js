@@ -1680,7 +1680,7 @@ function generatedRecaps(){
 window.NewsFeed?.register(()=>[...generatedRecaps(),...generatedAnalyses()]);
 initNews({rerender:()=>{if(data&&!$('dashboard').hidden){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});
 document.addEventListener('click',e=>{if(!data)return;
- const a=e.target.closest('[data-article]');if(a){e.preventDefault();tab='news';state.article=a.dataset.article;render();scrollTo(0,0);$('page-title').focus?.({preventScroll:true});return}
+ const a=e.target.closest('[data-article]');if(a&&!(e.ctrlKey||e.metaKey||e.shiftKey)){e.preventDefault();tab='news';state.article=a.dataset.article;render();scrollTo(0,0);$('page-title').focus?.({preventScroll:true});return}
  if(e.target.closest('[data-news-back]')){state.article='';render();scrollTo(0,0);return}
  if(newsClick(e,newsCtx()))render()});
 initProfiles({rerender:()=>{if(data){const y=scrollY;render();scrollTo(0,y)}},getAuth:()=>auth});

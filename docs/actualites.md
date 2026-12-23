@@ -42,7 +42,17 @@ Les chiffres viennent des feuilles de match ; le nombre de feuilles utilisées e
 - Fiche match (vue Résumé) : « Analyses de ce match » si un article est lié au match.
 - Page club (vue d'ensemble) : « Actualités du club » (clubs cochés ou match lié).
 - Accueil : bloc « À la une » avec les trois derniers articles.
-- Adresse partageable : `#tab=news&article=<adresse>`.
+- Dans l'application, l'article ouvert garde l'adresse `#tab=news&article=<adresse>` ; le lien copié ou partagé est celui de sa page.
+
+## Pages des articles, moteurs de recherche et assistants d'IA
+
+L'application s'affiche en JavaScript : sans page rendue par le serveur, ni Google ni les assistants d'IA ne lisent les articles. `api/pages.js` (réécritures dans `vercel.json`, rendu dans `api/_lib/pages.js`) sert :
+
+- `/article/<adresse>`, `/ar/article/<adresse>`, `/en/article/<adresse>` : texte complet, titre et description propres, aperçu de partage, `canonical`, `hreflang` et données structurées `NewsArticle`. Une langue sans traduction renvoie à la page française ;
+- `/articles`, `/ar/articles`, `/en/articles` : tous les articles publiés ;
+- `/sitemap.xml` et `/llms.txt`, à jour tout seuls. `public/robots.txt` ouvre le site à tous les robots.
+
+Un brouillon n'apparaît dans aucune de ces pages. Changer l'adresse d'un article publié casse les liens déjà partagés. Les analyses générées (`analyse-j…`, `bilan-j…`) n'ont pas encore de page.
 
 ## Autres flux (synthèses automatiques)
 
