@@ -1,7 +1,7 @@
 // Tests unitaires sans dépendance (node tests/unit.mjs).
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {phaseLabel, comparePhases, isKnownPhase, normalizePhase} from '../public/phases.js';
+import {phaseLabel, comparePhases, isKnownPhase, normalizePhase, playoffRound} from '../public/phases.js';
 import {mockData} from './mock-data.mjs';
 import * as idn from '../pipeline/identity.mjs';
 import {coverage, reportUrl, methodScreen} from '../public/method.js';
@@ -734,6 +734,9 @@ test('jeton fan haché, code public court sans texte libre', () => {
     assert.equal((await cast(FAN_A, fx))[0], 401);
     assert.equal((await cast(FAN_A, fx, '1.1.1.1', 'admin'))[0], 200);
     assert.equal((await cast(FAN_A, {...fx, home_team: 'ZZZ'}, '1.1.1.1', 'admin'))[0], 400);
+    assert.equal(store.tables.fixtures[0].time_tbc, false);
+    assert.equal((await cast(FAN_A, {...fx, time_tbc: true}, '1.1.1.1', 'admin'))[0], 200);
+    assert.equal(store.tables.fixtures.length, 1); assert.equal(store.tables.fixtures[0].time_tbc, true);
     const id = store.tables.fixtures[0].id;
     assert.equal((await cast(FAN_A, {action: 'predict', fixture_id: id, winner: 'home', margin: 8}))[0], 200);
     assert.equal((await cast(FAN_B, {action: 'predict', fixture_id: id, winner: 'nul'}))[0], 400);
@@ -1185,6 +1188,17 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.equal(unk.cards.find(c => c.round_no === 11).phaseKnown, false);
   assert.equal(md.matchdayCards({...base, phase: 'retour', fixtures: [F('u1', 11, 'AAA', 'DDD', '2026-12-28T15:00:00Z')]}).cards.some(c => c.round_no === 11), false);
   // Inversion domicile/extérieur entre calendrier et feuille : signalée, pronostics non rattachés.
+  // Heure à confirmer : l'affiche reste à venir jusqu'à minuit (heure de Tunis), jamais « en cours » ; le pronostic ferme à l'heure provisoire.
+  { const T = '2027-01-02T13:00:00Z', at = now => md.matchdayCards({...base, now: Date.parse(now), fixtures: [F('t1', 11, 'AAA', 'DDD', T, {time_tbc: true})]}).cards.find(c => c.fixture_id === 't1');
+    const st = now => { const c = at(now); return [c.time_tbc, c.status, !!c.live, c.predict]; };
+    assert.deepEqual(st('2027-01-02T10:00:00Z'), [true, 'scheduled', false, true]);
+    assert.deepEqual(st('2027-01-02T14:00:00Z'), [true, 'scheduled', false, false]);
+    assert.deepEqual(st('2027-01-02T22:59:00Z'), [true, 'scheduled', false, false]);
+    assert.deepEqual(st('2027-01-02T23:00:00Z'), [true, 'pending', false, false]); }
+  // Numérotation propre aux play-offs.
+  { const rs = [{season_code: S, round_no: 22, phase: 'retour'}, {season_code: S, round_no: 23, phase: 'playoffs'}, {season_code: S, round_no: 32, phase: 'Play-offs'}];
+    assert.deepEqual([22, 23, 32, 33].map(r => playoffRound(rs, S, r)), [null, 1, 10, null]);
+    assert.equal(playoffRound(rs, '2025-2026', 23), null); assert.equal(playoffRound(undefined, S, 23), null); }
   const rev = md.matchdayCards({...base, fixtures: [F('r1', 10, 'BBB', 'AAA', '2026-12-14T15:00:00Z')]});
   const rc = rev.cards.find(c => c.match_id === 1);
   assert.equal(rc.conflict, 'reversed'); assert.equal(rc.fixture_id, null); assert.equal(rc.home_team, 'AAA', 'orientation de la feuille conservée');

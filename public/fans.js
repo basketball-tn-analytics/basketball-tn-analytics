@@ -7,11 +7,17 @@ import {preview} from './insights.js';
 import {logoImg, teamLogo} from './profiles.js';
 import {CLUB_COLORS} from './visual.js';
 import {shareCard} from './share.js';
+import {playoffRound} from './phases.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const tr = (fr, ar, en) => L({fr, ar, en});
 const TZ = 'Africa/Tunis';
 const when = iso => new Date(iso).toLocaleString(locale(), {timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+// Affiche dont seule la date est connue : jamais d'heure provisoire à l'écran.
+const whenOf = f => f.time_tbc ? new Date(f.tipoff_at).toLocaleDateString(locale(), {timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short'}) + ' · ' + tr('heure à confirmer', 'التوقيت يُحدَّد لاحقًا', 'time TBC') : when(f.tipoff_at);
+// Nom d'une journée : « Journée 12 », ou « Play-offs, journée 1 » (saison et phases posées par fansScreen).
+let scope = {rounds: [], season: ''};
+const roundTitle = r => { const p = playoffRound(scope.rounds, scope.season, r); return p ? tr('Play-offs, journée', 'الأدوار النهائية، الجولة', 'Playoffs, round') + ' ' + p : tr('Journée', 'الجولة', 'Round') + ' ' + r; };
 const day = iso => new Date(iso).toLocaleDateString(locale(), {timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long'});
 const pct = (n, d) => d ? Math.round(100 * n / d) : 0;
 const num = (v, d = 1) => v == null || !Number.isFinite(v) ? '—' : v.toLocaleString(locale(), {maximumFractionDigits: d, minimumFractionDigits: d});
@@ -407,7 +413,7 @@ function fixtureCard(season, f, my, forms, fav) {
   const chips = `<fieldset class="fan-margin"${p ? '' : ' hidden'}><legend>${tr('De combien ? Bonus +2 pts', 'بأيّ فارق؟ مكافأة +2', 'By how much? +2 pts bonus')}</legend><div class="fan-chips"><label><input type="radio" name="margin" value=""${p?.margin == null ? ' checked' : ''}><span>${tr('Sans', 'بدون', 'None')}</span></label>${MARGINS.map(([v, l]) => `<label><input type="radio" name="margin" value="${v}"${p?.margin === v ? ' checked' : ''}><span dir="ltr">${l}</span></label>`).join('')}</div></fieldset>`;
   const form = `<form class="fan-form" data-fan-form="predict" data-fixture="${esc(f.id)}" data-season="${esc(season)}"><fieldset class="fan-winner"><legend>${tr('Qui gagne ? Touche une équipe.', 'من سيفوز؟ المس فريقًا.', 'Who wins? Tap a team.')}</legend>${side('home')}<i aria-hidden="true">${tr('VS', 'ضد', 'VS')}</i>${side('away')}</fieldset>${f.open ? chips : ''}</form>`;
   const d = duel(f, forms);
-  return `<article class="fan-card${p ? ' picked' : ''}" id="fx-${esc(f.id)}"><p class="fan-when">${esc(when(f.tipoff_at))} <span class="fan-left" data-fan-tip="${esc(f.tipoff_at)}">${countdown(f.tipoff_at)}</span>${fav && (f.home_team === fav || f.away_team === fav) ? `<span class="fan-fav">★ ${tr('Ton club', 'ناديك', 'Your club')}</span>` : ''}${p ? `<span class="fan-tag">✓ ${tr('pronostiqué', 'تم التوقّع', 'predicted')}</span>` : ''}</p>${form}${f.open ? note(target) : `<p class="muted fan-count">${tr('Pronostics clos. Le résultat arrive avec la feuille de match.', 'أُغلقت التوقّعات. تصل النتيجة مع ورقة المباراة.', 'Predictions closed. The result arrives with the box score.')}</p>`}${dist}${d ? fold('duel:' + f.id, false, 'fan-more', tr('Le duel en chiffres', 'المواجهة بالأرقام', 'The matchup in numbers'), d) : ''}</article>`;
+  return `<article class="fan-card${p ? ' picked' : ''}" id="fx-${esc(f.id)}"><p class="fan-when">${esc(whenOf(f))} ${f.time_tbc ? '' : `<span class="fan-left" data-fan-tip="${esc(f.tipoff_at)}">${countdown(f.tipoff_at)}</span>`}${fav && (f.home_team === fav || f.away_team === fav) ? `<span class="fan-fav">★ ${tr('Ton club', 'ناديك', 'Your club')}</span>` : ''}${p ? `<span class="fan-tag">✓ ${tr('pronostiqué', 'تم التوقّع', 'predicted')}</span>` : ''}</p>${form}${f.open ? note(target) : `<p class="muted fan-count">${tr('Pronostics clos. Le résultat arrive avec la feuille de match.', 'أُغلقت التوقّعات. تصل النتيجة مع ورقة المباراة.', 'Predictions closed. The result arrives with the box score.')}</p>`}${dist}${d ? fold('duel:' + f.id, false, 'fan-more', tr('Le duel en chiffres', 'المواجهة بالأرقام', 'The matchup in numbers'), d) : ''}</article>`;
 }
 function predPanel(season, res, my, forms, hidden) {
   const upcoming = res.fixtures.filter(f => !f.result), done = res.fixtures.filter(f => f.result).reverse().slice(0, 6), fav = favTeam();
@@ -417,8 +423,8 @@ function predPanel(season, res, my, forms, hidden) {
   const first = rounds.find(r => upcoming.some(f => f.round_no === r && f.open)) ?? rounds[0];
   const groups = rounds.map(r => {
     const fs = upcoming.filter(f => f.round_no === r), picked = fs.filter(f => my.predictions[String(f.id)]);
-    return fold('round:' + season + ':' + r, r === first, 'fan-round', `<b>${tr('Journée', 'الجولة', 'Round')} ${esc(r)}</b><span>${esc(day(fs[0].tipoff_at))}</span><em class="${picked.length === fs.length ? 'ok' : ''}" dir="ltr">${picked.length === fs.length ? '✓ ' : ''}${picked.length} / ${fs.length}</em>`,
-      '<div class="fan-grid">' + fs.map(f => fixtureCard(season, f, my, forms, fav)).join('') + '</div>' + (picked.length ? `<p class="fan-share"><button type="button" class="secondary" data-fan-share="round" data-round="${esc(r)}">${tr('Partager mes pronos', 'شارك توقّعاتي', 'Share my picks')} J${esc(r)}</button></p>` : ''));
+    return fold('round:' + season + ':' + r, r === first, 'fan-round', `<b>${esc(roundTitle(r))}</b><span>${esc(day(fs[0].tipoff_at))}</span><em class="${picked.length === fs.length ? 'ok' : ''}" dir="ltr">${picked.length === fs.length ? '✓ ' : ''}${picked.length} / ${fs.length}</em>`,
+      '<div class="fan-grid">' + fs.map(f => fixtureCard(season, f, my, forms, fav)).join('') + '</div>' + (picked.length ? `<p class="fan-share"><button type="button" class="secondary" data-fan-share="round" data-round="${esc(r)}">${tr('Partager mes pronos', 'شارك توقّعاتي', 'Share my picks')} · ${esc(roundTitle(r))}</button></p>` : ''));
   }).join('');
   shown = {...shown, picks: r => upcoming.filter(f => f.round_no === r && my.predictions[String(f.id)]).map(f => ({f, p: my.predictions[String(f.id)]}))};
   const empty = `<div class="state-empty"><strong>${tr('Pas encore de match à pronostiquer', 'لا توجد مباريات للتوقّع بعد', 'No games to predict yet')}</strong><p>${tr('Les affiches arrivent dès que le calendrier de la prochaine journée est connu.', 'تظهر المباريات فور معرفة برنامج الجولة القادمة.', 'Matchups appear as soon as the next round’s schedule is known.')}</p></div>`;
@@ -433,7 +439,7 @@ function podium(board, my) {
 
 function boardPanel(res, my, pr, hidden, admin) {
   const last = res.round_leaderboard, mode = last && boardMode === 'round' ? 'round' : 'season', board = mode === 'round' ? last.rows : res.leaderboard;
-  const tabs = last ? `<div class="fan-teams" role="group" aria-label="${esc(tr('Période', 'الفترة', 'Period'))}">${[['season', tr('Saison', 'الموسم', 'Season')], ['round', tr('Journée', 'الجولة', 'Round') + ' ' + last.round_no]].map(([k, l]) => `<button type="button" data-fan-board="${k}" class="${k === mode ? 'on' : ''}" aria-pressed="${k === mode}">${esc(l)}</button>`).join('')}</div>` : '';
+  const tabs = last ? `<div class="fan-teams" role="group" aria-label="${esc(tr('Période', 'الفترة', 'Period'))}">${[['season', tr('Saison', 'الموسم', 'Season')], ['round', roundTitle(last.round_no)]].map(([k, l]) => `<button type="button" data-fan-board="${k}" class="${k === mode ? 'on' : ''}" aria-pressed="${k === mode}">${esc(l)}</button>`).join('')}</div>` : '';
   const me = my && board.some(l => l.code === my.code);
   const out = my && !me && mode === 'season' ? `<p class="fan-hint">${pr?.scored ? tr(`Tu as ${pr.points} pts. Il en faut un peu plus pour entrer dans le top 20.`, `لديك ${pr.points} نقطة. تحتاج إلى المزيد لدخول أفضل 20.`, `You have ${pr.points} pts. A few more and you are in the top 20.`) : tr('Tu entres au classement dès ton premier match pronostiqué et joué.', 'تدخل الترتيب بعد أول مباراة تتوقّعها وتُلعب.', 'You join the leaderboard once your first predicted game is played.')}</p>` : '';
   const table = () => podium(board, my) + `<div class="table-wrap"><table><thead><tr><th>#</th><th>${tr('Fan', 'المشجع', 'Fan')}</th><th>${tr('Points', 'النقاط', 'Points')}</th><th>${tr('Bons vainqueurs', 'فائز صحيح', 'Right winners')}</th></tr></thead><tbody>${board.map((l, i) => `<tr${my && l.code === my.code ? ' class="fan-me"' : ''}><td>${i + 1}</td><td><span class="fan-who">${l.avatar ? avatar(l.avatar) : ''}${fanName(l)}${l.team ? badge(l.team, 'sm') : ''}</span>${my && l.code === my.code ? ' (' + tr('toi', 'أنت', 'you') + ')' : ''}${admin && (l.name || l.avatar) ? ` <button type="button" class="secondary" data-fan-hide="${esc(l.code)}" data-hidden="${l.name ? 1 : 0}">${l.name ? 'Masquer le pseudo' : 'Rétablir le pseudo'}</button>` : ''}</td><td><b>${l.points}</b></td><td><bdi dir="ltr">${l.correct} / ${l.played}</bdi></td></tr>`).join('')}</tbody></table></div>`;
@@ -443,8 +449,8 @@ function boardPanel(res, my, pr, hidden, admin) {
 function calendarAdmin(data, season, res) {
   const teams = [...data.teams].sort((a, b) => a.code.localeCompare(b.code)).map(t => `<option value="${esc(t.code)}">${esc(t.code)}</option>`).join('');
   const next = Math.max(0, ...data.matches.filter(m => m.season_code === season).map(m => m.round_no)) + 1;
-  const rows = (res?.fixtures ?? []).filter(f => !f.result).map(f => `<tr><td>J${esc(f.round_no)}</td><td>${esc(f.home_team)} – ${esc(f.away_team)}</td><td>${esc(when(f.tipoff_at))}</td><td>${f.ballots}</td><td>${f.ballots ? '' : `<button type="button" class="secondary" data-fan-del="${esc(f.id)}" data-season="${esc(season)}">Retirer</button>`}</td></tr>`).join('');
-  return section('fan-admin', 'ESPACE PRO', 'Calendrier des matchs à venir · espace pro', `<form class="fan-form fan-admin" data-fan-form="fixture" data-season="${esc(season)}"><div class="field"><label for="fx-round">Journée</label><input id="fx-round" name="round" type="number" min="1" max="99" value="${next}" required></div><div class="field"><label for="fx-home">Domicile</label><select id="fx-home" name="home" required>${teams}</select></div><div class="field"><label for="fx-away">Extérieur</label><select id="fx-away" name="away" required>${teams}</select></div><div class="field"><label for="fx-time">Coup d’envoi (heure de Tunis)</label><input id="fx-time" name="tipoff" type="datetime-local" required></div><button type="submit"${inflight.has('fixture') ? ' disabled' : ''}>Ajouter ou corriger</button></form>${note('fixture')}${rows ? `<div class="table-wrap"><table><thead><tr><th>Journée</th><th>Match</th><th>Coup d’envoi</th><th>Pronostics</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Aucun match à venir saisi.</p>'}<p class="muted">Pour corriger une heure : ressaisir le même match (même journée, domicile, extérieur) avec la bonne heure. Les pronostics ferment automatiquement au coup d’envoi. Un match qui a déjà des pronostics ne peut plus être retiré. Le résultat est lu dans les matchs importés.</p>`);
+  const rows = (res?.fixtures ?? []).filter(f => !f.result).map(f => `<tr><td>${esc(roundTitle(f.round_no))}</td><td>${esc(f.home_team)} – ${esc(f.away_team)}</td><td>${esc(whenOf(f))}</td><td>${f.ballots}</td><td>${f.ballots ? '' : `<button type="button" class="secondary" data-fan-del="${esc(f.id)}" data-season="${esc(season)}">Retirer</button>`}</td></tr>`).join('');
+  return section('fan-admin', 'ESPACE PRO', 'Calendrier des matchs à venir · espace pro', `<form class="fan-form fan-admin" data-fan-form="fixture" data-season="${esc(season)}"><div class="field"><label for="fx-round">Journée</label><input id="fx-round" name="round" type="number" min="1" max="99" value="${next}" required></div><div class="field"><label for="fx-home">Domicile</label><select id="fx-home" name="home" required>${teams}</select></div><div class="field"><label for="fx-away">Extérieur</label><select id="fx-away" name="away" required>${teams}</select></div><div class="field"><label for="fx-time">Coup d’envoi (heure de Tunis)</label><input id="fx-time" name="tipoff" type="datetime-local" required></div><label class="fx-tbc"><input name="time_tbc" type="checkbox"> Heure à confirmer (seule la date est affichée)</label><button type="submit"${inflight.has('fixture') ? ' disabled' : ''}>Ajouter ou corriger</button></form>${note('fixture')}${rows ? `<div class="table-wrap"><table><thead><tr><th>Journée</th><th>Match</th><th>Coup d’envoi</th><th>Pronostics</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Aucun match à venir saisi.</p>'}<p class="muted">Pour corriger une heure : ressaisir le même match (même journée, domicile, extérieur) avec la bonne heure. Les pronostics ferment automatiquement au coup d’envoi. Un match qui a déjà des pronostics ne peut plus être retiré. Le résultat est lu dans les matchs importés.</p>`);
 }
 
 // Toutes les affiches de la saison (avec ou sans résultat) et l'heure du serveur, pour public/matchday.js.
@@ -471,12 +477,13 @@ export function fixturesState(season) {
   const skew = c.data.now ? Date.parse(c.data.now) - (c.at ??= Date.now()) : 0;
   return {status: 'ok', fixtures: c.data.fixtures ?? [], now: Date.now() + (Number.isFinite(skew) ? skew : 0)};
 }
-export const fixtureWhen = iso => when(iso);
+export const fixtureWhen = c => whenOf(c);
 // Carte MVP à montrer en premier (lien « Voter MVP » venu d'une autre page).
 export function showMvp(id) { mvpActive = String(id); }
 export function fansScreen(data, season, roundNo, access, wanted) {
   teamNames = new Map(data.teams.map(t => [t.code, t.name || t.code]));
   if (colors.size < data.teams.length) colors = new Map([...data.teams].map(t => t.code).sort().map((c, i) => [c, PALETTE[i % PALETTE.length]]));
+  scope = {rounds: data.rounds ?? [], season};
   const rc = loadResults(season), mc = loadMine(season);
   const title = tr('Espace fans', 'فضاء المشجعين', 'Fan zone');
   if (rc.status === 'loading') return section('fan-load', title, tr('Chargement des votes…', 'جارٍ تحميل الأصوات…', 'Loading votes…'), '');
@@ -489,10 +496,12 @@ export function fansScreen(data, season, roundNo, access, wanted) {
   const round = res.rounds.find(r => r.round_no === Number(roundNo)) ?? res.rounds.at(-1);
   const games = round ? data.matches.filter(m => m.season_code === season && m.round_no === round.round_no) : [];
   const open = res.fixtures.filter(f => !f.result && f.open), next = open[0];
+  // À faire : la prochaine journée seulement (le calendrier des play-offs est connu deux mois à l'avance).
+  const soon = open.filter(f => f.round_no === next.round_no);
   const rank = own ? res.leaderboard.findIndex(l => l.code === own.code) : -1, pr = own ? fanProfile(my, res, data.matches) : null;
   const status = round ? (round.open ? `<span class="fan-chip open">● ${tr('Votes ouverts jusqu’au', 'التصويت مفتوح حتى', 'Voting open until')} ${esc(day(new Date(Date.parse(round.closes_at) - 1).toISOString()))}</span>` : `<span class="fan-chip">${tr('Votes clos', 'التصويت مغلق', 'Voting closed')}</span>`) : '';
   const votable = round?.open ? round.matches.filter(m => m.votable) : [];
-  const count = {pred: [open.filter(f => my.predictions[String(f.id)]).length, open.length], mvp: [votable.filter(m => my.mvp[String(m.match_id)]).length, votable.length], team: [votable.length && my.team[String(round.round_no)] ? 1 : 0, votable.length ? 1 : 0]};
+  const count = {pred: [soon.filter(f => my.predictions[String(f.id)]).length, soon.length], mvp: [votable.filter(m => my.mvp[String(m.match_id)]).length, votable.length], team: [votable.length && my.team[String(round.round_no)] ? 1 : 0, votable.length ? 1 : 0]};
   const left = k => count[k][1] - count[k][0];
   // Priorité : les pronostics ferment au coup d'envoi, les votes restent ouverts une semaine.
   const todo = ['pred', 'mvp', 'team'].filter(k => left(k) > 0);
@@ -507,7 +516,7 @@ export function fansScreen(data, season, roundNo, access, wanted) {
   const cta = !own ? '' : todo.length ? todo.filter(k => k !== view).slice(0, 2).map(k => { const [l, xp] = ACTIONS[k](left(k)); return `<button type="button" class="fan-todo" data-fan-view="${k}">${esc(l)}<em dir="ltr">+${xp} XP</em></button>`; }).join('') : `<p class="fan-alldone">✓ ${tr('Tout est fait. Reviens après la prochaine journée !', 'أنجزت كل شيء. عد بعد الجولة القادمة!', 'All done. Come back after the next round!')}</p>`;
   const w = pr ? (pr.nextAt == null ? 100 : Math.round(100 * (pr.xp - pr.floor) / (pr.nextAt - pr.floor))) : 0;
   const level = pr ? `<button type="button" class="fan-lvl" data-fan-view="me"><strong>${own.profile ? avatar(own.profile.avatar) : pr.level}</strong><span><b>${own.profile?.name ? fanName(own.profile) + ' · ' : ''}${esc(pr.levelName)}</b><i class="fan-xp"><i style="width:${w}%"></i></i><small><bdi dir="ltr">${pr.xp}${pr.nextAt != null ? ' / ' + pr.nextAt : ''} XP</bdi>${rank >= 0 ? ' · ' + tr('rang', 'الترتيب', 'rank') + ' ' + (rank + 1) : ''}</small></span></button>` : '';
-  const lead = next ? `${tr('Prochain match', 'المباراة القادمة', 'Next game')} : <b>${esc(next.home_team)} – ${esc(next.away_team)}</b>, <span data-fan-tip="${esc(next.tipoff_at)}">${countdown(next.tipoff_at)}</span>.` : tr('Pronostique, élis les MVP et compose ton 5 : chaque choix rapporte de l’XP.', 'توقّع، اختر الأفضل وكوّن تشكيلتك: كل اختيار يمنحك نقاط خبرة.', 'Predict, pick the MVPs and build your five: every choice earns XP.');
+  const lead = next ? `${tr('Prochain match', 'المباراة القادمة', 'Next game')} : <b>${esc(next.home_team)} – ${esc(next.away_team)}</b>, ${next.time_tbc ? esc(whenOf(next)) : `<span data-fan-tip="${esc(next.tipoff_at)}">${countdown(next.tipoff_at)}</span>`}.` : tr('Pronostique, élis les MVP et compose ton 5 : chaque choix rapporte de l’XP.', 'توقّع، اختر الأفضل وكوّن تشكيلتك: كل اختيار يمنحك نقاط خبرة.', 'Predict, pick the MVPs and build your five: every choice earns XP.');
   const hero = `<section class="fan-hero"><div class="fan-hero-main"><p class="eyebrow">${tr('ESPACE FANS · Yalla, HoopSalla !', 'فضاء المشجعين · يلا هوب سلة!', 'FAN ZONE · Yalla, HoopSalla!')}</p><h2>${own && !todo.length ? tr('Tu es à jour', 'أنت على اطّلاع', 'You’re all caught up') : tr('À toi de jouer', 'دورك الآن', 'Your move')}</h2><p>${lead}</p>${cta ? `<div class="fan-todos">${cta}</div>` : ''}</div>${level}</section>`
     + `<nav class="fan-nav" aria-label="${esc(title)}">${views.map(([k, icon, l]) => { const c = count[k]; return `<button type="button" data-fan-view="${k}"${k === view ? ' class="on" aria-current="true"' : ''}><span aria-hidden="true">${icon}</span><b>${esc(l)}</b>${c?.[1] ? `<small class="${c[0] === c[1] ? 'ok' : ''}" dir="ltr">${k === 'team' ? (c[0] ? '✓' : '0 / 1') : (c[0] === c[1] ? '✓ ' : '') + c[0] + ' / ' + c[1]}</small>` : '<small aria-hidden="true">&nbsp;</small>'}</button>`; }).join('')}</nav>`;
   const off = k => k !== view;
@@ -519,10 +528,10 @@ export function fansScreen(data, season, roundNo, access, wanted) {
 // Images à partager : mon 5 de la journée, mes pronostics d'une journée.
 async function shareFans(b) {
   const base = {rtl: lang === 'ar', eyebrow: tr('ESPACE FANS', 'فضاء المشجعين', 'FAN ZONE'), slogan: tr('Yalla, HoopSalla !', 'يلا هوب سلة!', 'Yalla, HoopSalla!'), note: tr('Et toi, tu dis quoi ?', 'وأنت، ما رأيك؟', 'What about you?')};
-  const team = code => ({code, color: color(code), logo: teamLogo(code)}), round = r => tr('Journée', 'الجولة', 'Matchday') + ' ' + r;
+  const team = code => ({code, color: color(code), logo: teamLogo(code)}), round = roundTitle;
   let card;
   if (b.dataset.fanShare === 'five' && shown?.five) card = {...base, title: tr('Mon 5', 'تشكيلتي', 'My five'), subtitle: round(shown.five.round), court: shown.five.players.map(p => ({name: short(p.name), team: team(p.team)}))};
-  else if (b.dataset.fanShare === 'round') card = {...base, title: tr('Mes pronos', 'توقّعاتي', 'My picks'), subtitle: round(b.dataset.round), games: (shown?.picks(Number(b.dataset.round)) ?? []).map(({f, p}) => ({home: team(f.home_team), away: team(f.away_team), pick: p.winner === 'home' ? 'home' : 'away', label: (p.winner === 'home' ? f.home_team : f.away_team) + (p.margin != null ? ' +' + marginLabel(p.margin) : ''), when: when(f.tipoff_at)}))};
+  else if (b.dataset.fanShare === 'round') card = {...base, title: tr('Mes pronos', 'توقّعاتي', 'My picks'), subtitle: round(b.dataset.round), games: (shown?.picks(Number(b.dataset.round)) ?? []).map(({f, p}) => ({home: team(f.home_team), away: team(f.away_team), pick: p.winner === 'home' ? 'home' : 'away', label: (p.winner === 'home' ? f.home_team : f.away_team) + (p.margin != null ? ' +' + marginLabel(p.margin) : ''), when: whenOf(f)}))};
   if (!card || !(card.games?.length || card.court?.length)) return;
   b.disabled = true;
   try { await shareCard(card, 'hoopsalla-' + b.dataset.fanShare + '.png'); }
@@ -557,7 +566,7 @@ export function initFans(opts) {
     else if (kind === 'fixture') {
       const local = String(fd.get('tipoff') || '');
       if (fd.get('home') === fd.get('away')) { notes.set('fixture', {kind: 'error', text: 'Choisis deux équipes différentes.'}); ctx.rerender(); return; }
-      send(s, {action: 'fixture', round_no: Number(fd.get('round')), home_team: fd.get('home'), away_team: fd.get('away'), tipoff_at: local + (local.length === 16 ? ':00' : '') + '+01:00'}, 'fixture');
+      send(s, {action: 'fixture', round_no: Number(fd.get('round')), home_team: fd.get('home'), away_team: fd.get('away'), tipoff_at: local + (local.length === 16 ? ':00' : '') + '+01:00', time_tbc: fd.get('time_tbc') === 'on'}, 'fixture');
     }
   });
   // MVP et pronostics : le choix part dès qu'on touche un joueur, une équipe ou un écart.
