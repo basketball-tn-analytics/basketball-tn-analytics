@@ -295,6 +295,11 @@ try {
     await page.click('[data-lfull="1"]');
     if ((await nCat()) < 9) fail(`${viewport.width}px · leaders : Toutes les catégories inopérant`);
     await page.click('[data-lfull=""]');
+    // Sans choix du visiteur, les leaders couvrent tout le championnat, pas un seul club.
+    if ((await page.$eval('#f-sclub', e => e.value)) !== 'all') fail(`${viewport.width}px · leaders : un club est présélectionné`);
+    await pick(page, '#f-mode', 'player'); await pick(page, '#f-min', '1');
+    if ((await page.$$eval('#content .grid .rank .crest', x => new Set(x.map(e => e.outerHTML)).size)) < 2) fail(`${viewport.width}px · leaders : un seul club affiché par défaut`);
+    await pick(page, '#f-min', '3'); await pick(page, '#f-mode', 'team');
     await goTab(page, 'glossary');
     if (await page.$('#filters select')) fail(`${viewport.width}px · lexique : filtres sans effet affichés`);
     if (!(await page.$('.gl-index [data-gl-jump]'))) fail(`${viewport.width}px · lexique : index des catégories absent`);

@@ -34,7 +34,7 @@ const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['stea
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
 let networkDown=false,serverDown=false;
-let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:'',gview:'summary',lcat:'pts',lteam:'all',ssort:'points',sfull:'',qp:'',split:'all',csec:'overview',psec:'summary',lfull:'',scat:'',article:'',nkind:'',nteam:''};
+let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:'2026-2027',phase:'all',team:'JSK',mode:'player',player:'',opponent:'',game:'',trend:'points',last:10,reference:'team',min:3,ciThreshold:'median',proMetric:'bh40',entity:'player',statMode:'pg',sortKey:'points',sortDir:'desc',opponent2:'',scoutOpp:'',gcat:'all',pdnaMin:'100',pdnaK:'',fanRound:'',gameView:'board',gameRound:'',fixture:'',gview:'summary',lcat:'pts',sclub:'all',lteam:'all',ssort:'points',sfull:'',qp:'',split:'all',csec:'overview',psec:'summary',lfull:'',scat:'',article:'',nkind:'',nteam:''};
 const STATE0={...state};
 let betaCache=null;
 const titles={home:'La journée',news:'Actualités',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Stats',player:'Joueurs',team:'Clubs',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
@@ -942,7 +942,7 @@ const statModes={pg:'Par match',tot:'Totaux',p40:'Par 40 min',adv:'Avancées'};
 function statRows(m){
  const isTeam=state.entity==='team';
  const base=isTeam?m.teams.map(t=>proTeam(t,m)):m.players.map(p=>proPlayer(p,m));
- return base.filter(p=>(isTeam||state.team==='all'||p.team===state.team)&&p.games>=Number(state.min)).map(p=>{
+ return base.filter(p=>(isTeam||state.sclub==='all'||p.team===state.sclub)&&p.games>=Number(state.min)).map(p=>{
   const rs=p.rs,sec=sum(rs,'seconds_played'),per40=v=>calc((v,s)=>s>0?2400*v/s:null,v,sec);
   const o={...p,plus_minus:isTeam?null:mean(rs,'plus_minus'),t_plus_minus:isTeam?null:sum(rs,'plus_minus'),t_reb:add(sum(rs,'off_rebounds'),sum(rs,'def_rebounds')),t_fgm:add(sum(rs,'fg2_made'),sum(rs,'fg3_made')),tov40:per40(sum(rs,'turnovers')),fga40:per40(p.fga_total),fta40:per40(p.fta_total)};
   for(const k of ['points','assists','steals','blocks','turnovers','fg3_made','ft_made'])o['t_'+k]=sum(rs,k);
@@ -982,7 +982,7 @@ function statsScreen(m){
 }
 // Liens partagés : l'adresse garde l'écran et ses réglages (comparateur, seuil, affiche visée).
 // Un changement d'écran (onglet, match, joueur, vue) crée une entrée d'historique ; un réglage local la remplace.
-const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fview','fixture','gameView','gameRound','game','gview','lcat','lteam','ssort','qp','split','csec','psec','lfull','scat','article','nkind','nteam'];
+const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fview','fixture','gameView','gameRound','game','gview','lcat','lteam','sclub','ssort','qp','split','csec','psec','lfull','scat','article','nkind','nteam'];
 const screenKey=()=>[tab,state.gameView,state.game,state.gview,state.qp,state.player,state.fixture,state.article].join('|');
 let lastScreen=null,fromHistory=false;
 // Fenêtres Plus et Recherche : une entrée d'historique pendant l'ouverture, pour que « retour » ferme la fenêtre sans quitter la page.
@@ -1048,20 +1048,20 @@ function render(){
    body=standingsScreen(m)+adSlot('standings');
  }else if(tab==='stats'){
    filters+=field('entity','Vue',[opt('player','Joueurs'),opt('team','Équipes')]);
-   if(state.entity==='player')filters+=field('team','Équipe',choose('team',[opt('all','Toutes'),...teamList]));
+   if(state.entity==='player')filters+=field('sclub','Équipe',choose('sclub',[opt('all','Toutes'),...teamList]));
    if(state.entity==='team'&&state.statMode==='p40')state.statMode='pg';
    filters+=field('min','Minimum matchs',[opt('1','1'),opt('3','3'),opt('5','5'),opt('10','10')]);
    body=statViews()+statsScreen(m);
  }else if(tab==='leader'){
-   filters+=field('team','Équipe',choose('team',[opt('all','Toutes'),...teamList]))+field('mode','Classement',[opt('player','Joueurs'),opt('team','Équipes')])+field('min','Minimum matchs',[opt('1','1'),opt('3','3'),opt('5','5'),opt('10','10')]);
-   const ps=(state.mode==='team'?m.teams:m.players).filter(p=>(state.team==='all'||p.team===state.team)&&p.games>=Number(state.min));
+   filters+=field('sclub','Équipe',choose('sclub',[opt('all','Toutes'),...teamList]))+field('mode','Classement',[opt('player','Joueurs'),opt('team','Équipes')])+field('min','Minimum matchs',[opt('1','1'),opt('3','3'),opt('5','5'),opt('10','10')]);
+   const ps=(state.mode==='team'?m.teams:m.players).filter(p=>(state.sclub==='all'||p.team===state.sclub)&&p.games>=Number(state.min));
    // Trois catégories phares d'abord ; le reste sur demande (page moins longue sur mobile).
    const lm=state.lfull?metrics:metrics.slice(0,3);
    body=statViews()+'<div class="panel-head leader-head"><h2>'+esc(t(state.lfull?'Toutes les catégories':'Catégories phares'))+'</h2><button type="button" class="secondary" data-lfull="'+(state.lfull?'':'1')+'" aria-expanded="'+(state.lfull?'true':'false')+'">'+esc(t(state.lfull?'Revenir aux 3 catégories':'Toutes les catégories'))+'</button></div><div class="grid">'+lm.map(([k,l])=>{
     const ranked=ps.filter(p=>Number.isFinite(p[k])&&(!isPct(k)||((k==='fg_pct'?p.fga_total:k==='tp_pct'?p.tpa_total:p.fta_total)??0)>=5)).sort((a,b)=>b[k]-a[k]).slice(0,5);
     const top=Math.abs(ranked[0]?.[k]??0)||1;
     return '<section class="panel"><h3>'+esc(l)+'</h3>'+ranked.map((p,i)=>'<div class="rank'+(i===0?' lead':'')+'" style="--club:'+clubColor(p.team)+';--w:'+Math.round(100*Math.abs(p[k])/top)+'%"><span>'+medal(i)+'</span><span>'+(state.mode==='player'?esc(p.name)+(!p.linked?' *':''):teamTag(p.team))+'</span><span>'+(state.mode==='player'?crest(p.team,'xs'):'')+'</span><span>'+esc(display(p[k],k))+'</span></div>').join('')+(ranked.length?'':'<p class="muted">Pas encore de chiffres à afficher ici.</p>')+'</section>'
-   }).join('')+'</div>'+(state.mode==='player'?recordsPanel(m,state.team==='all'?null:state.team,'Records de la saison'):'')+'<div class="notice">Classements provisoires : données collectives disponibles pour les équipes, box scores complets uniquement pour les joueurs. Pourcentages calculés sur les tirs cumulés ; minimum '+Number(state.min)+' matchs. Les pertes de balle sont classées par volume décroissant.</div><p class="muted">* identité non rapprochée. Pour FG%, 3P% et LF%, seuil de 5 tentatives cumulées.</p>';
+   }).join('')+'</div>'+(state.mode==='player'?recordsPanel(m,state.sclub==='all'?null:state.sclub,'Records de la saison'):'')+'<div class="notice">Classements provisoires : données collectives disponibles pour les équipes, box scores complets uniquement pour les joueurs. Pourcentages calculés sur les tirs cumulés ; minimum '+Number(state.min)+' matchs. Les pertes de balle sont classées par volume décroissant.</div><p class="muted">* identité non rapprochée. Pour FG%, 3P% et LF%, seuil de 5 tentatives cumulées.</p>';
  }else if(tab==='player'){
    filters+=field('team','Équipe',choose('team',teamList));
    const ps=m.players.filter(p=>p.team===state.team).sort((a,b)=>a.name.localeCompare(b.name));
@@ -1135,7 +1135,7 @@ document.addEventListener('pointermove',e=>{const t=e.target.closest?.('[data-ti
 document.addEventListener('click',e=>{if(e.target.closest('[data-print]')){window.print();return}});
 document.addEventListener('click',e=>{const s=e.target.closest('[data-sort]'),md=e.target.closest('[data-mode]');if(!data)return;if(s){const k=s.dataset.sort;state.sortDir=state.sortKey===k&&state.sortDir==='desc'?'asc':'desc';state.sortKey=k;render()}else if(md){state.statMode=md.dataset.mode;render()}});
 document.addEventListener('input',e=>{if(e.target.id==='gl-search'){const q=e.target.value.trim().toLowerCase();let n=0;document.querySelectorAll('.gl-card').forEach(c=>{c.hidden=!!q&&!c.dataset.name.includes(q);n+=!c.hidden});document.querySelectorAll('.gl-section').forEach(sc=>{sc.hidden=![...sc.querySelectorAll('.gl-card')].some(c=>!c.hidden)});document.querySelector('.gl-empty').hidden=n>0;return}if(e.target.id!=='stats-search')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('table.stats tbody tr').forEach(tr=>{tr.hidden=!!q&&!tr.dataset.name.includes(q)})});
-document.addEventListener('change',e=>{const k=e.target.dataset.field;if(k&&data){state[k]=e.target.value;if(k==='season')state.phase='all';if(k==='competition'){state.season=seasonsOf(data,state.competition)[0]??state.season;state.phase='all';state.round='';state.gameRound='';state.fanRound='';state.opponent='';state.opponent2='';state.player='';state.game='';state.gameView='board';state.fixture='';state.scoutOpp='';state.qp='';state.lteam='all';const ts=teamsOf(data,state.competition).map(x=>x.code);if(ts.length&&!ts.includes(state.team))state.team=ts[0]}if(k==='team'){state.opponent='';state.opponent2='';if(state.scoutOpp===e.target.value)state.scoutOpp=''}if(k==='opponent'&&!e.target.value)state.opponent2='';render()}});
+document.addEventListener('change',e=>{const k=e.target.dataset.field;if(k&&data){state[k]=e.target.value;if(k==='season')state.phase='all';if(k==='competition'){state.season=seasonsOf(data,state.competition)[0]??state.season;state.phase='all';state.round='';state.gameRound='';state.fanRound='';state.opponent='';state.opponent2='';state.player='';state.game='';state.gameView='board';state.fixture='';state.scoutOpp='';state.qp='';state.lteam='all';state.sclub='all';const ts=teamsOf(data,state.competition).map(x=>x.code);if(ts.length&&!ts.includes(state.team))state.team=ts[0]}if(k==='team'){state.opponent='';state.opponent2='';if(state.scoutOpp===e.target.value)state.scoutOpp=''}if(k==='opponent'&&!e.target.value)state.opponent2='';render()}});
 // ---- Tableau des scores (inspiré de nba.com/games) : bandeau des journées, une carte par match ----
 let hideScores=false;try{hideScores=localStorage.getItem('btn-hide-scores')==='1'}catch{}
 function recordAt(m,code,round){let w=0,l=0;for(const g of m.matches){if((g.round_no??0)>round||(g.home_team!==code&&g.away_team!==code)||!Number.isFinite(g.home_score)||g.home_score===g.away_score)continue;((g.home_team===code)===(g.home_score>g.away_score))?w++:l++}return w+'-'+l}
