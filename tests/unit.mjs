@@ -1,6 +1,7 @@
 // Tests unitaires sans dépendance (node tests/unit.mjs).
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
 import {phaseLabel, comparePhases, isKnownPhase, normalizePhase, playoffRound} from '../public/phases.js';
 import {mockData} from './mock-data.mjs';
 import * as idn from '../pipeline/identity.mjs';
@@ -1139,6 +1140,18 @@ test('langues : modèles de l’interface complets et textes construits traduits
       assert.equal(ads.loadAnalytics({analytics: true}, doc), true);
       ads.trackView('home'); ads.trackView('fans'); ads.trackView('fans'); ads.trackView('news', 'bilan-j20'); ads.trackView('coach');
       assert.deepEqual(seen, ['pageview /', 'pageview /fans', 'pageview /actualites/bilan-j20', 'pageview /pro/coach']);
+      // Liens courts : arrivée comptée une fois, adresse nettoyée (langue et écran gardés), valeur inconnue ignorée.
+      const {redirects} = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')), urls = [];
+      const env2 = {location: globalThis.location, history: globalThis.history}, short = [];
+      const arrive = url => { const u = new URL(url, 'https://x.test'); seen.length = 0; globalThis.location = {pathname: u.pathname, search: u.search, hash: u.hash}; ads.loadAnalytics({analytics: true}, doc); return seen.filter(x => x.includes('/via/')); };
+      globalThis.history = {state: null, replaceState: (a, b, url) => urls.push(url)};
+      try {
+        for (const r of redirects) { assert.equal(r.permanent, false); short.push(r.source, ...arrive(r.destination)); }
+        assert.deepEqual(short, ['/ig', 'pageview /via/instagram', '/fb', 'pageview /via/facebook', '/tt', 'pageview /via/tiktok', '/pronos', 'pageview /via/pronos']);
+        assert.deepEqual(urls, ['/', '/', '/', '/#tab=fans']);
+        assert.deepEqual(arrive('/?via=<b>&lang=ar#tab=home'), []); assert.equal(urls.at(-1), '/?lang=ar#tab=home');
+        assert.deepEqual(arrive('/?lang=ar'), []); assert.equal(urls.length, 5, 'adresse intacte sans marque');
+      } finally { for (const k of ['location', 'history']) if (env2[k] === undefined) delete globalThis[k]; else globalThis[k] = env2[k]; }
     } finally { if (before === undefined) delete globalThis.window; else globalThis.window = before; }
   }
   n++;

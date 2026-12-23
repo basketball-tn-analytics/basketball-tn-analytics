@@ -10,6 +10,28 @@
       "includeFiles": "public/*.js"
     }
   },
+  "redirects": [
+    {
+      "source": "/ig",
+      "destination": "/?via=instagram",
+      "permanent": false
+    },
+    {
+      "source": "/fb",
+      "destination": "/?via=facebook",
+      "permanent": false
+    },
+    {
+      "source": "/tt",
+      "destination": "/?via=tiktok",
+      "permanent": false
+    },
+    {
+      "source": "/pronos",
+      "destination": "/?via=pronos#tab=fans",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/ads.txt",

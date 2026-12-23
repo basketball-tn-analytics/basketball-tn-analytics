@@ -50,7 +50,20 @@ export function loadAnalytics(site, doc = document) {
   s.dataset.disableAutoTrack = '1';
   doc.head.appendChild(s);
   measuring = true; if (screen) window.va('pageview', {path: screen});
+  trackVia();
   return true;
+}
+
+// Liens courts des réseaux (/ig, /fb, /tt, /pronos dans vercel.json) : l'arrivée est comptée sous « /via/… »,
+// puis la marque est retirée de l'adresse pour ne pas être recopiée dans un partage.
+const VIA = ['instagram', 'facebook', 'tiktok', 'pronos'];
+function trackVia() {
+  if (typeof location === 'undefined') return;
+  const q = new URLSearchParams(location.search), via = q.get('via');
+  if (via === null) return;
+  if (VIA.includes(via)) window.va('pageview', {path: '/via/' + via});
+  q.delete('via');
+  try { history.replaceState(history.state, '', location.pathname + (q.size ? '?' + q : '') + location.hash); } catch {}
 }
 
 // Écran affiché, compté une fois par changement : rubrique et article seulement, jamais les filtres ni l'identifiant du visiteur.
