@@ -6,12 +6,14 @@ import {matchdayCards,pickRound,roundCounts,pickFeatured} from './matchday.js';
 import {appearances,toggleFavorite,search as globalSearch} from './appearances.js';
 import {VIEWS,periodSummary,matchLeaders,benchPoints,sortSheet,ratio as safeRatio} from './matchsheet.js';
 import {roundSummary,evaluation,fixtureRoundSummary} from './home.js';
-import {chronological,splitTeamRows} from './standings.js';
+import {gameKey,leagueTable,splitTeamRows} from './standings.js';
 import {project} from './projection.js';
 import {shareCard} from './share.js';
 import {t,L as pick,lang,initLang,setLang,locale,setTeamCodes,translateDocument,translateText} from './i18n.js';
-import {initProfiles,resetProfiles,warmProfiles,teamProfilePanel,playerProfilePanel,logoImg,teamLogo} from './profiles.js';
+import {loadProfiles,initProfiles,resetProfiles,warmProfiles,teamProfilePanel,playerProfilePanel,logoImg,teamLogo} from './profiles.js';
 import {hero,crest,medal,clubColor,against,CLUB_COLORS} from './visual.js';
+import {div,sum,mean,pct,add,stats} from './boxscore.js';
+import {playerDirectory,clubDirectory,playerPath,clubPath,playersPath,tablePath} from './directory.js';
 import {recap,records,teamRecords,preview} from './insights.js';
 import {adsConfig,adSlot,fillAds,loadAnalytics,trackView} from './ads.js';
 import {roundFacts,writeRoundAnalysis,roundCharts} from './roundstory.js';
@@ -25,11 +27,6 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=1)=>n==null||!Number.isFinite(n)?'—':n.toLocaleString('fr-FR',{maximumFractionDigits:d,minimumFractionDigits:d});
 const time=n=>n==null?'—':Math.floor(Math.round(n)/60)+':'+String(Math.round(n)%60).padStart(2,'0');
-const div=(a,b)=>a==null||b==null||!b?null:a/b;
-const sum=(rs,k)=>{const a=rs.map(r=>r[k]).filter(Number.isFinite);return a.length===rs.length&&a.length?a.reduce((s,x)=>s+x,0):null};
-const mean=(rs,k)=>div(sum(rs,k),rs.length);
-const pct=(a,b)=>{let x=div(a,b);return x==null?null:100*x};
-const add=(a,b)=>a==null||b==null?null:a+b;
 const metrics=[['points','Points'],['assists','Passes'],['reb','Rebonds'],['steals','Interceptions'],['fg_pct','FG %'],['tp_pct','3P %'],['ft_pct','LF %'],['blocks','Contres'],['turnovers','Balles perdues']];
 const isPct=k=>k.endsWith('_pct');
 const display=(v,k)=>fmt(v)+(isPct(k)&&v!=null?' %':'');
@@ -38,14 +35,6 @@ let data=null,tab='home',state={competition:DEFAULT_COMPETITION,round:'',season:
 const STATE0={...state};
 let betaCache=null;
 const titles={home:'La journée',news:'Actualités',coach:'Coaching',scout:'Scouting',standings:'Classement',stats:'Stats',leader:'Stats',player:'Joueurs',team:'Clubs',game:'Matchs',collective:'Impact collectif',glossary:'Lexique',method:'Méthode',fans:'Espace fans',account:'Mon compte'};
-function stats(rs){
- const fg2=sum(rs,'fg2_made'),fa2=sum(rs,'fg2_attempted'),fg3=sum(rs,'fg3_made'),fa3=sum(rs,'fg3_attempted'),ft=sum(rs,'ft_made'),fta=sum(rs,'ft_attempted');
- const o={games:rs.length,seconds_played:mean(rs,'seconds_played'),reb:add(mean(rs,'off_rebounds'),mean(rs,'def_rebounds')),fg_pct:pct(add(fg2,fg3),add(fa2,fa3)),tp_pct:pct(fg3,fa3),ft_pct:pct(ft,fta),fg:div(add(fg2,fg3),rs.length),fga:div(add(fa2,fa3),rs.length),tp:div(fg3,rs.length),tpa:div(fa3,rs.length),ft:div(ft,rs.length),fta:div(fta,rs.length),fga_total:add(fa2,fa3),tpa_total:fa3,fta_total:fta};
- for(const k of ['points','assists','steals','blocks','turnovers','efficiency','off_rebounds','def_rebounds'])o[k]=mean(rs,k);
- o.efg_pct=fg2==null||fg3==null?null:pct(fg2+1.5*fg3,add(fa2,fa3));
- o.ts_pct=fta==null||o.fga_total==null?null:pct(sum(rs,'points'),2*(o.fga_total+.44*fta));
- return o;
-}
 function groups(rs,key){const m=new Map();for(const r of rs){const k=key(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)}return [...m.values()]}
 function matchPool(){const phases=new Map(data.rounds.map(r=>[r.season_code+':'+r.round_no,r.phase]));return data.matches.filter(m=>m.season_code===state.season&&(state.phase==='all'||phases.get(m.season_code+':'+m.round_no)===state.phase)).sort((a,b)=>a.round_no-b.round_no||String(a.played_on).localeCompare(String(b.played_on)))}
 function model(){
@@ -853,8 +842,6 @@ function coachScreen(m,team){
 }
 
 // ---- Classement & Stats (style NBA.com) ----
-// Clé d'un match : saison, journée, paire d'équipes sans ordre (une source externe peut inverser domicile et extérieur).
-const gameKey=g=>g.season_code+':'+g.round_no+':'+[g.home_team,g.away_team].sort().join('-');
 // Résultats relevés sur une source externe pour des matchs sans feuille de match importée (provisoires).
 function externalPool(m){
  const phases=new Map(data.rounds.map(r=>[r.season_code+':'+r.round_no,r.phase]));
@@ -880,25 +867,8 @@ function projectionPanel(m){
  return '<section class="panel"><h2>'+t('Projection de fin de phase régulière')+'</h2><div class="table-wrap"><table class="proj-table"><thead><tr><th>'+t('Équipe')+'</th><th>'+t('V actuelles')+'</th><th>'+t('Restants')+'</th><th>'+t('V projetées')+'</th><th title="'+esc(t('Chances de finir dans les 6 premiers'))+'">'+t('Play-offs')+'</th><th>'+t('1er')+'</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">'+(lang==='en'?res.sims.toLocaleString('en-GB')+' simulated seasons over the '+res.remaining+' remaining games, based on each team’s opponent-adjusted point differential and home advantage ('+fmt(res.home)+' pts). Simplified tie-break (wins, then team rating); FTBB rules are not applied. Assumes a home-and-away regular season; a game already played whose result is unknown counts as remaining.':lang==='ar'?'محاكاة '+res.sims+' موسمًا للمباريات المتبقية ('+res.remaining+')، انطلاقًا من فارق النقاط لكل فريق مع احتساب أفضلية الميدان. الفصل بين المتساوين مبسّط (قواعد الجامعة غير مطبّقة).':res.sims.toLocaleString('fr-FR')+' saisons simulées sur les '+res.remaining+' matchs restants, à partir de l’écart de points de chaque équipe (ajusté de l’adversaire) et de l’avantage du terrain ('+fmt(res.home)+' pts). Départage simplifié : victoires puis niveau d’équipe, les règles FTBB ne sont pas appliquées. Hypothèse : phase régulière en aller-retour ; un match joué dont le résultat n’est pas encore connu compte comme restant.')+'</p></section>';
 }
 function standings(m,split='all'){
- const rows=new Map(data.teams.map(t=>[t.code,{team:t.code,name:t.name||t.code,games:[]}]));
- for(const g of chronological([...m.matches,...externalPool(m)])){
-  if(!Number.isFinite(g.home_score)||!Number.isFinite(g.away_score)||g.home_score===g.away_score)continue;
-  for(const [team,home] of [[g.home_team,true],[g.away_team,false]]){
-   if((split==='home'&&!home)||(split==='away'&&home))continue;
-   if(!rows.has(team))rows.set(team,{team,name:team,games:[]});
-   const pf=home?g.home_score:g.away_score,pa=home?g.away_score:g.home_score;
-   rows.get(team).games.push({g,home,pf,pa,win:pf>pa,external:!!g.external});
-  }
- }
  const ratings=new Map(m.teams.map(t=>{const rs=splitTeamRows(t.rs,m.matchMap,split);return [t.team,rs.length?proTeam({...t,rs},m):null]}));
- const out=[...rows.values()].filter(r=>r.games.length).map(r=>{
-  const gs=r.games,w=gs.filter(x=>x.win).length,l=gs.length-w,rec=xs=>xs.length?xs.filter(x=>x.win).length+'-'+xs.filter(x=>!x.win).length:'—';
-  let streak='';if(gs.length){const last=gs.at(-1).win;let n=0;for(let i=gs.length-1;i>=0&&gs[i].win===last;i--)n++;streak=(last?'V':'D')+n}
-  const pf=gs.reduce((s,x)=>s+x.pf,0),pa=gs.reduce((s,x)=>s+x.pa,0),rt=ratings.get(r.team);
-  return {...r,external:gs.filter(x=>x.external).length,gp:gs.length,w,l,pts:2*w+l,pct:w/gs.length,pf:pf/gs.length,pa:pa/gs.length,diff:(pf-pa)/gs.length,home:rec(gs.filter(x=>x.home)),away:rec(gs.filter(x=>!x.home)),form:gs.slice(-5).map(x=>x.win),streak,ortg:rt?.ortg??null,drtg:rt?.drtg??null,netrtg:rt?.netrtg??null};
- }).sort((a,b)=>b.pct-a.pct||b.diff-a.diff);
- const lead=out[0];for(const r of out)r.gb=lead?((lead.w-r.w)+(r.l-lead.l))/2:0;
- return out;
+ return leagueTable(data.teams,[...m.matches,...externalPool(m)],split).map(r=>{const rt=ratings.get(r.team);return {...r,ortg:rt?.ortg??null,drtg:rt?.drtg??null,netrtg:rt?.netrtg??null}});
 }
 const SPLITS=[['all','Général'],['home','Domicile'],['away','Extérieur']];
 function splitTools(){return '<div class="sheet-tools split-tools" role="group" aria-label="'+esc(t('Matchs pris en compte'))+'">'+SPLITS.map(([k,l])=>'<button type="button" class="chip-btn'+(k===state.split?' on':'')+'" data-split="'+k+'" aria-pressed="'+(k===state.split)+'">'+esc(t(l))+'</button>').join('')+'</div>'}
@@ -1079,7 +1049,7 @@ function render(){
      const ref=state.reference==='team'?m.prs.filter(r=>r.team_code===a.team):m.prs;
      const base=stats(ref);
      let rs=a.rs.slice().sort((x,y)=>m.matchMap.get(x.match_id).round_no-m.matchMap.get(y.match_id).round_no).slice(-Number(state.last));
-     lead=playerHero(a,m)+'<div class="share-row">'+followPlayerBtn(a)+shareBtn('player')+'</div>'+playerTabs();
+     lead=playerHero(a,m)+'<div class="share-row">'+followPlayerBtn(a)+shareBtn('player')+pageLink('player',a)+'</div>'+playerTabs();
      // Sous-navigation du joueur (comme le club) : Résumé, Matchs, Tendances, Comparer.
      if(sec==='games')body=panel('Game log · '+a.name,playerGameLog(a,m))+panel('Splits',playerSplits(a,m));
      else if(sec==='trends')body='<div class="two">'+panel('Index de performance vs moyenne',field('reference','Référence',[opt('team','Équipe'),opt('league','Championnat')])+radar(a,null,base))+panel('Tendance des derniers matchs',field('trend','Indicateur',metrics.map(([k,l])=>opt(k,l)))+field('last','Nombre de matchs',[opt('5'),opt('10'),opt('17')])+trend([{name:a.name,color:clubColor(a.team),values:rs.map(r=>stats([r])[state.trend])}],rs.map(r=>'J'+m.matchMap.get(r.match_id).round_no),state.trend))+'</div>'+playerClusterPanel(a);
@@ -1238,6 +1208,12 @@ function recordsPanel(m,team,title){
 // ---- Lot 5/6 : dernières apparitions, joueurs suivis, comparateur partageable, recherche ----
 const FAV_PLAYERS='btn-fav-players';
 const favPlayers=()=>{try{const x=JSON.parse(localStorage.getItem(FAV_PLAYERS)||'[]');return Array.isArray(x)?x.filter(k=>typeof k==='string'):[]}catch{return []}};
+// Page publique du joueur ou du club (adresse propre, lisible sans l'application) : à ouvrir ou à partager.
+function pageLink(kind,a){
+ const c=loadProfiles(),sheets=c.status==='ok'?c.data:{},key=kind==='player'&&a.linked?a.key.slice(a.team.length+1):null;
+ const x=kind==='club'?clubDirectory(data,sheets.teams).find(x=>x.code===a):playerDirectory(data,sheets.players).find(p=>p.key===key);
+ return x?'<a class="page-link" href="'+(kind==='club'?clubPath:playerPath)(x.slug,lang)+'">'+esc(pick(kind==='club'?{fr:'Page du club',ar:'صفحة النادي',en:'Club page'}:{fr:'Page du joueur',ar:'صفحة اللاعب',en:'Player page'}))+'</a>':'';
+}
 function followPlayerBtn(a){
  if(!a.linked)return '<small class="muted follow-note">'+esc(t('Identité pas encore stabilisée : ce joueur ne peut pas être suivi.'))+'</small>';
  const on=favPlayers().includes(a.key);
@@ -1293,7 +1269,7 @@ function clubTabs(){return '<nav class="match-tabs club-tabs" aria-label="'+esc(
 // Vue d'ensemble : suivi local, rang avec les voisins, cinq derniers résultats, prochain match.
 function clubOverview(code,m){
  const fav=favTeam()===code;
- const follow='<div class="follow-box"><button type="button" class="'+(fav?'secondary':'')+'" data-follow="'+esc(code)+'" aria-pressed="'+fav+'">'+esc(t(fav?'Club suivi ✓':'Suivre ce club'))+'</button><small>'+esc(t(fav?'Sur cet appareil : ce club passe en tête de la journée. Appuie à nouveau pour ne plus le suivre.':'Sur cet appareil, sans compte : ton club passe en tête de la journée.'))+'</small></div>';
+ const follow='<div class="follow-box"><button type="button" class="'+(fav?'secondary':'')+'" data-follow="'+esc(code)+'" aria-pressed="'+fav+'">'+esc(t(fav?'Club suivi ✓':'Suivre ce club'))+'</button>'+pageLink('club',code)+'<small>'+esc(t(fav?'Sur cet appareil : ce club passe en tête de la journée. Appuie à nouveau pour ne plus le suivre.':'Sur cet appareil, sans compte : ton club passe en tête de la journée.'))+'</small></div>';
  const rows=standings(m),i=rows.findIndex(r=>r.team===code);
  let rank='';
  if(i>=0){const lo=Math.max(0,Math.min(i-1,rows.length-3)),near=rows.slice(lo,lo+3);
@@ -1475,7 +1451,7 @@ function applyLang(){
  $('login-title').textContent=pick(SLOGAN_PRO);$('login-intro').textContent=pick({fr:'Connectez-vous pour préparer vos matchs : scouting, coaching, impact collectif et modèles.',ar:'سجّلوا الدخول لتحضير مبارياتكم: تحليل المنافس والتدريب والتأثير الجماعي والنماذج.',en:'Sign in to prepare your games: scouting, coaching, team impact and models.'});
  document.querySelectorAll('.admin-link').forEach(a=>{a.textContent=t('Administration')});
  document.querySelectorAll('[data-lang]').forEach(b=>{const on=b.dataset.lang===lang;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)});
- $('footer-text').textContent=FOOTER[lang]+' ';$('method-link').textContent=t('Méthode');$('privacy-link').textContent=t('Confidentialité');$('report-error').textContent=pick({fr:'Signaler une erreur',ar:'الإبلاغ عن خطأ',en:'Report an error'});
+ $('footer-text').textContent=FOOTER[lang]+' ';$('method-link').textContent=t('Méthode');$('privacy-link').textContent=t('Confidentialité');$('players-link').textContent=pick({fr:'Tous les joueurs',ar:'كل اللاعبين',en:'All players'});$('players-link').href=playersPath(lang);$('table-link').textContent=pick({fr:'Page du classement',ar:'صفحة الترتيب',en:'Standings page'});$('table-link').href=tablePath(lang);$('report-error').textContent=pick({fr:'Signaler une erreur',ar:'الإبلاغ عن خطأ',en:'Report an error'});
  $('login-back').textContent=t('Retour aux stats publiques');$('login-submit').textContent=t('Se connecter');$('password-label').textContent=t('Mot de passe');$('email-label').textContent=t('E-mail du compte');$('login-hint').textContent=t('Compte club, recruteur ou média : e-mail et mot de passe. Accès pro partagé : mot de passe seul.');
  document.querySelector('.skip').textContent=t('Aller au contenu');
  const NAV={home:'Journée',game:'Matchs',fans:'Fans',standings:'Classement',more:'Plus'};document.querySelectorAll('#bottom-nav [data-nav]').forEach(b=>{b.querySelector('span').textContent=t(NAV[b.dataset.nav])});$('bottom-nav').setAttribute('aria-label',t('Navigation mobile'));

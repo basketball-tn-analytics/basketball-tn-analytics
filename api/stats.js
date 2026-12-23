@@ -34,3 +34,4 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({access: a.level, ...(a.level === 'admin' ? {adminPasswordSet: Boolean(process.env.ADMIN_PASSWORD)} : {}), ...(a.account ? {account: {...a.account.org, role: a.account.role, perf: a.account.perf, email: a.account.email}} : {}), ...data});
   } catch (e) { console.error(e.message); return res.status(502).json({error: 'Lecture Supabase indisponible'}); }
 };
+module.exports.load = load;

@@ -136,7 +136,7 @@ const server = http.createServer(async (req, res) => {
   const rw = PAGE_ROUTES.map(([re, dest]) => { const m = re.exec(req.url.split(/[?#]/)[0]); return m && dest.replace(':slug', m[1]); }).find(Boolean);
   if (rw) {
     const q = Object.fromEntries(new URL(rw, 'http://local').searchParams);
-    return pagesLib.handle(q, {load: pagesApi.load(fanStore), ui: pagesApi.ui}).then(([status, type, body, location]) => { res.writeHead(status, {...security, 'content-type': type, ...(location ? {location} : {})}); res.end(body); })
+    return pagesLib.handle(q, {load: pagesApi.load(fanStore), loadLeague: pagesApi.loadLeague(fanStore, async () => data), ui: pagesApi.ui}).then(([status, type, body, location]) => { res.writeHead(status, {...security, 'content-type': type, ...(location ? {location} : {})}); res.end(body); })
       .catch(e => { res.writeHead(500); res.end(e.stack); });
   }
   if (req.url.startsWith('/api/profiles')) {

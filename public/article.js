@@ -1,4 +1,4 @@
-// Page d'article rendue par le serveur : partage, choix de langue gardé pour le reste du site, mesure d'audience.
+// Page rendue par le serveur (article, joueur, club, classement) : partage, choix de langue gardé pour le reste du site, mesure d'audience.
 // La page se lit entièrement sans ce fichier.
 import {loadAnalytics, trackView} from './ads.js';
 
@@ -18,5 +18,6 @@ if (share) {
   });
 }
 
-trackView('news', document.querySelector('[data-slug]')?.dataset.slug ?? '');
+const view = document.querySelector('[data-view]')?.dataset.view;
+if (view) trackView('page', view); else trackView('news', document.querySelector('[data-slug]')?.dataset.slug ?? '');
 fetch('/api/site').then(r => r.ok ? r.json() : null).then(loadAnalytics).catch(() => {});
