@@ -94,7 +94,9 @@ async function results(store, q, now = Date.now()) {
       result: m ? {match_id: m.id, home_score: m.home_score, away_score: m.away_score} : null};
   }).sort((a, b) => String(a.tipoff_at).localeCompare(String(b.tipoff_at)));
   const rank = board => [...board].map(([k, s]) => ({code: fanCode(k), ...who.get(k), ...s})).sort((a, b) => b.points - a.points || b.correct - a.correct || a.played - b.played || a.code.localeCompare(b.code)).slice(0, 20);
-  const leaderboard = rank(scores), lastRound = Math.max(...roundScores.keys());
+  const leaderboard = rank(scores), lastDate = r => rounds.find(x => x.round_no === r)?.last_date ?? '';
+  // Dernière journée jouée, par date : play-offs et play-out se jouent en parallèle.
+  const lastRound = [...roundScores.keys()].sort((a, b) => lastDate(b).localeCompare(lastDate(a)) || a - b)[0];
   return {status: 'ok', season, now: new Date(now).toISOString(), rules: {vote_days: VOTE_DAYS, team_size: TEAM_SIZE, points: POINTS},
     rounds: rounds.map(r => {
       const ts = teamBy.get(r.round_no) ?? [];

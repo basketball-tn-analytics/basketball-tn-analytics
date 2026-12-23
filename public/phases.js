@@ -31,6 +31,7 @@ const PHASES = {
   playout: ['Play-out', 30],
   play_out: ['Play-out', 30],
   playouts: ['Play-out', 30],
+  play_outs: ['Play-out', 30],
   playdown: ['Play-down', 31],
   play_down: ['Play-down', 31],
   relegation: ['Maintien / relégation', 32],
@@ -46,12 +47,24 @@ export function phaseLabel(code) {
   return PHASES[normalizePhase(code)]?.[0] ?? String(code);
 }
 
-// Numéro d'une journée à l'intérieur des play-offs (la FTBB les numérote de 1 à 10, la base continue après la phase
-// régulière) : 23 -> 1 si les play-offs commencent à la journée 23. null hors play-offs.
-const PLAYOFF_CODES = new Set(['playoffs', 'playoff', 'play_off', 'play_offs']);
-export function playoffRound(rounds, season, round) {
-  const po = (rounds ?? []).filter(r => r.season_code === season && PLAYOFF_CODES.has(normalizePhase(r.phase))).map(r => Number(r.round_no));
-  return po.includes(Number(round)) ? Number(round) - Math.min(...po) + 1 : null;
+// Numéro d'une journée à l'intérieur des play-offs ou des play-outs (la FTBB les numérote de 1 à 10, la base continue
+// après la phase régulière) : 23 -> 1 si les play-offs commencent à la journée 23. null hors de la phase.
+const PLAYOFF_CODES = new Set(['playoffs', 'playoff', 'play_off', 'play_offs']), PLAYOUT_CODES = new Set(['playout', 'playouts', 'play_out', 'play_outs']);
+const within = codes => (rounds, season, round) => {
+  const rs = (rounds ?? []).filter(r => r.season_code === season && codes.has(normalizePhase(r.phase))).map(r => Number(r.round_no));
+  return rs.includes(Number(round)) ? Number(round) - Math.min(...rs) + 1 : null;
+};
+export const playoffRound = within(PLAYOFF_CODES), playoutRound = within(PLAYOUT_CODES);
+
+// Dernière journée jouée parmi games [{round_no, played_on}]. Play-offs et play-outs avancent en parallèle : entre les deux,
+// la plus récente par date gagne, les play-offs en cas d'égalité ou de date inconnue. Ailleurs, le plus grand numéro
+// (un match en retard ne fait pas reculer la journée).
+export function latestRound(rounds, season, games) {
+  const out = new Set(games.filter(g => playoutRound(rounds, season, g.round_no)).map(g => g.round_no)), all = games.map(g => g.round_no).filter(Number.isFinite);
+  const top = rs => rs.length ? Math.max(...rs) : null, a = top(all.filter(r => !out.has(r))), b = top(all.filter(r => out.has(r)));
+  if (a == null || b == null) return a ?? b;
+  const date = r => games.filter(g => g.round_no === r).map(g => String(g.played_on ?? '')).sort().at(-1);
+  return date(b) > date(a) ? b : a;
 }
 
 export function isKnownPhase(code) {

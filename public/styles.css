@@ -798,7 +798,7 @@ body.is-public .heading-actions{display:none}
 .po-cal{margin:0 0 14px}.po-cal summary{cursor:pointer;min-height:var(--tap);display:list-item;align-content:center;font-family:var(--display);font-weight:800;font-size:var(--fs-xl);color:var(--ink)}
 .po-cal ol,.po-cal ul{list-style:none;margin:0;padding:0}.po-cal ol>li{display:grid;grid-template-columns:44px 110px 1fr;gap:4px 10px;align-items:center;padding:4px 8px;border-top:1px solid var(--border)}.po-cal ol>li.on{background:var(--gold-soft)}
 .po-cal ol>li>button{min-height:var(--tap);font-weight:800}.po-day{color:var(--muted);font-size:var(--fs-sm)}
-.po-cal ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.po-cal ul li{display:grid;grid-template-columns:22px 34px auto 34px 22px;gap:6px;justify-content:center;align-items:center;text-align:center}
+.po-cal ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.po-cal ul li{display:grid;grid-template-columns:22px 40px auto 40px 22px;gap:6px;justify-content:center;align-items:center;text-align:center}
 .fx-tbc{display:flex;gap:8px;align-items:center;min-height:var(--tap)}
 @media (max-width:760px){.po-cal ol>li{grid-template-columns:44px 1fr;padding:6px 4px}.po-cal ul{grid-column:1/-1;grid-template-columns:1fr;gap:4px;padding-bottom:6px}}
 /* Pages des joueurs, des clubs et du classement rendues par le serveur (api/_lib/leaguepages.js) */

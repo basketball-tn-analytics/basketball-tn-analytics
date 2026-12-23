@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
-import {phaseLabel, comparePhases, isKnownPhase, normalizePhase, playoffRound} from '../public/phases.js';
+import {phaseLabel, comparePhases, isKnownPhase, normalizePhase, playoffRound, playoutRound, latestRound} from '../public/phases.js';
 import {mockData} from './mock-data.mjs';
 import * as idn from '../pipeline/identity.mjs';
 import {coverage, reportUrl, methodScreen} from '../public/method.js';
@@ -1211,6 +1211,13 @@ test('langues : modèles de l’interface complets et textes construits traduits
   // Numérotation propre aux play-offs.
   { const rs = [{season_code: S, round_no: 22, phase: 'retour'}, {season_code: S, round_no: 23, phase: 'playoffs'}, {season_code: S, round_no: 32, phase: 'Play-offs'}];
     assert.deepEqual([22, 23, 32, 33].map(r => playoffRound(rs, S, r)), [null, 1, 10, null]);
+    // Play-out en parallèle : numérotation à part, dernière journée choisie par date, play-offs en cas d'égalité.
+    const rp = [...rs, ...[33, 34, 42].map(n => ({season_code: S, round_no: n, phase: 'playout'}))], G = (round_no, played_on) => ({round_no, played_on});
+    assert.deepEqual([23, 33, 42].map(r => playoutRound(rp, S, r)), [null, 1, 10]); assert.equal(playoffRound(rp, S, 33), null);
+    assert.equal(latestRound(rp, S, [G(22, '2026-12-26'), G(23, '2027-01-02'), G(33, '2027-01-02')]), 23);
+    assert.equal(latestRound(rp, S, [G(23, '2027-01-02'), G(33, '2027-01-02'), G(34, '2027-01-05')]), 34);
+    assert.equal(latestRound(rp, S, [G(33, '2027-01-02'), G(22, '2026-12-26')]), 33);
+    assert.equal(latestRound(rp, S, [G(20, '2026-12-20'), G(17, '2026-12-22')]), 20, 'match en retard'); assert.equal(latestRound(rp, S, []), null);
     assert.equal(playoffRound(rs, '2025-2026', 23), null); assert.equal(playoffRound(undefined, S, 23), null); }
   const rev = md.matchdayCards({...base, fixtures: [F('r1', 10, 'BBB', 'AAA', '2026-12-14T15:00:00Z')]});
   const rc = rev.cards.find(c => c.match_id === 1);

@@ -7,7 +7,7 @@ import {preview} from './insights.js';
 import {logoImg, teamLogo} from './profiles.js';
 import {CLUB_COLORS} from './visual.js';
 import {shareCard} from './share.js';
-import {playoffRound} from './phases.js';
+import {playoffRound, playoutRound, latestRound} from './phases.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const tr = (fr, ar, en) => L({fr, ar, en});
@@ -17,7 +17,7 @@ const when = iso => new Date(iso).toLocaleString(locale(), {timeZone: TZ, weekda
 const whenOf = f => f.time_tbc ? new Date(f.tipoff_at).toLocaleDateString(locale(), {timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short'}) + ' · ' + tr('heure à confirmer', 'التوقيت يُحدَّد لاحقًا', 'time TBC') : when(f.tipoff_at);
 // Nom d'une journée : « Journée 12 », ou « Play-offs, journée 1 » (saison et phases posées par fansScreen).
 let scope = {rounds: [], season: ''};
-const roundTitle = r => { const p = playoffRound(scope.rounds, scope.season, r); return p ? tr('Play-offs, journée', 'الأدوار النهائية، الجولة', 'Playoffs, round') + ' ' + p : tr('Journée', 'الجولة', 'Round') + ' ' + r; };
+const roundTitle = r => { const p = playoffRound(scope.rounds, scope.season, r), o = playoutRound(scope.rounds, scope.season, r); return o ? tr('Play-out, journée', 'البلاي أوت، الجولة', 'Play-out, round') + ' ' + o : p ? tr('Play-offs, journée', 'الأدوار النهائية، الجولة', 'Playoffs, round') + ' ' + p : tr('Journée', 'الجولة', 'Round') + ' ' + r; };
 const day = iso => new Date(iso).toLocaleDateString(locale(), {timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long'});
 const pct = (n, d) => d ? Math.round(100 * n / d) : 0;
 const num = (v, d = 1) => v == null || !Number.isFinite(v) ? '—' : v.toLocaleString(locale(), {maximumFractionDigits: d, minimumFractionDigits: d});
@@ -212,7 +212,8 @@ const formDots = s => '<span class="fan-form-dots">' + (s?.form ?? []).slice(-5)
 
 // Journées proposées dans le filtre : celles de la saison qui ont au moins un box score validé, la plus récente d'abord.
 export function fanRounds(data, season) {
-  return [...new Set(data.matches.filter(m => m.season_code === season && m.verified).map(m => m.round_no))].sort((a, b) => b - a);
+  const ms = data.matches.filter(m => m.season_code === season && m.verified), last = latestRound(data.rounds, season, ms);
+  return [...new Set(ms.map(m => m.round_no))].sort((a, b) => (b === last) - (a === last) || b - a);
 }
 
 // ---- Gamification : XP, niveaux et badges, calculés à partir des votes de l'appareil ----
@@ -493,11 +494,12 @@ export function fansScreen(data, season, roundNo, access, wanted) {
   const skew = raw.now ? Date.parse(raw.now) - (rc.at ??= Date.now()) : 0; clock = () => Date.now() + skew;
   // Un match qui vient de commencer ferme ses pronostics sans attendre le prochain chargement.
   const res = {...raw, fixtures: raw.fixtures.map(f => ({...f, open: f.open && Date.parse(f.tipoff_at) > clock()}))};
-  const round = res.rounds.find(r => r.round_no === Number(roundNo)) ?? res.rounds.at(-1);
+  const round = res.rounds.find(r => r.round_no === Number(roundNo)) ?? res.rounds.find(r => r.round_no === latestRound(data.rounds, season, res.rounds.map(x => ({round_no: x.round_no, played_on: x.last_date}))));
   const games = round ? data.matches.filter(m => m.season_code === season && m.round_no === round.round_no) : [];
   const open = res.fixtures.filter(f => !f.result && f.open), next = open[0];
-  // À faire : la prochaine journée seulement (le calendrier des play-offs est connu deux mois à l'avance).
-  const soon = open.filter(f => f.round_no === next.round_no);
+  // À faire : la prochaine journée seulement (calendrier connu deux mois à l'avance), avec celle de l'autre tableau
+  // (play-offs ou play-out) si elle se joue le même jour ou le lendemain.
+  const soon = open.filter(f => f.round_no === next.round_no || Date.parse(f.tipoff_at) - Date.parse(next.tipoff_at) < 36 * 3600000);
   const rank = own ? res.leaderboard.findIndex(l => l.code === own.code) : -1, pr = own ? fanProfile(my, res, data.matches) : null;
   const status = round ? (round.open ? `<span class="fan-chip open">● ${tr('Votes ouverts jusqu’au', 'التصويت مفتوح حتى', 'Voting open until')} ${esc(day(new Date(Date.parse(round.closes_at) - 1).toISOString()))}</span>` : `<span class="fan-chip">${tr('Votes clos', 'التصويت مغلق', 'Voting closed')}</span>`) : '';
   const votable = round?.open ? round.matches.filter(m => m.votable) : [];
