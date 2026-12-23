@@ -17,6 +17,7 @@ export const KINDS = {
   bilan: {fr: 'Bilan de journée', ar: 'حصيلة الجولة', en: 'Matchday review'},
   'avant-match': {fr: 'Avant-match', ar: 'ما قبل المباراة', en: 'Preview'},
   actualite: {fr: 'Actualité', ar: 'خبر', en: 'News'},
+  international: {fr: 'International', ar: 'دولي', en: 'International'},
   interview: {fr: 'Interview', ar: 'حوار', en: 'Interview'},
   portrait: {fr: 'Portrait', ar: 'بورتريه', en: 'Profile'},
 };
@@ -28,7 +29,7 @@ export const ORIGIN = {
 };
 export const W = {
   title: {fr: 'Actualités', ar: 'الأخبار', en: 'News'},
-  intro: {fr: 'Analyses de matchs, avant-matchs et actualités du championnat. Chaque article indique son auteur, ses sources et s’il s’appuie sur les feuilles de match.', ar: 'تحليلات المباريات وما قبلها وأخبار البطولة. يذكر كل مقال كاتبه ومصادره وما إذا كان يعتمد على أوراق المباريات.', en: 'Game analyses, previews and league news. Every article shows its author, its sources and whether it is based on the box scores.'},
+  intro: {fr: 'Analyses de matchs, avant-matchs et actualités du championnat, avec l’essentiel du basket international. Chaque article indique son auteur, ses sources et s’il s’appuie sur les feuilles de match.', ar: 'تحليلات المباريات وما قبلها وأخبار البطولة، مع أهم أخبار كرة السلة العالمية. يذكر كل مقال كاتبه ومصادره وما إذا كان يعتمد على أوراق المباريات.', en: 'Game analyses, previews and league news, plus the essentials of international basketball. Every article shows its author, its sources and whether it is based on the box scores.'},
   all: {fr: 'Tout', ar: 'الكل', en: 'All'},
   loading: {fr: 'Chargement des articles…', ar: 'جارٍ تحميل المقالات…', en: 'Loading articles…'},
   error: {fr: 'Articles indisponibles pour le moment.', ar: 'المقالات غير متاحة حاليًا.', en: 'Articles are unavailable right now.'},

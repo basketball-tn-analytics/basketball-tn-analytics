@@ -1615,6 +1615,9 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.match((await get({page: 'article', slug: 'article-un', lang: 'ar'}))[2], /<html lang="ar" dir="rtl">/);
   assert.deepEqual([(await get({page: 'article', slug: 'article-un', lang: 'en'}))[0], (await get({page: 'article', slug: 'article-un', lang: 'en'}))[3]], [302, '/article/article-un'], 'traduction absente : page française');
   for (const slug of ['brouillon-secret', 'inconnu', '../x', '"><script>', undefined]) assert.equal((await get({page: 'article', slug}))[0], 404, String(slug));
+  store.tables.news_articles.push({...row, slug: 'article-monde', kind: 'international', title_fr: 'Monde', body_fr: 'Texte'});
+  assert.ok((await get({page: 'llms'}))[2].split('## International')[1].includes('/article/article-monde') && (await get({page: 'article', slug: 'article-monde'}))[2].includes('k-international">International<'));
+  store.tables.news_articles.pop();
   for (const page of ['sitemap', 'llms', 'articles']) { const [s, , out] = await get({page}); assert.equal(s, 200); assert.ok(out.includes('/article/article-un') && !out.includes('secret'), page); }
   assert.equal((await get({page: 'sitemap'}))[2].split('<url>').length, 7, 'accueil, trois listes et deux langues d’article');
   n++;

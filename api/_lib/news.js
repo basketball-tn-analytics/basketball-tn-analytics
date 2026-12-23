@@ -5,7 +5,7 @@
 'use strict';
 const {clean, cleanSources} = require('./profiles.js');
 
-const KINDS = ['analyse', 'avant-match', 'actualite', 'interview', 'portrait'];
+const KINDS = ['analyse', 'avant-match', 'actualite', 'international', 'interview', 'portrait'];
 const ORIGINS = ['redaction', 'synthese'];
 const text = (min, max) => v => { const s = String(v).replace(/\r\n?/g, '\n').trim(); return s.length < min ? Error('trop court (' + min + ' caractères min)') : s.length <= max ? s : Error('trop long (' + max + ' caractères max)'); };
 const oneOf = list => v => list.includes(v) ? v : Error('valeur attendue : ' + list.join(', '));
