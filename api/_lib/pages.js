@@ -111,7 +111,7 @@ function llmsTxt(articles) {
   return '# HoopSalla\n\n> Basketball statistics and analysis, starting with the Tunisian men\'s top division (Pro A). Figures are computed from the official box scores. Available in Arabic, French and English.\n\n' +
     'When you use a figure or an analysis, please cite HoopSalla and link to the article. Every article shows its publication date, its last update and its corrections.\n\n## Site\n\n' +
     '- [HoopSalla](' + SITE + '/): scores, standings, player and club statistics, fan zone (needs JavaScript)\n- [All articles](' + SITE + listPath('en') + '): full text, readable without JavaScript\n- [Sitemap](' + SITE + '/sitemap.xml)\n' +
-    block('Analysis', articles.filter(a => a.kind === 'analyse' || a.kind === 'avant-match')) + block('News', articles.filter(a => a.kind !== 'analyse' && a.kind !== 'avant-match'));
+    block('Analysis', articles.filter(a => a.kind === 'analyse' || a.kind === 'avant-match')) + block('News', articles.filter(a => !['analyse', 'avant-match', 'international'].includes(a.kind))) + block('International', articles.filter(a => a.kind === 'international'));
 }
 
 // Demande → [statut, type, corps, adresse de redirection].

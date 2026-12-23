@@ -15,6 +15,8 @@ Onglet public « Actualités » (`public/news.js`), page de rédaction `/redacti
 - Le site ne cite pas de source externe de résultats dans les articles ; les chiffres viennent des feuilles de match validées.
 - Mode « scores masqués » : les titres et le contenu des analyses liées à un match sont cachés tant que le lecteur ne choisit pas de les afficher.
 
+- Type `international` : l'essentiel hors championnat (Coupe du monde 2027 au Qatar et ses qualifications, NBA si l'information est majeure, EuroLeague de temps en temps). Le championnat reste la priorité.
+
 ## Mise en forme
 
 Sous-ensemble de Markdown, tout le reste est échappé : `## Titre`, `### Sous-titre`, listes `-` ou `1.`, citations `>`, `**gras**`, `*italique*`, `[lien](https://…)`.

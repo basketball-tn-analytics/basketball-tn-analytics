@@ -5,7 +5,7 @@ import {adminLogin, adminLogout} from './admin-session.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const KINDS = [['analyse', 'Analyse de match'], ['avant-match', 'Avant-match'], ['actualite', 'Actualité'], ['interview', 'Interview'], ['portrait', 'Portrait']];
+const KINDS = [['analyse', 'Analyse de match'], ['avant-match', 'Avant-match'], ['actualite', 'Actualité'], ['international', 'International'], ['interview', 'Interview'], ['portrait', 'Portrait']];
 const ORIGINS = [['redaction', 'Rédaction (texte écrit par une personne)'], ['synthese', 'Synthèse des feuilles de match, relue']];
 const LANGS = [['fr', 'Français (obligatoire)'], ['ar', 'Arabe'], ['en', 'Anglais']];
 
