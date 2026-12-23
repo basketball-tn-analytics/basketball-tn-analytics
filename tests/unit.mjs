@@ -1595,4 +1595,29 @@ test('langues : modèles de l’interface complets et textes construits traduits
   _reset(); n++;
 }
 
+// Pages rendues par le serveur : article par langue, plan du site et llms.txt, sans brouillon ni HTML saisi.
+{
+  const {handle} = require('../api/_lib/pages.js'), {load, ui} = require('../api/pages.js');
+  const store = memoryStore({matches: [], playerStats: [], teams: []});
+  const row = {status: 'published', kind: 'analyse', origin: 'redaction', author: 'Rédaction', team_codes: ['CA'], sources: ['https://exemple.org/s', 'javascript:alert(1)'], cover_url: 'https://exemple.org/c.png', cover_rights_ok: false, published_at: '2026-12-02T10:00:00.000Z', updated_at: '2026-12-03T10:00:00.000Z'};
+  store.tables.news_articles = [
+    {...row, slug: 'article-un', title_fr: 'Titre </script><b>', summary_fr: 'Chapeau "un"', body_fr: '## Partie\n\nTexte **fort** <img src=x>', title_ar: 'عنوان', body_ar: 'نص المقال', title_en: 'Title only'},
+    {...row, slug: 'brouillon-secret', status: 'draft', title_fr: 'Brouillon secret', body_fr: 'Texte secret'}];
+  store.tables.team_profiles = [{team_code: 'CA', full_name: 'Club fictif', logo_url: 'https://exemple.org/ca.png', logo_rights_ok: false}];
+  const get = q => handle(q, {load: load(store), ui});
+  const [st, type, html] = await get({page: 'article', slug: 'article-un'});
+  assert.equal(st, 200); assert.match(type, /^text\/html/);
+  assert.ok(html.includes('<link rel="canonical" href="https://www.hoopsalla.xyz/article/article-un">') && html.includes('hreflang="ar" href="https://www.hoopsalla.xyz/ar/article/article-un"') && !html.includes('hreflang="en"'));
+  assert.ok(html.includes('<h3>Partie</h3>') && html.includes('<strong>fort</strong>') && !html.includes('<img src=x>') && !html.includes('</script><b>') && !html.includes('javascript:'));
+  assert.ok(!html.includes('exemple.org/c.png') && !html.includes('exemple.org/ca.png'), 'images sans droits vérifiés absentes');
+  const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)[1])['@graph'][0];
+  assert.deepEqual([ld.headline, ld.author.name, ld.dateModified, ld.about[1].name], ['Titre </script><b>', 'HoopSalla', '2026-12-03T10:00:00.000Z', 'Club fictif']);
+  assert.match((await get({page: 'article', slug: 'article-un', lang: 'ar'}))[2], /<html lang="ar" dir="rtl">/);
+  assert.deepEqual([(await get({page: 'article', slug: 'article-un', lang: 'en'}))[0], (await get({page: 'article', slug: 'article-un', lang: 'en'}))[3]], [302, '/article/article-un'], 'traduction absente : page française');
+  for (const slug of ['brouillon-secret', 'inconnu', '../x', '"><script>', undefined]) assert.equal((await get({page: 'article', slug}))[0], 404, String(slug));
+  for (const page of ['sitemap', 'llms', 'articles']) { const [s, , out] = await get({page}); assert.equal(s, 200); assert.ok(out.includes('/article/article-un') && !out.includes('secret'), page); }
+  assert.equal((await get({page: 'sitemap'}))[2].split('<url>').length, 7, 'accueil, trois listes et deux langues d’article');
+  n++;
+}
+
 console.log(`${n} tests unitaires OK`);

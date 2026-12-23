@@ -5,6 +5,9 @@
   "functions": {
     "api/identity-review.js": {
       "includeFiles": "pipeline/identity.mjs"
+    },
+    "api/pages.js": {
+      "includeFiles": "public/*.js"
     }
   },
   "rewrites": [
@@ -15,6 +18,38 @@
     {
       "source": "/admin",
       "destination": "/administration.html"
+    },
+    {
+      "source": "/article/:slug",
+      "destination": "/api/pages?page=article&slug=:slug"
+    },
+    {
+      "source": "/ar/article/:slug",
+      "destination": "/api/pages?page=article&slug=:slug&lang=ar"
+    },
+    {
+      "source": "/en/article/:slug",
+      "destination": "/api/pages?page=article&slug=:slug&lang=en"
+    },
+    {
+      "source": "/articles",
+      "destination": "/api/pages?page=articles"
+    },
+    {
+      "source": "/ar/articles",
+      "destination": "/api/pages?page=articles&lang=ar"
+    },
+    {
+      "source": "/en/articles",
+      "destination": "/api/pages?page=articles&lang=en"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/pages?page=sitemap"
+    },
+    {
+      "source": "/llms.txt",
+      "destination": "/api/pages?page=llms"
     }
   ],
   "headers": [

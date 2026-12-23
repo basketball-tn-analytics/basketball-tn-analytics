@@ -20,13 +20,13 @@ export const KINDS = {
   interview: {fr: 'Interview', ar: 'حوار', en: 'Interview'},
   portrait: {fr: 'Portrait', ar: 'بورتريه', en: 'Profile'},
 };
-const ORIGIN = {
+export const ORIGIN = {
   redaction: {fr: 'Article de la rédaction', ar: 'مقال من هيئة التحرير', en: 'Editorial article'},
   synthese: {fr: 'Synthèse des feuilles de match, relue par la rédaction', ar: 'ملخّص من أوراق المباريات، راجعته هيئة التحرير', en: 'Box-score synthesis, reviewed by the editors'},
   auto: {fr: 'Synthèse automatique des statistiques', ar: 'ملخّص آلي للإحصائيات', en: 'Automatic stats synthesis'},
   feuille: {fr: 'Analyse chiffrée établie à partir de la feuille de match officielle', ar: 'تحليل بالأرقام انطلاقًا من ورقة المباراة الرسمية', en: 'Numbers-based analysis built from the official box score'},
 };
-const W = {
+export const W = {
   title: {fr: 'Actualités', ar: 'الأخبار', en: 'News'},
   intro: {fr: 'Analyses de matchs, avant-matchs et actualités du championnat. Chaque article indique son auteur, ses sources et s’il s’appuie sur les feuilles de match.', ar: 'تحليلات المباريات وما قبلها وأخبار البطولة. يذكر كل مقال كاتبه ومصادره وما إذا كان يعتمد على أوراق المباريات.', en: 'Game analyses, previews and league news. Every article shows its author, its sources and whether it is based on the box scores.'},
   all: {fr: 'Tout', ar: 'الكل', en: 'All'},
@@ -62,6 +62,13 @@ const W = {
   more: {fr: 'Voir plus d’articles', ar: 'عرض مقالات أخرى', en: 'Show more articles'},
 };
 const w = k => L(W[k]);
+// Adresse propre d'un article publié (page rendue par api/pages.js, lisible par Google et les assistants d'IA).
+// Analyses générées et brouillons n'ont pas de page : lien vers l'application.
+export function articleUrl(a, l = lang) {
+  if (!a?.slug || a.generated || a.auto || a.status !== 'published') return '/#tab=news&article=' + encodeURIComponent(a?.slug ?? '');
+  const own = l !== 'fr' && ['title', 'body'].every(f => String(a[f + '_' + l] ?? '').trim());
+  return (own ? '/' + l : '') + '/article/' + encodeURIComponent(a.slug);
+}
 
 let limit = 13;
 let cache = null, ctx = {rerender: () => {}, getAuth: () => ''};
@@ -167,7 +174,7 @@ function card(a, o, big = false) {
   return '<article class="nw-card' + (big ? ' big' : '') + (a.status === 'draft' ? ' draft' : '') + '">' +
     (cover ? '<img class="nw-cover" src="' + esc(cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + top +
     '<div class="nw-meta"><span class="nw-kind k-' + esc(a.kind) + '">' + esc(kindLabel(a.kind)) + '</span>' + (top ? '' : teamsLine(a, o, 4)) + spark + (a.status === 'draft' ? '<span class="nw-draft">' + esc(L({fr: 'Brouillon', ar: 'مسودة', en: 'Draft'})) + '</span>' : '') + '</div>' +
-    '<h3 data-no-tr' + (hide ? '' : ' lang="' + tl + '" dir="' + (tl === 'ar' ? 'rtl' : 'auto') + '"') + '><button type="button" class="nw-open" data-article="' + esc(a.slug) + '">' + esc(shown) + '</button></h3>' +
+    '<h3 data-no-tr' + (hide ? '' : ' lang="' + tl + '" dir="' + (tl === 'ar' ? 'rtl' : 'auto') + '"') + '><a class="nw-open" href="' + esc(articleUrl(a)) + '" data-article="' + esc(a.slug) + '">' + esc(shown) + '</a></h3>' +
     (!hide && summary && sl === tl ? '<p class="nw-sum" data-no-tr lang="' + sl + '" dir="' + (sl === 'ar' ? 'rtl' : 'auto') + '">' + esc(summary) + '</p>' : '') +
     '<p class="nw-by"><span>' + esc(day(a.published_at ?? a.updated_at)) + '</span>' + (a.author ? '<span>' + esc(w('by')) + ' <span data-no-tr>' + esc(a.author) + '</span></span>' : '') + (a.auto ? '' : '<span>' + esc(w('minutes').replace('#', readTime(a))) + '</span>') + '</p></article>';
 }
@@ -226,7 +233,7 @@ function articleView(o, c, list) {
     (lang !== 'fr' && !a.auto && (tl === 'fr' || bl === 'fr') ? '<p class="notice nw-fallback">' + esc(w('fallback')) + '</p>' : '') +
     '<div class="nw-body" data-no-tr lang="' + bl + '" dir="' + dirOf(bl) + '">' + (a.auto ? (a.html ?? '') : renderBody(body, bl, {crest: o.crest, logo: o.logo, teams: a.team_codes})) + '</div>' +
     (srcs.length ? '<div class="nw-sources"><h3>' + esc(w('sources')) + '</h3><ul>' + srcs.map(u => '<li><a href="' + esc(u) + '" rel="noopener nofollow" target="_blank">' + esc(host(u)) + '</a></li>').join('') + '</ul></div>' : '') +
-    '<div class="share-row"><button type="button" class="secondary" data-copy-article="' + esc(a.slug) + '">' + esc(w('copy')) + '</button></div>' +
+    '<div class="share-row"><button type="button" class="secondary" data-copy-article="' + esc(articleUrl(a)) + '">' + esc(w('copy')) + '</button></div>' +
     '</article>' + (related.length ? '<section class="panel"><h2>' + esc(w('related')) + '</h2><div class="nw-grid">' + related.map(x => card(x, o)).join('') + '</div></section>' : '');
 }
 
@@ -249,7 +256,7 @@ export function newsClick(e, o) {
   if (r) { revealed.add(r.dataset.revealArticle); return true; }
   const cp = e.target.closest('[data-copy-article]');
   if (cp) {
-    const url = location.origin + location.pathname + '#tab=news&article=' + encodeURIComponent(cp.dataset.copyArticle);
+    const url = location.origin + cp.dataset.copyArticle;
     const done = () => { cp.textContent = w('copied'); setTimeout(() => { if (cp.isConnected) cp.textContent = w('copy'); }, 2000); };
     if (navigator.share && matchMedia('(pointer:coarse)').matches) navigator.share({url}).catch(() => {});
     else navigator.clipboard?.writeText(url).then(done, () => {});

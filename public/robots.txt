@@ -1,0 +1,5 @@
+# Moteurs de recherche et assistants d'IA (ChatGPT, Perplexity, Claude, Gemini, Copilot) : contenu public ouvert à tous.
+User-agent: *
+Allow: /
+
+Sitemap: https://www.hoopsalla.xyz/sitemap.xml
