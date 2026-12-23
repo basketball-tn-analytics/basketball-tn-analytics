@@ -46,6 +46,14 @@ export function phaseLabel(code) {
   return PHASES[normalizePhase(code)]?.[0] ?? String(code);
 }
 
+// Numéro d'une journée à l'intérieur des play-offs (la FTBB les numérote de 1 à 10, la base continue après la phase
+// régulière) : 23 -> 1 si les play-offs commencent à la journée 23. null hors play-offs.
+const PLAYOFF_CODES = new Set(['playoffs', 'playoff', 'play_off', 'play_offs']);
+export function playoffRound(rounds, season, round) {
+  const po = (rounds ?? []).filter(r => r.season_code === season && PLAYOFF_CODES.has(normalizePhase(r.phase))).map(r => Number(r.round_no));
+  return po.includes(Number(round)) ? Number(round) - Math.min(...po) + 1 : null;
+}
+
 export function isKnownPhase(code) {
   return normalizePhase(code) in PHASES;
 }

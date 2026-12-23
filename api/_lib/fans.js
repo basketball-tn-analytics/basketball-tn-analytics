@@ -75,7 +75,7 @@ async function results(store, q, now = Date.now()) {
     seasonRounds(store, season, now),
     store.rows('fan_mvp_votes', {season_code: season}, 'match_id,player_id'),
     store.rows('fan_team_votes', {season_code: season}, 'round_no,player_ids'),
-    store.rows('fixtures', {season_code: season}, 'id,season_code,round_no,home_team,away_team,tipoff_at'),
+    store.rows('fixtures', {season_code: season}, 'id,season_code,round_no,home_team,away_team,tipoff_at,time_tbc'),
     store.rows('fan_predictions', {season_code: season}, 'fixture_id,fan_key,winner,margin'),
     profiles(store),
   ]);
@@ -88,7 +88,7 @@ async function results(store, q, now = Date.now()) {
     const ps = predBy.get(String(f.id)) ?? [], m = played.get([f.season_code, f.round_no, f.home_team, f.away_team].join('|'));
     const margins = ps.map(p => p.margin).filter(Number.isFinite);
     if (m) for (const p of ps) { const pts = scorePrediction(p, m.home_score, m.away_score); if (pts == null) continue; credit(scores, p.fan_key, pts); if (!roundScores.has(f.round_no)) roundScores.set(f.round_no, new Map()); credit(roundScores.get(f.round_no), p.fan_key, pts); }
-    return {id: f.id, round_no: f.round_no, home_team: f.home_team, away_team: f.away_team, tipoff_at: f.tipoff_at, open: now < Date.parse(f.tipoff_at) && !m,
+    return {id: f.id, round_no: f.round_no, home_team: f.home_team, away_team: f.away_team, tipoff_at: f.tipoff_at, time_tbc: !!f.time_tbc, open: now < Date.parse(f.tipoff_at) && !m,
       ballots: ps.length, tally: {home: ps.filter(p => p.winner === 'home').length, away: ps.filter(p => p.winner === 'away').length},
       margin_avg: margins.length ? margins.reduce((s, x) => s + x, 0) / margins.length : null,
       result: m ? {match_id: m.id, home_score: m.home_score, away_score: m.away_score} : null};
@@ -228,7 +228,7 @@ async function fixtureAdmin(store, level, b) {
   if (!Number.isFinite(t)) return bad('Date et heure invalides');
   const teams = new Set((await store.rows('teams', {}, 'code')).map(x => x.code));
   if (!teams.has(b.home_team) || !teams.has(b.away_team)) return bad('Équipe inconnue');
-  await store.upsert('fixtures', {season_code: b.season, round_no: round, home_team: b.home_team, away_team: b.away_team, tipoff_at: new Date(t).toISOString()}, 'season_code,round_no,home_team,away_team');
+  await store.upsert('fixtures', {season_code: b.season, round_no: round, home_team: b.home_team, away_team: b.away_team, tipoff_at: new Date(t).toISOString(), time_tbc: b.time_tbc === true}, 'season_code,round_no,home_team,away_team');
   return [200, {ok: true}];
 }
 

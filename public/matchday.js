@@ -6,6 +6,7 @@
 //   scheduled : affiche future (calendrier), pronostic possible si le serveur l'a ouvert ;
 //   pending   : heure dépassée sans score connu, pronostic fermé ; live: true dans les 2 h 30 qui suivent
 //               le coup d'envoi (match en cours : aucun score en direct, lien vers le diffuseur) ;
+//               une affiche dont l'heure est à confirmer (time_tbc) reste « scheduled » jusqu'à la fin de son jour ;
 //   external  : score relevé sur une source externe, sans feuille de match (aucun lien vers une fiche, aucun leader) ;
 //   final     : feuille importée, non validée (score seul, pas de performances individuelles) ;
 //   verified  : feuille validée (résumé, leaders, vote MVP selon la fenêtre du serveur).
@@ -17,6 +18,8 @@ const SCORED = new Set(['external', 'final', 'verified']);
 const finite = x => Number.isFinite(x);
 // Après l'heure du coup d'envoi, une affiche sans score est « en cours » pendant cette durée (match + marge).
 export const LIVE_MS = 150 * 60 * 1000;
+// Fin du jour d'une affiche à l'heure de Tunis (UTC+1 toute l'année).
+export const endOfDay = t => (Math.floor((t + 3600000) / 86400000) + 1) * 86400000 - 3600000;
 const ordered = g => [g.season_code, g.round_no, g.home_team, g.away_team].join('|');
 const unordered = g => [g.season_code, g.round_no, ...[g.home_team, g.away_team].sort()].join('|');
 
@@ -47,7 +50,7 @@ export function matchdayCards({season, phase = 'all', matches = [], rounds = [],
   const card = (g, extra) => {
     const ph = phases.get(season + ':' + g.round_no);
     return {season_code: season, round_no: g.round_no, phase: ph ?? null, phaseKnown: ph != null, home_team: g.home_team, away_team: g.away_team,
-      match_id: null, fixture_id: null, tipoff_at: null, played_on: null, home_score: null, away_score: null, verified: false,
+      match_id: null, fixture_id: null, tipoff_at: null, time_tbc: false, played_on: null, home_score: null, away_score: null, verified: false,
       source: null, predict: false, conflict: null, ...extra};
   };
 
@@ -65,7 +68,7 @@ export function matchdayCards({season, phase = 'all', matches = [], rounds = [],
     const k = unordered(f);
     if (seenFixture.has(k)) { conflicts.push({type: 'duplicate-fixture', fixture_id: f.id, round_no: f.round_no}); continue; }
     seenFixture.add(k);
-    const fx = {fixture_id: f.id ?? null, tipoff_at: f.tipoff_at ?? null};
+    const fx = {fixture_id: f.id ?? null, tipoff_at: f.tipoff_at ?? null, time_tbc: !!f.time_tbc};
     // 1. Lien explicite donné par le serveur, 2. même journée et même paire ordonnée.
     let m = f.result?.match_id != null ? byId.get(String(f.result.match_id)) : null;
     m ??= byOrdered.get(ordered(f));
@@ -84,9 +87,9 @@ export function matchdayCards({season, phase = 'all', matches = [], rounds = [],
       cards.push(fromExternal(e, {...fx, conflict: rv ? 'reversed' : null, ...(rv ? {fixture_id: null} : {})})); continue;
     }
     // 5. Affiche seule : future ou en attente de résultat. Le serveur décide de l'ouverture du pronostic.
-    const t = Date.parse(f.tipoff_at), future = finite(t) ? now < t : false;
+    const t = Date.parse(f.tipoff_at), before = finite(t) && now < t, future = before || (fx.time_tbc && finite(t) && now < endOfDay(t));
     const live = finite(t) && !future && now < t + LIVE_MS;
-    cards.push(card(f, {...fx, source: 'fixture', status: future ? 'scheduled' : 'pending', live, predict: future && f.open !== false && !f.result}));
+    cards.push(card(f, {...fx, source: 'fixture', status: future ? 'scheduled' : 'pending', live, predict: before && f.open !== false && !f.result}));
   }
   for (const m of ms) if (!used.has(m.id)) cards.push(fromMatch(m));
   for (const e of exts) if (!usedExt.has(e) && !byUnordered.has(unordered(e))) cards.push(fromExternal(e));
