@@ -1503,6 +1503,10 @@ test('langues : modèles de l’interface complets et textes construits traduits
     assert.ok(all.includes('Alpha Un') && all.includes('CCC 90-60 DDD') && all.includes('AAA 80-78 BBB'), l);
   }
   assert.equal(t.fr.title, 'Journée 7 : ' + roundHeadline(r).fr);
+  // Bilan détaillé (demande du 23/12/2026) : introduction, récit match par match, top 6.
+  assert.ok(t.fr.body.includes('## Match par match') && t.ar.body.includes('## مباراة بمباراة') && t.en.body.includes('## Game by game'));
+  for (const f of r.games) assert.ok(t.fr.body.includes('**' + f.home + ' – ' + f.away + '.**'), 'récit de ' + f.home);
+  assert.ok(!/absent|bless|forfait|غياب|injur/i.test(t.fr.body + t.ar.body + t.en.body), 'aucune mention d’absence');
   assert.ok(new Set([5, 6, 7, 8, 9, 10, 11, 12].map(n => roundHeadline({...r, round: n}).fr)).size >= 3, 'accroches variées selon la journée');
   assert.ok(t.fr.body.includes('154 points') && t.fr.body.includes('Bilan provisoire : 2 matchs analysés sur 3 joués dans la journée'));
   const html = roundCharts(r, {lang: 'en', color: () => '#123'});
