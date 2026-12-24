@@ -57,6 +57,19 @@ function listPage(articles, l, ui) {
 }
 const messagePage = (key, l) => shell({l, title: T[key][l], noindex: true, body: '<section class="panel"><h1>' + esc(T[key][l]) + '</h1><p><a href="' + listPath(l) + '">' + esc(T.list[l]) + '</a> · <a href="/">' + esc(T.open[l]) + '</a></p></section>'});
 
+// Invitation à une mini-ligue : un aperçu lisible dans une messagerie (nom de la ligue), puis l'Espace fans s'ouvre aussitôt.
+const inviteApp = (code, l) => '/?' + (l === 'ar' || l === 'en' ? 'lang=' + l + '&' : '') + 'via=ligue#tab=fans&fview=league&ligue=' + encodeURIComponent(code);
+const INVITE = {
+  title: {fr: n => 'Rejoins la ligue « ' + n + ' »', ar: n => 'انضم إلى دوري «' + n + '»', en: n => 'Join the “' + n + '” league'},
+  text: {fr: 'Pronostique les matchs de Pro A avec tes amis sur HoopSalla. Gratuit, sans compte.', ar: 'توقّع نتائج مباريات البطولة الوطنية أ مع أصدقائك على هوب سلة. مجانًا ودون حساب.', en: 'Predict Pro A games with your friends on HoopSalla. Free, no account needed.'},
+  go: {fr: 'Rejoindre la ligue', ar: 'انضم إلى الدوري', en: 'Join the league'},
+};
+function invitePage(i, l) {
+  const title = INVITE.title[l](i.name), text = INVITE.text[l], to = esc(inviteApp(i.code, l)), meta = (k, v) => '<meta property="og:' + k + '" content="' + esc(v) + '">';
+  return shell({l, title, description: text, noindex: true, head: '<meta http-equiv="refresh" content="0;url=' + to + '">' + meta('type', 'website') + meta('site_name', NAME) + meta('title', title) + meta('description', text) + meta('image', SITE + '/og-image.png') + meta('image:width', '1200') + meta('image:height', '630') + '<meta name="twitter:card" content="summary_large_image">',
+    body: '<section class="panel"><h1>' + esc(title) + '</h1><p>' + esc(text) + '</p><p><a class="btn-link" href="' + to + '">' + esc(INVITE.go[l]) + '</a></p></section>'});
+}
+
 // Plan du site : accueil, classement, clubs, joueurs, liste et articles publiés, avec leurs traductions.
 function sitemap(articles, league = []) {
   const entry = (paths, last) => Object.values(paths).map(p => '<url><loc>' + SITE + p + '</loc>' + (last ? '<lastmod>' + new Date(last).toISOString() + '</lastmod>' : '') + Object.entries(paths).map(([k, q]) => '<xhtml:link rel="alternate" hreflang="' + k + '" href="' + SITE + q + '"/>').join('') + '</url>\n').join('');
@@ -77,13 +90,18 @@ function llmsTxt(articles) {
 }
 
 // Demande → [statut, type, corps, adresse de redirection].
-async function handle({page, slug, lang}, {load, loadLeague, ui, now}) {
+async function handle({page, slug, lang}, {load, loadLeague, loadInvite, ui, now}) {
   const l = LANGS.includes(lang) ? lang : 'fr';
   const HTML = 'text/html; charset=utf-8';
   if (page === 'article' && !SLUG.test(String(slug ?? ''))) return [404, HTML, messagePage('missing', l)];
   if (league.PAGES.includes(page)) {
     const [{articles}, source, tools] = await Promise.all([load(), loadLeague(), ui()]);
     return league.handle({page, slug}, l, source, tools, {articles, listCard}, now);
+  }
+  if (page === 'invite') {
+    const i = await loadInvite(String(slug ?? ''));
+    // Lien inconnu ou ligue supprimée : l'Espace fans l'explique et propose d'en créer une.
+    return i ? [200, HTML, invitePage(i, l)] : [302, HTML, '', inviteApp(String(slug ?? ''), l)];
   }
   const {articles, teams} = await load();
   if (page === 'sitemap') return [200, 'application/xml; charset=utf-8', sitemap(articles, league.entries(league.build(await loadLeague(), await ui())))];
@@ -96,4 +114,4 @@ async function handle({page, slug, lang}, {load, loadLeague, ui, now}) {
   return [200, HTML, articlePage(a, l, {articles, teams, ui: await ui()})];
 }
 
-module.exports = {handle, languages, articlePath, listPath, sitemap, llmsTxt, messagePage, SITE};
+module.exports = {handle, languages, articlePath, listPath, sitemap, llmsTxt, messagePage, inviteApp, SITE};

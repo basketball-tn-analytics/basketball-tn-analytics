@@ -114,6 +114,18 @@
       "destination": "/api/pages?page=table&lang=en"
     },
     {
+      "source": "/ligue/:slug",
+      "destination": "/api/pages?page=invite&slug=:slug"
+    },
+    {
+      "source": "/ar/ligue/:slug",
+      "destination": "/api/pages?page=invite&slug=:slug&lang=ar"
+    },
+    {
+      "source": "/en/ligue/:slug",
+      "destination": "/api/pages?page=invite&slug=:slug&lang=en"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/api/pages?page=sitemap"
     },

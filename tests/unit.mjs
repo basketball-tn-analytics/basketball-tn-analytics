@@ -859,6 +859,64 @@ test('jeton fan haché, code public court sans texte libre', () => {
     assert.equal((await fans.mine(old, SALT, A, {season: '2026-2027'}))[1].code, code);
   });
 
+  await atest('mini-ligues : création, invitation, points depuis la création, retrait, départ, effacement', async () => {
+    const d = mockData(), store = memoryStore(d), lg = require('../api/_lib/fanleagues.js'), S = '2026-2027', at = Date.parse('2027-01-10T12:00:00Z');
+    const [A, B, C] = ['1', '2', '3'].map(x => x.repeat(32)), go = (fanId, body, now = at, ip = '3.3.3.3') => fans.cast(store, SALT, {fanId, ip, level: 'public', body: {season: S, ...body}}, now);
+    const see = async (id, code) => (await fans.leagues(store, SALT, id, {season: S, code}))[1];
+    assert.equal((await go(A, {action: 'league-create', name: 'Ligue Fictive', nick: 'Alpha'}))[1].code, 'league_season');
+    const game = (id, round_no, day) => ({id, season_code: S, round_no, home_team: 'JSK', away_team: 'EST', tipoff_at: day + 'T14:00:00.000Z'});
+    store.tables.fixtures.push(game('avant', 41, '2027-01-08'), game('un', 42, '2027-01-12'), game('deux', 43, '2027-01-14'));
+    for (const name of ['x', '<b>ligue</b>', '😀😀', 'y'.repeat(25), '0612345678a']) assert.equal((await go(A, {action: 'league-create', name, nick: 'Alpha'}))[1].code, 'league_format', name);
+    for (const name of ['HoopSalla', 'Les c0nnards']) assert.equal((await go(A, {action: 'league-create', name, nick: 'Alpha'}))[1].code, 'league_refused', name);
+    assert.equal((await go(A, {action: 'league-create', name: 'Ligue Fictive'}))[1].code, 'nick_format', 'pseudo demandé');
+    assert.equal(store.tables.fan_leagues.length, 0);
+    const [s, made] = await go(A, {action: 'league-create', name: ' L’équipe  du café ', nick: 'Alpha'});
+    assert.equal(s, 200); assert.match(made.code, lg.CODE);
+    const code = made.code;
+    // Invitation : code tapé en minuscules, nom et créateur visibles, aucune clé.
+    assert.deepEqual((await see(B, ' ' + code.toLowerCase())).invite, {code, name: 'L’équipe du café', season: S, members: 1, by: 'Alpha', joined: false, full: false, removed: false});
+    assert.equal((await see(B, 'ZZZZZZZZ')).invite, null); assert.equal((await see(B, "';drop")).invite, null);
+    assert.equal((await go(B, {action: 'league-join', code, nick: 'Alpha'}))[1].code, 'nick_taken');
+    assert.equal((await go(B, {action: 'league-join', code, nick: 'Bravo'}, at + 1000))[0], 200);
+    assert.equal((await go(B, {action: 'league-join', code}, at + 2000))[0], 200, 'déjà membre : sans effet');
+    assert.equal((await go(C, {action: 'league-join', code, nick: 'Charlie'}, at + 3000))[0], 200);
+    assert.equal(store.tables.fan_league_members.length, 3);
+    // Points : seulement les matchs qui débutent après la création ; dernière journée à part.
+    const pick = (id, fanId, winner, margin = null) => store.tables.fan_predictions.push({fixture_id: id, fan_key: fans.fanKey(SALT, fanId), season_code: S, winner, margin});
+    pick('avant', C, 'home', 10); pick('un', A, 'home', 10); pick('un', B, 'away'); pick('deux', B, 'home'); pick('deux', A, 'away');
+    for (const [id, r, day] of [['avant', 41, '2027-01-08'], ['un', 42, '2027-01-12'], ['deux', 43, '2027-01-14']]) d.matches.push({id: 'lg-' + id, season_code: S, round_no: r, home_team: 'JSK', away_team: 'EST', played_on: day, home_score: 80, away_score: 70, status: 'final', verified: true});
+    let l = (await see(B)).leagues[0];
+    assert.deepEqual(l.rows.map(r => [r.name, r.points, r.last, r.correct, r.played]), [['Alpha', 5, 0, 1, 2], ['Bravo', 3, 3, 1, 2], ['Charlie', 0, 0, 0, 0]]);
+    assert.equal(l.last_round, 43); assert.equal(l.owner, false); assert.ok(l.rows[1].me && l.rows[0].owner);
+    assert.ok(![A, B, C].some(x => JSON.stringify(l).includes(fans.fanKey(SALT, x))), 'aucune clé de fan exposée');
+    assert.equal((await see(FAN_A)).leagues.length, 0, 'classement réservé aux membres');
+    // Retrait par le créateur seulement, sans retour possible par le même lien.
+    const codeC = l.rows[2].code;
+    assert.equal((await go(B, {action: 'league-remove', code, fan: codeC}))[1].code, 'league_owner');
+    assert.equal((await go(FAN_A, {action: 'league-delete', code}))[0], 403);
+    assert.equal((await go(A, {action: 'league-remove', code, fan: codeC}))[0], 200);
+    assert.equal((await go(C, {action: 'league-join', code}))[1].code, 'league_removed'); assert.equal((await see(C)).leagues.length, 0);
+    // Le créateur efface ses données : la ligue passe au membre suivant, puis disparaît avec lui.
+    assert.equal((await go(A, {action: 'erase'}))[0], 200);
+    l = (await see(B)).leagues[0]; assert.equal(l.owner, true); assert.equal(l.rows.length, 1);
+    assert.equal((await go(B, {action: 'league-leave', code}))[0], 200);
+    assert.deepEqual([store.tables.fan_leagues.length, store.tables.fan_league_members.length], [0, 0]);
+    // Limites : ligue complète, ligues par fan, créations par connexion.
+    let r; for (let i = 0; i <= lg.PER_FAN; i++) r = await go(B, {action: 'league-create', name: 'Ligue fictive'}); assert.equal(r[1].code, 'league_max');
+    const full = store.tables.fan_leagues[0].code; for (let i = 1; i < lg.MEMBERS; i++) store.tables.fan_league_members.push({code: full, fan_key: i.toString(16).padStart(32, '0'), removed: false, joined_at: ''});
+    assert.equal((await go(C, {action: 'league-join', code: full}))[1].code, 'league_full');
+    const busy = {...store, attempt: async () => lg.PER_IP + 1}; assert.equal((await fans.cast(busy, SALT, {fanId: C, ip: '1', level: 'public', body: {action: 'league-create', name: 'Encore une', season: S}}, at))[1].code, 'league_limit');
+    // Tables pas encore créées : le reste de l'espace fans marche, l'effacement aussi.
+    const old = {...store, rows: (t, ...a) => /fan_league/.test(t) ? Promise.reject(Error('Database read failed: ' + t + ' 404')) : store.rows(t, ...a)};
+    assert.deepEqual((await fans.leagues(old, SALT, B, {season: S}))[1], {leagues: [], off: true});
+    assert.equal((await fans.cast(old, SALT, {fanId: B, ip: '1', level: 'public', body: {action: 'league-create', name: 'Encore', season: S}}, at))[1].code, 'league_off');
+    assert.equal((await fans.cast(old, SALT, {fanId: B, ip: '1', level: 'public', body: {action: 'erase'}}, at))[0], 200);
+    // Page d'invitation : aperçu dans une messagerie, nom échappé, ouverture de la vue Ligues ; lien inconnu renvoyé vers l'application.
+    const pages = require('../api/_lib/pages.js'), page = (lang, i) => pages.handle({page: 'invite', slug: 'ABCD2345', lang}, {loadInvite: async () => i});
+    const [st, , html] = await page('ar', {code: 'ABCD2345', name: 'A&B "amis"', members: 2});
+    assert.equal(st, 200); assert.match(html, /og:title" content="[^"]*A&amp;B &quot;amis&quot;/); assert.match(html, /noindex/); assert.match(html, /url=\/\?lang=ar&amp;via=ligue#tab=fans&amp;fview=league&amp;ligue=ABCD2345/);
+    assert.deepEqual((await page('fr', null)).slice(0, 1).concat((await page('fr', null))[3]), [302, '/?via=ligue#tab=fans&fview=league&ligue=ABCD2345']);
+  });
   await atest('e-mail du fan : message en trois langues, sans contenu du visiteur', async () => {
     const {message, mailer} = require('../api/_lib/fanmail.js');
     for (const l of ['fr', 'ar', 'en', '__proto__', '<b>']) { const m = message('012345', l); assert.ok(m.subject.includes('012345') && m.text.includes('012345') && m.html.includes('012345')); assert.ok(!m.html.includes('undefined') && !m.html.includes('<b>')); }

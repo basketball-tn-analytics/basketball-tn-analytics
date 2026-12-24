@@ -7,6 +7,7 @@
 const {createHmac} = require('node:crypto');
 const {checkNickname} = require('./nickname.js');
 const fanmail = require('./fanmail.js');
+const fanleagues = require('./fanleagues.js');
 
 const VOTE_DAYS = 7;           // votes MVP / équipe type ouverts 7 jours après le dernier match de la journée
 const IP_CAP = 20;             // bulletins max par adresse IP pour une même cible (match, journée, pronostic)
@@ -67,6 +68,9 @@ async function profiles(store, filter = {}) {
   try { return await store.rows('fan_profiles', filter, PROFILE); } catch (e) { console.error(e.message); return []; }
 }
 
+// Ce que les autres fans voient d'un profil : pseudo (sauf s'il est masqué), avatar et club.
+const publicNames = list => new Map(list.map(p => [p.fan_key, {...(p.nickname && !p.hidden ? {name: p.nickname} : {}), avatar: p.avatar, ...(p.team_code ? {team: p.team_code} : {})}]));
+
 // Résultats publics d'une saison (sans aucun identifiant de fan, mis en cache par le CDN).
 async function results(store, q, now = Date.now()) {
   const season = await seasonOf(store, q);
@@ -79,7 +83,7 @@ async function results(store, q, now = Date.now()) {
     store.rows('fan_predictions', {season_code: season}, 'fixture_id,fan_key,winner,margin'),
     profiles(store),
   ]);
-  const who = new Map(fanProfiles.map(p => [p.fan_key, {...(p.nickname && !p.hidden ? {name: p.nickname} : {}), avatar: p.avatar, ...(p.team_code ? {team: p.team_code} : {})}]));
+  const who = publicNames(fanProfiles);
   const mvpBy = byKey(mvp, v => String(v.match_id)), teamBy = byKey(team, v => Number(v.round_no)), predBy = byKey(preds, p => String(p.fixture_id));
   const played = new Map(matches.map(m => [[m.season_code, m.round_no, m.home_team, m.away_team].join('|'), m]));
   const scores = new Map(), roundScores = new Map();
@@ -126,6 +130,14 @@ async function mine(store, salt, fanId, q, mail = null) {
     predictions: Object.fromEntries(preds.map(p => [String(p.fixture_id), {winner: p.winner, margin: p.margin ?? null}]))}];
 }
 
+// Mini-ligues de l'appareil, et ligue où il est invité (jamais mis en cache).
+async function leagues(store, salt, fanId, q) {
+  if (!FAN.test(fanId ?? '')) return [400, {error: 'Identifiant fan invalide'}];
+  const [key, season] = await Promise.all([fanmail.profileKey(store, fanKey(salt, fanId)), seasonOf(store, q)]);
+  return fanleagues.list(store, key, season, q.code, leagueKit());
+}
+const leagueKit = () => ({scorePrediction, fanCode, saveProfile, profiles, publicNames});
+
 // Plafond par adresse : au-delà de IP_CAP bulletins d'autres appareils sur la même cible, refus.
 async function ipFull(store, table, filter, key, ip) {
   const rows = await store.rows(table, {...filter, ip_hash: ip}, 'fan_key');
@@ -134,7 +146,7 @@ async function ipFull(store, table, filter, key, ip) {
 
 const bad = msg => [400, {error: msg}];
 
-// Écritures : vote MVP, équipe type, pronostic, profil et e-mail (tout fan) ; calendrier (espace pro seulement).
+// Écritures : vote MVP, équipe type, pronostic, mini-ligues, profil et e-mail (tout fan) ; calendrier (espace pro seulement).
 async function cast(store, salt, {fanId, ip, level, body, mail = null}, now = Date.now()) {
   const b = body && typeof body === 'object' ? body : {};
   if (b.action === 'fixture' || b.action === 'fixture-delete') return fixtureAdmin(store, level, b);
@@ -145,6 +157,7 @@ async function cast(store, salt, {fanId, ip, level, body, mail = null}, now = Da
   if (b.action === 'email-code') return fanmail.request(store, salt, mail, {device, key, iph, body: b}, now);
   if (b.action === 'email-verify') return fanmail.verify(store, salt, {device, key, body: b}, now);
   if (b.action === 'email-unlink') return fanmail.unlink(store, key);
+  if (String(b.action).startsWith('league-')) return fanleagues.cast(store, {key, iph, body: b, now}, leagueKit());
   if (b.action === 'erase') return fanmail.erase(store, device, key);
   if (b.action === 'mvp') {
     if (!ID.test(String(b.match_id ?? '')) || !ID.test(String(b.player_id ?? ''))) return bad('Vote invalide');
@@ -234,4 +247,4 @@ async function fixtureAdmin(store, level, b) {
   return [200, {ok: true}];
 }
 
-module.exports = {results, mine, cast, scorePrediction, roundCloses, fanKey, ipHash, fanCode, AVATARS, VOTE_DAYS, IP_CAP, TEAM_SIZE, POINTS};
+module.exports = {results, mine, leagues, cast, scorePrediction, roundCloses, fanKey, ipHash, fanCode, AVATARS, VOTE_DAYS, IP_CAP, TEAM_SIZE, POINTS};

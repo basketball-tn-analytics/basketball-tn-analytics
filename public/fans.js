@@ -7,6 +7,7 @@ import {preview} from './insights.js';
 import {logoImg, teamLogo} from './profiles.js';
 import {CLUB_COLORS} from './visual.js';
 import {shareCard} from './share.js';
+import {leaguesPanel, initLeagues, forgetLeagues} from './fanleagues.js';
 import {playoffRound, playoutRound, latestRound, roundTag} from './phases.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -39,7 +40,7 @@ const pairColors = (home, away) => { const h = color(home), a = color(away); ret
 // Logo du club quand il est publié (droits vérifiés), sinon pastille colorée avec le code.
 const badge = (code, size = '') => { const img = logoImg(code, 'fan-logo'); return img ? `<span class="fan-badge logo ${size}" title="${esc(code)}" aria-hidden="true">${img}</span>` : `<span class="fan-badge ${size}" style="--c:${color(code)}" aria-hidden="true">${esc(String(code).slice(0, 4))}</span>`; };
 
-let ctx = {rerender: () => {}, getAuth: () => '', setView: () => {}};
+let ctx = {rerender: () => {}, getAuth: () => '', setView: () => {}, setInvite: () => {}};
 const results = new Map(), mine = new Map(), drafts = new Map(), notes = new Map();
 // Choix envoyés mais pas encore relus (affichés tout de suite), envois en cours et dernier choix en attente, par cible.
 const pending = new Map(), inflight = new Set(), queued = new Map();
@@ -132,7 +133,7 @@ async function send(season, body, target) {
     const m = mine.get(season);
     if (body.action === 'profile') {
       setFav(body.team);
-      editing = null;
+      editing = null; forgetLeagues();
       // Le profil vaut pour toutes les saisons : les autres seront relues.
       for (const k of [...mine.keys()]) if (k !== season) mine.delete(k);
       for (const k of [...results.keys()]) if (k !== season) results.delete(k);
@@ -153,7 +154,7 @@ function forgetDevice() {
   try { localStorage.removeItem('btn-fan-id'); } catch {}
   setFav(''); forgetChoices();
 }
-const forgetChoices = () => { mine.clear(); drafts.clear(); pending.clear(); queued.clear(); editing = null; };
+const forgetChoices = () => { mine.clear(); drafts.clear(); pending.clear(); queued.clear(); editing = null; forgetLeagues(); };
 const setFav = team => { try { if (team) localStorage.setItem('btn-fav-team', team); else localStorage.removeItem('btn-fav-team'); } catch {} };
 // E-mail et données du profil : demande et vérification du code, dissociation, déconnexion, effacement.
 async function account(season, action, extra = {}) {
@@ -177,7 +178,7 @@ async function account(season, action, extra = {}) {
       else {
         // Un autre profil a pu s'ouvrir ici : ses votes et son club sont relus.
         if (j?.restored) { forgetChoices(); setFav(j.profile?.team); }
-        mine.clear();
+        mine.clear(); forgetLeagues();
         say('ok', action === 'email-unlink' ? tr('E-mail dissocié.', 'تم فصل البريد.', 'Email unlinked.') : j?.restored ? tr('Ton profil est de retour.', 'عاد ملفك.', 'Your profile is back.') : tr('E-mail associé à ton profil.', 'تم ربط البريد بملفك.', 'Email linked to your profile.'));
       }
     }
@@ -425,7 +426,7 @@ function predPanel(season, res, my, forms, hidden) {
   const groups = rounds.map(r => {
     const fs = upcoming.filter(f => f.round_no === r), picked = fs.filter(f => my.predictions[String(f.id)]);
     return fold('round:' + season + ':' + r, r === first, 'fan-round', `<b>${esc(roundTitle(r))}</b><span>${esc(day(fs[0].tipoff_at))}</span><em class="${picked.length === fs.length ? 'ok' : ''}" dir="ltr">${picked.length === fs.length ? '✓ ' : ''}${picked.length} / ${fs.length}</em>`,
-      '<div class="fan-grid">' + fs.map(f => fixtureCard(season, f, my, forms, fav)).join('') + '</div>' + (picked.length ? `<p class="fan-share"><button type="button" class="secondary" data-fan-share="round" data-round="${esc(r)}">${tr('Partager mes pronos', 'شارك توقّعاتي', 'Share my picks')} · ${esc(roundTitle(r))}</button></p>` : ''));
+      '<div class="fan-grid">' + fs.map(f => fixtureCard(season, f, my, forms, fav)).join('') + '</div>' + (picked.length ? `<p class="fan-share"><button type="button" class="secondary" data-fan-share="round" data-round="${esc(r)}">${tr('Partager mes pronos', 'شارك توقّعاتي', 'Share my picks')} · ${esc(roundTitle(r))}</button> <button type="button" class="secondary" data-fan-view="league">${tr('Défier mes amis', 'تحدَّ أصدقائي', 'Challenge my friends')}</button></p>` : ''));
   }).join('');
   shown = {...shown, picks: r => upcoming.filter(f => f.round_no === r && my.predictions[String(f.id)]).map(f => ({f, p: my.predictions[String(f.id)]}))};
   const empty = `<div class="state-empty"><strong>${tr('Pas encore de match à pronostiquer', 'لا توجد مباريات للتوقّع بعد', 'No games to predict yet')}</strong><p>${tr('Les affiches arrivent dès que le calendrier de la prochaine journée est connu.', 'تظهر المباريات فور معرفة برنامج الجولة القادمة.', 'Matchups appear as soon as the next round’s schedule is known.')}</p></div>`;
@@ -437,6 +438,14 @@ function podium(board, my) {
   const order = [board[1], board[0], board[2]].filter(Boolean);
   return '<div class="fan-podium">' + order.map(l => { const rank = board.indexOf(l) + 1; return `<div class="fan-step r${rank}${my && l.code === my.code ? ' me' : ''}"><span class="fan-medal">${['🥇', '🥈', '🥉'][rank - 1]}</span><b>${l.avatar ? avatar(l.avatar) + ' ' : ''}${fanName(l)}</b><strong>${l.points}</strong><small>${PTS()}</small></div>`; }).join('') + '</div>';
 }
+
+// Outils prêtés à la vue Ligues (public/fanleagues.js).
+const leagueKit = {
+  esc, avatar, badge, fanName, section, fold, day, roundTitle, favTeam, headers,
+  refused: code => REFUSED()[code], rerender: () => ctx.rerender(), setInvite: code => ctx.setInvite(code),
+  // Pseudo choisi en créant ou en rejoignant une ligue : le profil est relu, le classement public remplacé.
+  named: (season, res) => { mine.clear(); results.clear(); if (res) results.set(season, {status: 'ok', data: res}); },
+};
 
 function boardPanel(res, my, pr, hidden, admin) {
   const last = res.round_leaderboard, mode = last && boardMode === 'round' ? 'round' : 'season', board = mode === 'round' ? last.rows : res.leaderboard;
@@ -481,7 +490,7 @@ export function fixturesState(season) {
 export const fixtureWhen = c => whenOf(c);
 // Carte MVP à montrer en premier (lien « Voter MVP » venu d'une autre page).
 export function showMvp(id) { mvpActive = String(id); }
-export function fansScreen(data, season, roundNo, access, wanted) {
+export function fansScreen(data, season, roundNo, access, wanted, invited = '') {
   teamNames = new Map(data.teams.map(t => [t.code, t.name || t.code]));
   if (colors.size < data.teams.length) colors = new Map([...data.teams].map(t => t.code).sort().map((c, i) => [c, PALETTE[i % PALETTE.length]]));
   scope = {rounds: data.rounds ?? [], season};
@@ -507,7 +516,7 @@ export function fansScreen(data, season, roundNo, access, wanted) {
   const left = k => count[k][1] - count[k][0];
   // Priorité : les pronostics ferment au coup d'envoi, les votes restent ouverts une semaine.
   const todo = ['pred', 'mvp', 'team'].filter(k => left(k) > 0);
-  const views = [['pred', '🎯', tr('Pronos', 'التوقّعات', 'Picks')], ...(round ? [['mvp', '⭐', tr('MVP', 'الأفضل', 'MVP')], ['team', '📋', tr('Mon 5', 'تشكيلتي', 'My five')]] : []), ['board', '🏆', tr('Top fans', 'الترتيب', 'Top fans')], ['me', '👤', tr('Profil', 'ملفي', 'Profile')]];
+  const views = [['pred', '🎯', tr('Pronos', 'التوقّعات', 'Picks')], ...(round ? [['mvp', '⭐', tr('MVP', 'الأفضل', 'MVP')], ['team', '📋', tr('Mon 5', 'تشكيلتي', 'My five')]] : []), ['league', '🤝', tr('Ligues', 'الدوريات', 'Leagues')], ['board', '🏆', tr('Top fans', 'الترتيب', 'Top fans')], ['me', '👤', tr('Profil', 'ملفي', 'Profile')]];
   const view = views.some(v => v[0] === wanted) ? wanted : open.length ? 'pred' : todo[0] ?? 'pred';
   const s = n => n > 1 ? 's' : '';
   const ACTIONS = {
@@ -524,7 +533,7 @@ export function fansScreen(data, season, roundNo, access, wanted) {
   const off = k => k !== view;
   const profile = pr ? profilePanel(pr, own, rank, off('me'), season) : section('fan-me', tr('Ton profil fan', 'ملفك كمشجّع', 'Your fan profile'), mc.status === 'error' ? tr('Indisponible pour l’instant', 'غير متاح حاليًا', 'Unavailable for now') : tr('Chargement…', 'جارٍ التحميل…', 'Loading…'), mc.status === 'error' ? `<p class="muted">${esc(mc.error)}</p>` : '', off('me'));
   const admin = access === 'admin' ? calendarAdmin(data, season, res) : '';
-  return `<div class="fans">${hero}${predPanel(season, res, my, forms, off('pred'))}${round ? mvpPanel(data, season, round, games, my, status, off('mvp')) + teamPanel(data, season, round, games, round, my, status, !!own, off('team')) : ''}${boardPanel(res, own, pr, off('board'), access === 'admin')}${profile}${admin}<p class="muted fan-foot">${tr(`Les votes des fans sont une opinion : ils n’entrent dans aucune statistique ni aucun modèle. Un vote par appareil ; un plafond par connexion limite les abus. Les votes de chaque journée ferment ${res.rules.vote_days} jours après son dernier match.`, `أصوات المشجعين رأي فقط: لا تدخل في أي إحصائية أو نموذج. صوت واحد لكل جهاز، مع حدّ لكل اتصال لمنع التجاوزات. يُغلق تصويت كل جولة بعد ${res.rules.vote_days} أيام من آخر مبارياتها.`, `Fan votes are opinions: they never enter any statistic or model. One vote per device; a per-connection cap limits abuse. Each round’s voting closes ${res.rules.vote_days} days after its last game.`)}</p></div>`;
+  return `<div class="fans">${hero}${predPanel(season, res, my, forms, off('pred'))}${round ? mvpPanel(data, season, round, games, my, status, off('mvp')) + teamPanel(data, season, round, games, round, my, status, !!own, off('team')) : ''}${boardPanel(res, own, pr, off('board'), access === 'admin')}${leaguesPanel(leagueKit, {season, my: own, error: mc.error, invited, hidden: off('league')})}${profile}${admin}<p class="muted fan-foot">${tr(`Les votes des fans sont une opinion : ils n’entrent dans aucune statistique ni aucun modèle. Un vote par appareil ; un plafond par connexion limite les abus. Les votes de chaque journée ferment ${res.rules.vote_days} jours après son dernier match.`, `أصوات المشجعين رأي فقط: لا تدخل في أي إحصائية أو نموذج. صوت واحد لكل جهاز، مع حدّ لكل اتصال لمنع التجاوزات. يُغلق تصويت كل جولة بعد ${res.rules.vote_days} أيام من آخر مبارياتها.`, `Fan votes are opinions: they never enter any statistic or model. One vote per device; a per-connection cap limits abuse. Each round’s voting closes ${res.rules.vote_days} days after its last game.`)}</p></div>`;
 }
 
 // Images à partager : mon 5 de la journée, mes pronostics d'une journée.
@@ -556,6 +565,7 @@ function redrawPicker(focus) {
 
 export function initFans(opts) {
   ctx = {...ctx, ...opts};
+  initLeagues();
   document.addEventListener('submit', e => {
     const f = e.target.closest?.('[data-fan-form]');
     if (!f) return;
@@ -651,4 +661,4 @@ export function initFans(opts) {
 }
 
 // Oubli des résultats en cache (changement d'accès : public ↔ pro).
-export function resetFans() { results.clear(); mine.clear(); notes.clear(); pending.clear(); queued.clear(); editing = null; mail = {step: 'email', email: ''}; asking = ''; }
+export function resetFans() { results.clear(); mine.clear(); notes.clear(); pending.clear(); queued.clear(); editing = null; mail = {step: 'email', email: ''}; asking = ''; forgetLeagues(); }
