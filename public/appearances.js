@@ -26,7 +26,7 @@ export function toggleFavorite(list, key, max = 20) {
 
 // Recherche globale : clubs, joueurs et matchs publics. Insensible aux accents et à la casse.
 export const fold = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u064B-\u065F\u0670]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-export function search({q, teams = [], players = [], matches = [], limit = 12}) {
+export function search({q, teams = [], players = [], matches = [], limit = 12, tag = g => 'J' + (g.round_no ?? '?')}) {
   const n = fold(q);
   if (n.length < 2) return [];
   const words = n.split(' ');
@@ -35,7 +35,7 @@ export function search({q, teams = [], players = [], matches = [], limit = 12}) 
   for (const t of teams) if (hit(t.code + ' ' + (t.name ?? ''))) out.push({type: 'club', key: t.code, label: t.code, sub: t.name ?? '', score: fold(t.code) === n ? 0 : 1});
   for (const p of players) if (hit(p.name)) out.push({type: 'player', key: p.key, team: p.team, label: p.name, sub: p.team, score: fold(p.name).startsWith(n) ? 1 : 2});
   const ms = matches.filter(g => hit(g.home_team + ' ' + g.away_team)).sort((a, b) => String(b.played_on ?? '').localeCompare(String(a.played_on ?? '')));
-  for (const g of ms.slice(0, 5)) out.push({type: 'match', key: String(g.id), label: g.home_team + ' – ' + g.away_team, sub: 'J' + (g.round_no ?? '?') + (g.played_on ? ' · ' + g.played_on : ''), score: 3});
+  for (const g of ms.slice(0, 5)) out.push({type: 'match', key: String(g.id), label: g.home_team + ' – ' + g.away_team, sub: tag(g) + (g.played_on ? ' · ' + g.played_on : ''), score: 3});
   // Homonymes : même nom affiché dans plusieurs clubs, le club est toujours visible.
   const names = new Map();
   for (const r of out) if (r.type === 'player') names.set(fold(r.label), (names.get(fold(r.label)) ?? 0) + 1);

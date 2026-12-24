@@ -7,7 +7,7 @@ import {preview} from './insights.js';
 import {logoImg, teamLogo} from './profiles.js';
 import {CLUB_COLORS} from './visual.js';
 import {shareCard} from './share.js';
-import {playoffRound, playoutRound, latestRound} from './phases.js';
+import {playoffRound, playoutRound, latestRound, roundTag} from './phases.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const tr = (fr, ar, en) => L({fr, ar, en});
@@ -203,7 +203,7 @@ function teamForm(data, season) {
   const gs = data.matches.filter(m => m.season_code === season && Number.isFinite(m.home_score) && Number.isFinite(m.away_score)).sort((a, b) => a.round_no - b.round_no || String(a.played_on).localeCompare(String(b.played_on)));
   for (const g of gs) for (const [code, pf, pa, opp] of [[g.home_team, g.home_score, g.away_score, g.away_team], [g.away_team, g.away_score, g.home_score, g.home_team]]) {
     const s = out.get(code) ?? {w: 0, l: 0, pf: 0, pa: 0, n: 0, form: [], games: []};
-    s.n++; s.pf += pf; s.pa += pa; if (pf > pa) s.w++; else s.l++; s.form.push(pf > pa); s.games.push({opp, pf, pa, round: g.round_no});
+    s.n++; s.pf += pf; s.pa += pa; if (pf > pa) s.w++; else s.l++; s.form.push(pf > pa); s.games.push({opp, pf, pa, round: g.round_no, tag: roundTag(data.rounds, season, g.round_no)});
     out.set(code, s);
   }
   return out;
@@ -327,7 +327,7 @@ function mvpPanel(data, season, round, games, my, status, hidden) {
   const todo = games.filter(g => round.open && info(g.id)?.votable && !my.mvp[String(g.id)]);
   if (!games.some(g => String(g.id) === mvpActive)) mvpActive = String((todo[0] ?? games[0])?.id ?? '');
   const strip = `<div class="fan-strip" role="group" aria-label="${esc(tr('Choisir un match', 'اختر مباراة', 'Choose a game'))}">${games.map(g => { const on = String(g.id) === mvpActive, ok = my.mvp[String(g.id)]; return `<button type="button" class="fan-match${on ? ' on' : ''}${ok ? ' ok' : ''}" data-fan-mvp="${esc(g.id)}" aria-pressed="${on}"><span>${badge(g.home_team, 'sm')}${badge(g.away_team, 'sm')}</span><b>${esc(g.home_team)} – ${esc(g.away_team)}</b><small>${ok ? '✓ ' + tr('voté', 'تم التصويت', 'voted') : '<bdi dir="ltr">' + esc(g.home_score) + ' – ' + esc(g.away_score) + '</bdi>'}</small></button>`; }).join('')}</div>`;
-  return section('fan-mvp', tr('MVP des matchs', 'أفضل لاعب في المباراة', 'Game MVP') + ' · J' + round.round_no, tr('Élis le meilleur joueur de chaque match', 'اختر أفضل لاعب في كل مباراة', 'Pick the best player of each game'), status + strip + games.map(g => mvpCard(data, season, round, g, info(g.id), my, String(g.id) !== mvpActive, todo.find(x => x !== g))).join(''), hidden);
+  return section('fan-mvp', tr('MVP des matchs', 'أفضل لاعب في المباراة', 'Game MVP') + ' · ' + esc(roundTitle(round.round_no)), tr('Élis le meilleur joueur de chaque match', 'اختر أفضل لاعب في كل مباراة', 'Pick the best player of each game'), status + strip + games.map(g => mvpCard(data, season, round, g, info(g.id), my, String(g.id) !== mvpActive, todo.find(x => x !== g))).join(''), hidden);
 }
 
 // Demi-terrain en SVG : 5 places avec les noms choisis.
@@ -363,7 +363,7 @@ function teamPanel(data, season, round, games, res, my, status, loaded, hidden) 
   const others = !round.open || done ? `<div class="fan-courts">${court(fansList, tr('Le 5 des fans', 'تشكيلة المشجعين', 'Fans’ five') + (ballots ? ' · ' + plural(ballots, tr('bulletin', 'ورقة', 'ballot'), tr('bulletins', 'أوراق', 'ballots')) : ''))}${court(statsList, tr('Le 5 des stats (évaluation)', 'تشكيلة الإحصائيات (التقييم)', 'Stats five (efficiency)'))}</div>` : `<p class="muted fan-hint">${tr('Valide ton 5 pour découvrir celui des fans et celui des stats.', 'أكّد تشكيلتك لتكتشف تشكيلة المشجعين وتشكيلة الإحصائيات.', 'Submit your five to reveal the fans’ five and the stats five.')}</p>`;
   const match = round.open && done && same ? `<p class="fan-match-stats">${tr(`${common} de tes 5 joueurs sont aussi dans le 5 des stats.`, `${common} من لاعبيك الخمسة موجودون أيضًا في تشكيلة الإحصائيات.`, `${common} of your five are also in the stats five.`)}</p>` : '';
   const body = round.open ? `<div class="fan-build"><div class="fan-build-court">${court(mineList, five)}${chips}</div>${picker}</div>${match}${others}` : others;
-  return section('fan-team', tr('Équipe type', 'تشكيلة الجولة', 'Team of the round') + ' · J' + round.round_no, tr('Compose ton 5 de la journée', 'اختر خماسيّك للجولة', 'Pick your five of the round'), status + body, hidden);
+  return section('fan-team', tr('Équipe type', 'تشكيلة الجولة', 'Team of the round') + ' · ' + esc(roundTitle(round.round_no)), tr('Compose ton 5 de la journée', 'اختر خماسيّك للجولة', 'Pick your five of the round'), status + body, hidden);
 }
 
 // Duel en chiffres avant un match : forme, bilan, points marqués / encaissés, dernière confrontation.
@@ -379,7 +379,7 @@ function duel(f, forms) {
     row(tr('Victoires', 'الانتصارات', 'Win rate'), wp(a), wp(b), a.w + '-' + a.l, b.w + '-' + b.l) +
     row(tr('Pts marqués', 'نقاط مسجّلة', 'Pts scored'), ppg(a), ppg(b), num(ppg(a)), num(ppg(b))) +
     row(tr('Défense', 'الدفاع', 'Defense'), 1 / papg(a), 1 / papg(b), num(papg(a)), num(papg(b))) +
-    (prev ? `<p class="fan-duel-prev">${tr('Dernière confrontation', 'آخر مواجهة', 'Last meeting')} (J${esc(prev.round)}) : <b>${esc(f.home_team)} ${esc(prev.pf)} – ${esc(prev.pa)} ${esc(f.away_team)}</b></p>` : '') + '</div>';
+    (prev ? `<p class="fan-duel-prev">${tr('Dernière confrontation', 'آخر مواجهة', 'Last meeting')} (${esc(prev.tag)}) : <b>${esc(f.home_team)} ${esc(prev.pf)} – ${esc(prev.pa)} ${esc(f.away_team)}</b></p>` : '') + '</div>';
 }
 
 let clock = () => Date.now();

@@ -40,6 +40,9 @@ export function roundFacts(round, facts, games = [], season = []) {
   };
 }
 
+// Titre d'un bilan : les play-offs et le play-out ont leur propre numérotation (r.phase et r.no, fournis par l'appelant).
+const PHASE = {playoffs: {fr: 'Play-offs, journée ', ar: 'الأدوار النهائية، الجولة ', en: 'Playoffs, round '}, playout: {fr: 'Play-out, journée ', ar: 'البلاي أوت، الجولة ', en: 'Play-out, round '}};
+const titled = (r, l, head) => PHASE[r.phase] ? PHASE[r.phase][l] + r.no + (l === 'fr' ? ' : ' : ': ') + head : W.title[l](r.round, head);
 const W = {
   title: {fr: (r, x) => 'Journée ' + r + ' : ' + x, ar: (r, x) => 'الجولة ' + r + ': ' + x, en: (r, x) => 'Matchday ' + r + ': ' + x},
 };
@@ -93,7 +96,7 @@ export function writeRoundAnalysis(r) {
     }
     if (lead) b.push('', '## Au classement', '', (lead.length > 1 ? leadTxt('fr') + ' partagent la tête' : leadTxt('fr') + ' est en tête') + ' avec ' + lead[0].w + ' victoire' + (lead[0].w > 1 ? 's' : '') + ' et ' + lead[0].l + ' défaite' + (lead[0].l > 1 ? 's' : '') + ' après cette journée.');
     if (r.played > n) b.push('', '*Bilan provisoire : ' + n + ' matchs analysés sur ' + r.played + ' joués dans la journée. Il se complète automatiquement après chaque match.*');
-    out.fr = {title: W.title.fr(r.round, head), summary: n + ' matchs, ' + n1(r.ppg, 'fr') + ' points par match' + (mvp ? ', ' + mvp.name + ' (' + mvp.team + ') meilleure évaluation avec ' + mvp.eval : '') + '. Résultats, chiffres clés et cinq de la journée.', body: b.join('\n')};
+    out.fr = {title: titled(r, 'fr', head), summary: n + ' matchs, ' + n1(r.ppg, 'fr') + ' points par match' + (mvp ? ', ' + mvp.name + ' (' + mvp.team + ') meilleure évaluation avec ' + mvp.eval : '') + '. Résultats, chiffres clés et cinq de la journée.', body: b.join('\n')};
   }
   // Arabe
   {
@@ -118,7 +121,7 @@ export function writeRoundAnalysis(r) {
     }
     if (lead) b.push('', '## في الترتيب', '', (lead.length > 1 ? 'يتقاسم ' + leadTxt('ar') + ' الصدارة' : 'يتصدّر ' + leadTxt('ar') + ' الترتيب') + ' بـ' + lead[0].w + ' انتصارات و' + lead[0].l + ' هزائم بعد هذه الجولة.');
     if (r.played > n) b.push('', '*حصيلة مؤقتة: ' + n + ' مباريات محلَّلة من أصل ' + r.played + ' مباريات في الجولة. تُستكمل آليًا بعد كل مباراة.*');
-    out.ar = {title: W.title.ar(r.round, head), summary: n + ' مباريات، ' + n1(r.ppg, 'ar') + ' نقطة في المباراة' + (mvp ? '، وصاحب أفضل تقييم هو ' + mvp.name + ' (' + mvp.team + ') بـ' + mvp.eval : '') + '. النتائج والأرقام والتشكيلة المثالية.', body: b.join('\n')};
+    out.ar = {title: titled(r, 'ar', head), summary: n + ' مباريات، ' + n1(r.ppg, 'ar') + ' نقطة في المباراة' + (mvp ? '، وصاحب أفضل تقييم هو ' + mvp.name + ' (' + mvp.team + ') بـ' + mvp.eval : '') + '. النتائج والأرقام والتشكيلة المثالية.', body: b.join('\n')};
   }
   // Anglais
   {
@@ -143,7 +146,7 @@ export function writeRoundAnalysis(r) {
     }
     if (lead) b.push('', '## Standings', '', leadTxt('en') + (lead.length > 1 ? ' share the lead' : ' lead the table') + ' at ' + lead[0].w + '-' + lead[0].l + ' after this matchday.');
     if (r.played > n) b.push('', '*Provisional review: ' + n + ' games analysed out of ' + r.played + ' played this matchday. It updates automatically after each game.*');
-    out.en = {title: W.title.en(r.round, head), summary: n + ' games, ' + n1(r.ppg, 'en') + ' points per game' + (mvp ? ', ' + mvp.name + ' (' + mvp.team + ') top efficiency at ' + mvp.eval : '') + '. Results, key numbers and team of the matchday.', body: b.join('\n')};
+    out.en = {title: titled(r, 'en', head), summary: n + ' games, ' + n1(r.ppg, 'en') + ' points per game' + (mvp ? ', ' + mvp.name + ' (' + mvp.team + ') top efficiency at ' + mvp.eval : '') + '. Results, key numbers and team of the matchday.', body: b.join('\n')};
   }
   return out;
 }
