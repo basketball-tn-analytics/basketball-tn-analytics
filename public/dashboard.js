@@ -952,7 +952,7 @@ function statsScreen(m){
 }
 // Liens partagés : l'adresse garde l'écran et ses réglages (comparateur, seuil, affiche visée).
 // Un changement d'écran (onglet, match, joueur, vue) crée une entrée d'historique ; un réglage local la remplace.
-const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fview','fixture','gameView','gameRound','game','gview','lcat','lteam','sclub','ssort','qp','split','csec','psec','lfull','scat','article','nkind','nteam'];
+const hashKeys=['competition','round','season','phase','team','player','mode','opponent','opponent2','min','scoutOpp','entity','statMode','fanRound','fview','ligue','fixture','gameView','gameRound','game','gview','lcat','lteam','sclub','ssort','qp','split','csec','psec','lfull','scat','article','nkind','nteam'];
 const screenKey=()=>[tab,state.gameView,state.game,state.gview,state.qp,state.player,state.fixture,state.article].join('|');
 let lastScreen=null,fromHistory=false;
 // Fenêtres Plus et Recherche : une entrée d'historique pendant l'ouverture, pour que « retour » ferme la fenêtre sans quitter la page.
@@ -999,7 +999,7 @@ function render(){
    body=state.scoutOpp?scoutScreen(m,state.team,state.scoutOpp):panel('Scouting','<p class="muted">Choisis un adversaire.</p>');
  }else if(tab==='fans'){
    const rs=fanRounds(data,state.season);filters+=field('fanRound','Journée',choose('fanRound',rs.map(r=>opt(r,roundName(r)))));
-   $('filters').innerHTML=foldFilters(filters);saveHash();$('content').innerHTML=adSlot('top')+fansScreen(data,state.season,state.fanRound,access,state.fview);return;
+   $('filters').innerHTML=foldFilters(filters);saveHash();$('content').innerHTML=adSlot('top')+fansScreen(data,state.season,state.fanRound,access,state.fview,state.ligue);return;
  }else if(tab==='home'){
    // Journées importées et journées du calendrier (même sans feuille), la plus récente d'abord.
    const rs=[...new Set([...(roundSummary(data,state.season,null,state.phase)?.rounds??[]),...matchday().rounds])].sort((a,b)=>b-a);
@@ -1709,5 +1709,5 @@ function refreshFans(){
 }
 // Hauteur réelle de l'en-tête (il passe sur deux lignes selon la largeur) : les barres collantes se calent dessous.
 {const h=document.querySelector('header');new ResizeObserver(()=>document.documentElement.style.setProperty('--header-h',h.offsetHeight+'px')).observe(h)}
-initFans({rerender:refreshFans,getAuth:()=>auth,setView:v=>{state.fview=v;state.fixture='';refreshFans()}});
+initFans({rerender:refreshFans,getAuth:()=>auth,setView:v=>{state.fview=v;state.fixture='';state.ligue='';refreshFans()},setInvite:v=>{state.fview='league';state.ligue=v;refreshFans()}});
 start();

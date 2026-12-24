@@ -759,6 +759,17 @@ footer p{margin:0}footer a{color:#fff}.foot-brand{display:flex;align-items:cente
 .fan-picker-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:calc(var(--header-h,64px) + 70px);z-index:3;background:#fff;padding:8px 0}.fan-picker-bar button{flex:1 1 140px;min-height:44px}.fan-counter{font-family:var(--display);font-weight:800;font-size:var(--fs-2xl);min-width:52px;text-align:center}
 .fan-teams{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}.fan-teams button{min-height:36px;padding:4px 12px;border:1px solid var(--border-strong);border-radius:var(--r-pill);background:#fff;color:var(--ink);font-size:var(--fs-sm)}.fan-teams button:hover{background:var(--navy-soft)}.fan-teams button.on{background:var(--navy);border-color:var(--navy);color:#fff}
 .fan-ava{display:inline-block;font-size:1.25em;line-height:1}.fan-who{display:inline-flex;align-items:center;gap:7px;vertical-align:middle}
+/* Mini-ligues entre amis */
+#fan-league th:nth-child(2),#fan-league td:nth-child(2){text-align:start;white-space:normal}#fan-league th{white-space:normal}
+.lg-form{gap:14px;margin:12px 0}.lg-form .field{display:grid;gap:5px;max-width:420px}.lg-form input{min-height:44px;font-size:16px;width:100%}
+.lg-inline{display:flex;gap:8px}.lg-inline input{flex:1;min-width:0;text-transform:uppercase}.lg-inline button{min-height:44px;flex:none}
+.lg-code-form{margin-top:18px;padding-top:16px;border-top:1px solid var(--border)}
+.lg-invite{padding:16px;border:2px solid var(--navy);border-radius:var(--r-lg);background:var(--navy-soft)}.lg-invite h3,.lg-card h3{margin:0;font:800 var(--fs-3xl)/1.1 var(--display);color:var(--ink);overflow-wrap:anywhere}.lg-invite p{margin:8px 0}
+.lg-card{display:grid;gap:12px;margin-top:10px}.lg-card>*{min-width:0;margin-block:0}.lg-card header{all:unset;display:grid;gap:4px}.lg-card header span{font-size:var(--fs-sm)}
+.lg-share{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.lg-share button{min-height:48px;flex:0 1 auto}.lg-share p{margin:0;font-size:var(--fs-sm)}.lg-code{display:inline-block;color:var(--ink);font-size:var(--fs-lg);letter-spacing:2px;user-select:all}
+.lg-name{display:grid;min-width:0;overflow-wrap:anywhere}.lg-name small{color:var(--muted);font-weight:500;font-size:var(--fs-xs)}
+.lg-members{list-style:none;margin:0 0 14px;padding:0}.lg-members li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border)}.lg-members button{min-height:44px}
+@media(max-width:520px){.lg-share button{flex:1 1 100%}.fan-nav{gap:2px;padding:4px}.fan-nav button b{font-size:var(--fs-xs)}}
 #fan-board th:nth-child(2),#fan-board td:nth-child(2){text-align:start}#fan-board th{white-space:normal}
 .fan-id{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin-bottom:16px;padding:14px;border:1px solid var(--border);border-radius:var(--r-lg)}.fan-id>.fan-ava{display:grid;place-items:center;flex:none;width:60px;height:60px;border-radius:50%;background:var(--navy);font-size:32px}.fan-id>div{flex:1 1 130px;min-width:0;display:grid;gap:4px}.fan-id b{font:800 var(--fs-3xl)/1.1 var(--display);color:var(--ink);overflow-wrap:anywhere}.fan-id small{display:flex;align-items:center;gap:6px;color:var(--muted)}.fan-id button{min-height:44px}
 .fan-edit{display:grid;gap:16px;margin-bottom:18px;padding:14px;border:1px solid var(--border);border-radius:var(--r-lg)}.fan-edit .field{display:grid;gap:5px;max-width:420px}.fan-edit input[type=text],.fan-edit select{min-height:44px;font-size:16px;width:100%}

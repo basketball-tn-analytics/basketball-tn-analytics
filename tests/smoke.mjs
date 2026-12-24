@@ -15,6 +15,7 @@ const fanApi = require('../api/fans.js');
 const profileApi = require('../api/profiles.js');
 const newsApi = require('../api/news.js');
 const pagesApi = require('../api/pages.js'), pagesLib = require('../api/_lib/pages.js');
+const {publicInvite} = require('../api/_lib/fanleagues.js');
 const authApi = require('../api/auth.js');
 const betaApi = require('../api/beta.js');
 const accounts = require('../api/_lib/accounts.js');
@@ -136,7 +137,7 @@ const server = http.createServer(async (req, res) => {
   const rw = PAGE_ROUTES.map(([re, dest]) => { const m = re.exec(req.url.split(/[?#]/)[0]); return m && dest.replace(':slug', m[1]); }).find(Boolean);
   if (rw) {
     const q = Object.fromEntries(new URL(rw, 'http://local').searchParams);
-    return pagesLib.handle(q, {load: pagesApi.load(fanStore), loadLeague: pagesApi.loadLeague(fanStore, async () => data), ui: pagesApi.ui}).then(([status, type, body, location]) => { res.writeHead(status, {...security, 'content-type': type, ...(location ? {location} : {})}); res.end(body); })
+    return pagesLib.handle(q, {load: pagesApi.load(fanStore), loadLeague: pagesApi.loadLeague(fanStore, async () => data), loadInvite: code => publicInvite(fanStore, code), ui: pagesApi.ui}).then(([status, type, body, location]) => { res.writeHead(status, {...security, 'content-type': type, ...(location ? {location} : {})}); res.end(body); })
       .catch(e => { res.writeHead(500); res.end(e.stack); });
   }
   if (req.url.startsWith('/api/profiles')) {
@@ -150,7 +151,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(pro || pub || club ? 200 : 401, {'content-type': 'application/json'});
     return res.end(pro || pub || club ? JSON.stringify({access: level, ...(club ? {account: {...club.org, role: club.role, perf: club.perf, email: club.email}} : {}), ...data}) : '{"error":"Mot de passe incorrect"}');
   }
-  const file = path.join(root, req.url === '/' ? 'index.html' : decodeURIComponent(req.url.split(/[?#]/)[0]));
+  const file = path.join(root, req.url.split(/[?#]/)[0] === '/' ? 'index.html' : decodeURIComponent(req.url.split(/[?#]/)[0]));
   if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end(); }
@@ -548,6 +549,33 @@ try {
     if (!fanStore.tables.fan_predictions.some(x => x.winner === 'home' && x.margin === 3)) fail(`${viewport.width}px · fans : pronostic (vainqueur et écart) absent du stockage`);
     await page.click('form[data-fan-form="predict"] ~ .fan-more summary').catch(() => fail(`${viewport.width}px · fans : duel en chiffres absent`));
     await page.waitForSelector('.fan-duel', {timeout: 3000}).catch(() => fail(`${viewport.width}px · fans : duel en chiffres non déplié`));
+    // Mini-ligue : création avec pseudo, puis un ami la rejoint par le lien sur un autre appareil.
+    {
+      const w = viewport.width, name = 'Ligue fictive ' + w, see = (p, text) => p.waitForFunction(x => document.querySelector('#fan-league')?.textContent.includes(x), text, {timeout: 5000}).catch(() => fail(`${w}px · ligues : « ${text} » absent`));
+      await page.click('.fan-nav [data-fan-view="league"]');
+      await page.waitForSelector('#lg-name', {timeout: 5000}).catch(() => fail(`${w}px · ligues : formulaire absent`));
+      await page.fill('#lg-name', name);
+      if (await page.isVisible('#lg-nick')) await page.fill('#lg-nick', 'Capitaine ' + w);
+      await page.click('[data-lg-form="create"] button[type=submit]');
+      await see(page, 'Ligue créée');
+      const code = await page.textContent('.lg-code').catch(() => '');
+      const ctx = await browser.newContext({viewport}), friend = await ctx.newPage();
+      friend.on('pageerror', e => errors.push('ligues, ami : ' + e.message));
+      publicMode = true;
+      await friend.goto(base + 'ligue/' + code);
+      await friend.waitForSelector('[data-lg-form="join"]', {timeout: 15000}).catch(() => fail(`${w}px · ligues : invitation absente`));
+      await see(friend, name);
+      if (shots) await friend.screenshot({path: path.join(shots, `ligue-invitation-${w}.png`)});
+      await friend.fill('#lg-nick', 'Invité ' + w); await friend.click('[data-lg-form="join"] button[type=submit]');
+      await see(friend, 'Bienvenue dans la ligue'); await see(friend, 'Capitaine ' + w);
+      if (/ligue=/.test(friend.url())) fail(`${w}px · ligues : invitation encore dans l'adresse`);
+      const wide = await friend.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (wide > 1) fail(`${w}px · ligues : débordement horizontal de ${wide}px`);
+      await friend.click('[data-lg-manage] summary'); await friend.click('[data-ask="leave"]'); await friend.click('[data-lg="leave"]');
+      await see(friend, 'Tu as quitté la ligue');
+      publicMode = false; await ctx.close();
+      if (fanStore.tables.fan_league_members.filter(m => m.code === code).length !== 1) fail(`${w}px · ligues : départ non enregistré`);
+    }
     // Profil : pseudo refusé puis accepté, avatar et club gardés après rechargement des votes.
     await page.click('.fan-nav [data-fan-view="me"]');
     await page.click('[data-fan-edit="1"]').catch(() => fail(`${viewport.width}px · fans : bouton de modification du profil absent`));

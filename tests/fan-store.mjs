@@ -1,9 +1,9 @@
 // Stockage en mémoire pour l'espace fans (mêmes méthodes que supabaseStore) : tests et smoke uniquement.
-const KEYS = {fixtures: ['season_code', 'round_no', 'home_team', 'away_team'], fan_mvp_votes: ['match_id', 'fan_key'], fan_team_votes: ['season_code', 'round_no', 'fan_key'], fan_predictions: ['fixture_id', 'fan_key'], fan_profiles: ['fan_key'], fan_emails: ['fan_key'], fan_devices: ['device_key'], fan_email_codes: ['device_key'], team_profiles: ['team_code'], player_profiles: ['canonical_key'], profile_facts: ['id']};
+const KEYS = {fixtures: ['season_code', 'round_no', 'home_team', 'away_team'], fan_mvp_votes: ['match_id', 'fan_key'], fan_team_votes: ['season_code', 'round_no', 'fan_key'], fan_predictions: ['fixture_id', 'fan_key'], fan_profiles: ['fan_key'], fan_emails: ['fan_key'], fan_devices: ['device_key'], fan_email_codes: ['device_key'], fan_leagues: ['code'], fan_league_members: ['code', 'fan_key'], team_profiles: ['team_code'], player_profiles: ['canonical_key'], profile_facts: ['id']};
 export function memoryStore(data) {
   let seq = 0;
   const attempts = new Map();
-  const t = {matches: data.matches, player_stats: data.playerStats, teams: data.teams, fixtures: [], fan_mvp_votes: [], fan_team_votes: [], fan_predictions: [], fan_profiles: [], fan_emails: [], fan_devices: [], fan_email_codes: [], player_identity_links: data.links ?? [], team_profiles: [], player_profiles: [], profile_facts: [], news_articles: [], organizations: [], memberships: [], beta_feedback: []};
+  const t = {matches: data.matches, player_stats: data.playerStats, teams: data.teams, fixtures: [], fan_mvp_votes: [], fan_team_votes: [], fan_predictions: [], fan_profiles: [], fan_emails: [], fan_devices: [], fan_email_codes: [], fan_leagues: [], fan_league_members: [], player_identity_links: data.links ?? [], team_profiles: [], player_profiles: [], profile_facts: [], news_articles: [], organizations: [], memberships: [], beta_feedback: []};
   const match = (r, f) => Object.entries(f).every(([k, v]) => String(r[k]) === String(v));
   return {
     tables: t,

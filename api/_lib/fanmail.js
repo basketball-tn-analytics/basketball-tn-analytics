@@ -3,6 +3,7 @@
 // Envoi par Resend (https://resend.com), actif seulement si RESEND_API_KEY est défini sur Vercel.
 'use strict';
 const {createHmac, randomInt, timingSafeEqual} = require('node:crypto');
+const fanleagues = require('./fanleagues.js');
 
 const CODE_MINUTES = 10;
 const TRIES = 5;                                   // essais par code
@@ -95,9 +96,10 @@ async function verify(store, salt, {device, key, body}, now) {
 // E-mail dissocié : les appareils déjà reliés gardent le profil.
 async function unlink(store, key) { await store.remove('fan_emails', {fan_key: key}); return [200, {ok: true}]; }
 
-// Effacement complet, à la demande du fan : votes, pronostics, profil, e-mail, puis appareils reliés (en dernier, pour pouvoir recommencer après une panne).
+// Effacement complet, à la demande du fan : mini-ligues, votes, pronostics, profil, e-mail, puis appareils reliés (en dernier, pour pouvoir recommencer après une panne).
 async function erase(store, device, key) {
   // L'appareil a pu voter sous son propre code avant de rejoindre ce profil : ces votes partent aussi.
+  for (const fan_key of new Set([key, device])) await fanleagues.forget(store, fan_key);
   for (const fan_key of new Set([key, device])) for (const table of ['fan_mvp_votes', 'fan_team_votes', 'fan_predictions', 'fan_profiles', 'fan_emails']) await store.remove(table, {fan_key});
   await store.remove('fan_email_codes', {device_key: device});
   await store.remove('fan_devices', {fan_key: key});
