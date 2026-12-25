@@ -105,6 +105,24 @@ function inline(s) {
     .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, href) => { const u = safeUrl(href.replace(/&amp;/g, '&')); return u ? '<a href="' + esc(u) + '" rel="noopener nofollow" target="_blank">' + label + '</a>' : label; });
 }
+// Liste des sources : une ligne par document. Le titre est celui du lien vers ce document dans le texte de l'article ;
+// à défaut, le site et la date présente dans l'adresse, puis un numéro si deux lignes restent identiques.
+const SOURCE_LOCALE = {fr: 'fr-FR', ar: 'ar-TN-u-nu-latn', en: 'en-GB'};
+export function sourceList(sources, body, l = lang) {
+  const urls = [...new Set((sources ?? []).map(u => safeUrl(u)).filter(Boolean))], titles = new Map();
+  for (const [, label, href] of String(body ?? '').replace(CHART_BLOCK, '').matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)) {
+    const u = safeUrl(href), text = label.replace(/\*/g, '').trim();
+    if (u && text && !titles.has(u) && text.toLowerCase().replace(/^www\./, '') !== host(u)) titles.set(u, text[0].toUpperCase() + text.slice(1));
+  }
+  const dateOf = u => { const m = new URL(u).pathname.match(/^\/(20\d\d)\/(\d\d)\/(\d\d)\//), d = m && new Date(m[1] + '-' + m[2] + '-' + m[3] + 'T12:00:00Z'); return d && !isNaN(d) ? d.toLocaleDateString(SOURCE_LOCALE[l], {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'}) : ''; };
+  const rows = urls.map(u => ({u, site: host(u), title: titles.get(u) ?? '', date: titles.has(u) ? '' : dateOf(u)}));
+  const key = r => [r.site, r.title, r.date].join('|');
+  return rows.map(r => {
+    const same = rows.filter(x => key(x) === key(r)), n = same.length > 1 ? ' (' + (same.indexOf(r) + 1) + ')' : '';
+    const link = text => '<a href="' + esc(r.u) + '" rel="noopener nofollow" target="_blank">' + text + '</a>';
+    return '<li>' + (r.title ? link('<bdi>' + esc(r.title) + '</bdi>' + n) + ' · <bdi>' + esc(r.site) + '</bdi>' : link('<bdi>' + esc(r.site) + '</bdi>' + (r.date ? ' · <bdi>' + esc(r.date) + '</bdi>' : '') + n)) + '</li>';
+  }).join('');
+}
 // o (facultatif) : {crest, logo, teams} ; logo des clubs de l'article devant leur sigle en gras et dans les graphiques.
 export function renderBody(src, l = lang, o = {}) {
   // Un segment sur deux est le JSON d'un graphique (groupe capturé par CHART_BLOCK).
@@ -218,7 +236,7 @@ function articleView(o, c, list) {
   const g = o.matches?.find(x => x.id === a.match_id);
   const matchCard = g ? '<button type="button" class="nw-match" data-game="' + esc(g.id) + '"><span>' + o.crest(g.home_team, 'xs') + '<b>' + esc(g.home_team) + '</b></span><strong dir="ltr">' + (o.hideScores && !revealed.has(a.slug) ? '•••' : esc(g.home_score ?? '—') + ' – ' + esc(g.away_score ?? '—')) + '</strong><span><b>' + esc(g.away_team) + '</b>' + o.crest(g.away_team, 'xs') + '</span><small>' + esc(w('sheet')) + ' · ' + esc(o.roundName?.(g.round_no, g.season_code) ?? 'J' + g.round_no) + '</small></button>' : '';
   const cover = safeUrl(a.cover_url, true), logos = banner(a, o);
-  const srcs = (a.sources ?? []).map(u => safeUrl(u)).filter(Boolean);
+  const srcs = sourceList(a.sources, body);
   const edited = a.published_at && a.updated_at && Date.parse(a.updated_at) - Date.parse(a.published_at) > 3600000;
   const related = list.filter(x => x.slug !== a.slug && ((a.match_id && x.match_id === a.match_id) || (x.team_codes ?? []).some(k => (a.team_codes ?? []).includes(k)))).slice(0, 3);
   return back + '<article class="panel nw-article">' +
@@ -233,7 +251,7 @@ function articleView(o, c, list) {
     logos + matchCard + (a.match_id && o.charts ? o.charts(a.match_id) : '') + (a.recap && o.recapCharts ? o.recapCharts(a.recap) : '') +
     (lang !== 'fr' && !a.auto && (tl === 'fr' || bl === 'fr') ? '<p class="notice nw-fallback">' + esc(w('fallback')) + '</p>' : '') +
     '<div class="nw-body" data-no-tr lang="' + bl + '" dir="' + dirOf(bl) + '">' + (a.auto ? (a.html ?? '') : renderBody(body, bl, {crest: o.crest, logo: o.logo, teams: a.team_codes})) + '</div>' +
-    (srcs.length ? '<div class="nw-sources"><h3>' + esc(w('sources')) + '</h3><ul>' + srcs.map(u => '<li><a href="' + esc(u) + '" rel="noopener nofollow" target="_blank">' + esc(host(u)) + '</a></li>').join('') + '</ul></div>' : '') +
+    (srcs ? '<div class="nw-sources"><h3>' + esc(w('sources')) + '</h3><ul data-no-tr>' + srcs + '</ul></div>' : '') +
     '<div class="share-row"><button type="button" class="secondary" data-copy-article="' + esc(articleUrl(a)) + '">' + esc(w('copy')) + '</button></div>' +
     '</article>' + (related.length ? '<section class="panel"><h2>' + esc(w('related')) + '</h2><div class="nw-grid">' + related.map(x => card(x, o)).join('') + '</div></section>' : '');
 }
