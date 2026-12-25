@@ -54,6 +54,10 @@ L'application s'affiche en JavaScript : sans page rendue par le serveur, ni Goog
 - `/articles`, `/ar/articles`, `/en/articles` : tous les articles publiés ;
 - `/sitemap.xml` et `/llms.txt`, à jour tout seuls. `public/robots.txt` ouvre le site à tous les robots.
 
+### Couverture de partage (Facebook, WhatsApp, X)
+
+`/couverture/<fr|ar|en>/<adresse>` renvoie une image PNG 1200 × 630 dessinée à la demande par `api/_lib/cover.js` : type, titre et logos des clubs cochés (droits vérifiés). Rien à préparer : elle existe dès la publication et suit les corrections du titre. Une image saisie dans la rédaction (droits vérifiés) la remplace. En cas d'échec, l'image générale `og-image.png` est servie. Nouveau club ou logo modifié : ajouter aussi son PNG (200 px au plus) dans `api/_lib/cover/clubs/`, car le moteur de dessin ne lit pas le WebP. Un lien déjà partagé garde son ancien aperçu tant qu'il n'est pas relu par le [débogueur de partage](https://developers.facebook.com/tools/debug/) de Facebook.
+
 Un brouillon n'apparaît dans aucune de ces pages. Changer l'adresse d'un article publié casse les liens déjà partagés. Les analyses générées (`analyse-j…`, `bilan-j…`) n'ont pas encore de page. Les pages des joueurs, des clubs et du classement sont décrites dans [pages-publiques.md](pages-publiques.md).
 
 ## Autres flux (synthèses automatiques)

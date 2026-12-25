@@ -33,14 +33,14 @@ const listPath = (l = 'fr') => prefix(l) + '/articles';
 const jsonLd = o => '<script type="application/ld+json">' + JSON.stringify(o).replace(/</g, '\\u003c') + '</script>';
 const publisher = {'@type': 'Organization', name: NAME, url: SITE + '/', sameAs: ['https://www.instagram.com/hoopsalla/', 'https://www.facebook.com/hoopsalla/'], logo: {'@type': 'ImageObject', url: SITE + '/apple-touch-icon.png'}};
 
-function shell({l, title, description, path = '', paths = {}, type = 'website', image, head = '', body, noindex = false}) {
+function shell({l, title, description, path = '', paths = {}, type = 'website', image, sized = !image, imageAlt = '', head = '', body, noindex = false}) {
   const alternates = Object.entries(paths);
   return '<!doctype html>\n<html lang="' + l + '" dir="' + dir(l) + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0a1530">' +
     '<title>' + esc(title) + ' · ' + NAME + '</title>' + (description ? '<meta name="description" content="' + esc(description) + '">' : '') +
     (noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" content="max-image-preview:large,max-snippet:-1"><link rel="canonical" href="' + SITE + esc(path) + '">' +
       alternates.map(([k, p]) => '<link rel="alternate" hreflang="' + k + '" href="' + SITE + esc(p) + '">').join('') + '<link rel="alternate" hreflang="x-default" href="' + SITE + esc(paths.fr ?? path) + '">' +
       '<meta property="og:type" content="' + type + '"><meta property="og:url" content="' + SITE + esc(path) + '"><meta property="og:site_name" content="' + NAME + '"><meta property="og:title" content="' + esc(title) + '"><meta property="og:description" content="' + esc(description) + '">' +
-      '<meta property="og:image" content="' + esc(image || SITE + '/og-image.png') + '">' + (image ? '' : '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">') +
+      '<meta property="og:image" content="' + esc(image || SITE + '/og-image.png') + '">' + (sized ? '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' : '') + (imageAlt ? '<meta property="og:image:alt" content="' + esc(imageAlt) + '">' : '') +
       '<meta property="og:locale" content="' + OG[l] + '">' + alternates.filter(([k]) => k !== l).map(([k]) => '<meta property="og:locale:alternate" content="' + OG[k] + '">').join('') + '<meta name="twitter:card" content="summary_large_image">') + head +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="' + esc(FONTS) + '"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/styles.css"></head>\n' +
     '<body class="article-page"><header class="annex-header"><a class="brand" href="/"><span class="logo" aria-hidden="true"></span><div><span class="brand-name">hoopsalla</span> <small>' + esc(T.slogan[l]) + '</small></div></a>' +

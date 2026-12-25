@@ -7,7 +7,7 @@
       "includeFiles": "pipeline/identity.mjs"
     },
     "api/pages.js": {
-      "includeFiles": "public/*.js"
+      "includeFiles": "{public/*.js,api/_lib/cover/**,node_modules/@resvg/resvg-wasm/**}"
     }
   },
   "redirects": [
@@ -57,6 +57,10 @@
     {
       "source": "/en/article/:slug",
       "destination": "/api/pages?page=article&slug=:slug&lang=en"
+    },
+    {
+      "source": "/couverture/:lang(fr|ar|en)/:slug",
+      "destination": "/api/pages?page=cover&slug=:slug&lang=:lang"
     },
     {
       "source": "/articles",

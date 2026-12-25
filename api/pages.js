@@ -1,5 +1,6 @@
 // Pages rendues par le serveur (réécritures dans vercel.json) : /article/<adresse>, /articles, /joueur/<adresse>, /joueurs,
-// /club/<adresse>, /ligue/<code> (invitation à une mini-ligue), /classement (et /ar/…, /en/…), /sitemap.xml et /llms.txt. Articles publiés seulement, même règle d'accès
+// /club/<adresse>, /ligue/<code> (invitation à une mini-ligue), /classement (et /ar/…, /en/…), /sitemap.xml et /llms.txt,
+// /couverture/<langue>/<adresse> (image de partage d'un article). Articles publiés seulement, même règle d'accès
 // public que /api/news et /api/stats. Voir _lib/pages.js et _lib/leaguepages.js.
 'use strict';
 const {access, cacheHeaders, supabaseStore} = require('./_lib/supabase.js');
@@ -10,6 +11,7 @@ const profiles = require('./_lib/profiles.js');
 const stats = require('./stats.js');
 const {memo} = require('./_lib/memo.js');
 const {publicInvite} = require('./_lib/fanleagues.js');
+const {cover} = require('./_lib/cover.js');
 
 // Mise en forme partagée avec l'application (modules ES de public/).
 async function ui() {
@@ -38,7 +40,7 @@ module.exports = async function handler(req, res) {
     res.setHeader('Location', '/'); return res.status(302).end();
   }
   try {
-    const [status, type, body, location] = await pages.handle(q, {load: () => memo('pages', load(supabaseStore())), loadLeague: () => memo('pages-league', loadLeague(supabaseStore())), loadInvite: code => publicInvite(supabaseStore(), code), ui});
+    const [status, type, body, location] = await pages.handle(q, {load: () => memo('pages', load(supabaseStore())), loadLeague: () => memo('pages-league', loadLeague(supabaseStore())), loadInvite: code => publicInvite(supabaseStore(), code), ui, draw: cover});
     cacheHeaders(res, status === 200 || status === 301 ? 'public' : 'private');
     if (location) { res.setHeader('Location', location); return res.status(status).end(); }
     return send(status, type, body);
@@ -47,6 +49,7 @@ module.exports = async function handler(req, res) {
     // Un lien partagé reste lisible : l'application affiche le même article.
     if (q.page === 'article' && q.slug) { res.setHeader('Location', '/#tab=news&article=' + encodeURIComponent(q.slug)); return res.status(302).end(); }
     if (q.page === 'invite' && q.slug) { res.setHeader('Location', pages.inviteApp(q.slug, q.lang)); return res.status(302).end(); }
+    if (q.page === 'cover') { res.setHeader('Location', '/og-image.png'); return res.status(302).end(); }
     const lang = ['ar', 'en'].includes(q.lang) ? q.lang : 'fr';
     return send(503, 'text/html; charset=utf-8', (league.PAGES.includes(q.page) ? league : pages).messagePage('down', lang));
   }
