@@ -9,6 +9,8 @@ const has = (a, l) => ['title', 'body'].every(f => String(a[f + '_' + l] ?? '').
 // Langues réellement disponibles : une page n'existe que si le titre et le texte y sont traduits.
 const languages = a => LANGS.filter(l => l === 'fr' || has(a, l));
 const articlePath = (slug, l = 'fr') => (l === 'fr' ? '' : '/' + l) + '/article/' + slug;
+// Couverture de partage dessinée par api/_lib/cover.js. La version change avec l'article : Facebook relit alors l'image.
+const coverUrl = (a, l) => SITE + '/couverture/' + l + '/' + a.slug + '?v=' + (Date.parse(modified(a)) || 0).toString(36);
 const modified = a => a.updated_at ?? a.published_at;
 
 // ui : exports de public/news.js et public/visual.js (mêmes libellés, même mise en forme que dans l'application).
@@ -32,7 +34,7 @@ function articlePage(a, l, {articles = [], teams = [], ui}) {
   const newsroom = !a.author || /^(la )?rédaction/i.test(a.author);
   const head = '<meta property="article:published_time" content="' + esc(a.published_at) + '"><meta property="article:modified_time" content="' + esc(modified(a)) + '">' + jsonLd({'@context': 'https://schema.org', '@graph': [
     {'@type': 'NewsArticle', '@id': SITE + path + '#article', mainEntityOfPage: SITE + path, headline: title, description, inLanguage: l, datePublished: a.published_at, dateModified: modified(a), articleSection: kindOf(a, l, ui), isAccessibleForFree: true,
-      image: [cover || SITE + '/og-image.png'], author: newsroom ? {'@type': 'Organization', name: NAME, url: SITE + '/'} : {'@type': 'Person', name: a.author}, publisher,
+      image: [cover || coverUrl(a, l)], author: newsroom ? {'@type': 'Organization', name: NAME, url: SITE + '/'} : {'@type': 'Person', name: a.author}, publisher,
       about: [{'@type': 'Thing', name: 'Basketball'}, ...codes.map(c => ({'@type': 'SportsTeam', name: clubName(c), alternateName: c, sport: 'Basketball'}))], ...(sources.length ? {citation: sources} : {})},
     {'@type': 'BreadcrumbList', itemListElement: [[NAME, '/'], [T.list[l], listPath(l)], [title, path]].map(([name, p], i) => ({'@type': 'ListItem', position: i + 1, name, item: SITE + p}))},
   ]});
@@ -48,7 +50,7 @@ function articlePage(a, l, {articles = [], teams = [], ui}) {
     (sources.length ? '<div class="nw-sources"><h3>' + esc(w('sources')) + '</h3><ul>' + ui.sourceList(a.sources, a['body_' + l], l) + '</ul></div>' : '') +
     '<div class="share-row"><button type="button" class="secondary" data-share-page data-done="' + esc(w('copied')) + '" hidden>' + esc(w('copy')) + '</button><a class="btn-link" href="/">' + esc(T.open[l]) + '</a></div></article>' +
     (related.length ? '<section class="panel"><h2>' + esc(w('related')) + '</h2><div class="nw-grid">' + related.map(x => listCard(x, l, ui)).join('') + '</div></section>' : '');
-  return shell({l, title, description, path, paths, type: 'article', image: cover, head, body});
+  return shell({l, title, description, path, paths, type: 'article', image: cover || coverUrl(a, l), sized: !cover, imageAlt: title, head, body});
 }
 
 function listPage(articles, l, ui) {
@@ -90,9 +92,18 @@ function llmsTxt(articles) {
 }
 
 // Demande → [statut, type, corps, adresse de redirection].
-async function handle({page, slug, lang}, {load, loadLeague, loadInvite, ui, now}) {
+async function handle({page, slug, lang}, {load, loadLeague, loadInvite, ui, now, draw}) {
   const l = LANGS.includes(lang) ? lang : 'fr';
   const HTML = 'text/html; charset=utf-8';
+  if (page === 'cover') {
+    // Article inconnu, brouillon ou dessin impossible : image générale du site, jamais un aperçu vide.
+    const fallback = [302, HTML, '', '/og-image.png'];
+    if (!SLUG.test(String(slug ?? ''))) return fallback;
+    const {articles, teams} = await load(), a = articles.find(x => x.slug === slug);
+    if (!a || !languages(a).includes(l)) return fallback;
+    const logos = (a.team_codes ?? []).filter(c => { const t = teams.find(t => t.team_code === c); return t?.logo_rights_ok && https(t.logo_url); });
+    try { return [200, 'image/png', await draw(a, l, {kind: kindOf(a, l, await ui()), logos})]; } catch (e) { console.error('couverture', e.message); return fallback; }
+  }
   if (page === 'article' && !SLUG.test(String(slug ?? ''))) return [404, HTML, messagePage('missing', l)];
   if (league.PAGES.includes(page)) {
     const [{articles}, source, tools] = await Promise.all([load(), loadLeague(), ui()]);
