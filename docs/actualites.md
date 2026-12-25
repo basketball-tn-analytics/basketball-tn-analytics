@@ -69,3 +69,4 @@ Un brouillon n'apparaît dans aucune de ces pages. Changer l'adresse d'un articl
 Le site n'affiche pas les annonces de la FTBB telles quelles (décision du 20/12/2026).
 
 - Articles de la rédaction tirés d'une annonce FTBB : texte réécrit (jamais copié), source citée en fin d'article et dans `sources`, enregistrés en brouillon puis relus et publiés depuis /redaction.html.
+- Bloc « Sources » : chaque document y porte le titre du lien qui le cite dans le texte de l'article. Donner donc un vrai titre à chaque lien (« communiqué du 13 décembre », pas « ftbb.org.tn ») ; à défaut, le site affiche le domaine et la date de l'adresse, ou un numéro.

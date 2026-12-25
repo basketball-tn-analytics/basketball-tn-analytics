@@ -2,7 +2,7 @@
 // Les pages des joueurs, des clubs et du classement sont dans leaguepages.js, l'habillage commun dans pageshell.js.
 // Fonctions pures : articles déjà filtrés par news.list(store, 'public').
 'use strict';
-const {SITE, NAME, LANGS, T, esc, https, web, host, dir, day, listPath, jsonLd, publisher, shell} = require('./pageshell.js');
+const {SITE, NAME, LANGS, T, esc, https, web, dir, day, listPath, jsonLd, publisher, shell} = require('./pageshell.js');
 const league = require('./leaguepages.js');
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const has = (a, l) => ['title', 'body'].every(f => String(a[f + '_' + l] ?? '').trim());
@@ -45,7 +45,7 @@ function articlePage(a, l, {articles = [], teams = [], ui}) {
       : codes.length ? '<div class="nw-crests" style="--cols:' + ui.crestCols(codes.length) + '">' + codes.map(c => '<span>' + crest(c, 'lg') + '<abbr class="team-code" title="' + esc(clubName(c)) + '">' + (club(c) ? '<a href="' + ui.clubPath(ui.slugify(club(c).full_name || c), l) + '">' + esc(c) + '</a>' : esc(c)) + '</abbr></span>').join('') + '</div>' : '') +
     (a.match_id ? '<p><a class="secondary nw-sheet" href="/#tab=game&amp;gameView=detail&amp;team=all&amp;game=' + encodeURIComponent(a.match_id) + '">' + esc(w('sheet')) + '</a></p>' : '') +
     '<div class="nw-body">' + ui.renderBody(a['body_' + l], l, {crest, logo, teams: codes}) + '</div>' +
-    (sources.length ? '<div class="nw-sources"><h3>' + esc(w('sources')) + '</h3><ul>' + sources.map(u => '<li><a href="' + esc(u) + '" rel="noopener nofollow" target="_blank">' + esc(host(u)) + '</a></li>').join('') + '</ul></div>' : '') +
+    (sources.length ? '<div class="nw-sources"><h3>' + esc(w('sources')) + '</h3><ul>' + ui.sourceList(a.sources, a['body_' + l], l) + '</ul></div>' : '') +
     '<div class="share-row"><button type="button" class="secondary" data-share-page data-done="' + esc(w('copied')) + '" hidden>' + esc(w('copy')) + '</button><a class="btn-link" href="/">' + esc(T.open[l]) + '</a></div></article>' +
     (related.length ? '<section class="panel"><h2>' + esc(w('related')) + '</h2><div class="nw-grid">' + related.map(x => listCard(x, l, ui)).join('') + '</div></section>' : '');
   return shell({l, title, description, path, paths, type: 'article', image: cover, head, body});

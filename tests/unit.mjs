@@ -13,7 +13,7 @@ import {project, phi} from '../public/projection.js';
 import {chronological, splitTeamRows} from '../public/standings.js';
 import {AR, EN, translateText, setTeamCodes} from '../public/i18n.js';
 import {UI} from '../public/i18n-ui.js';
-import {renderBody, localized, crestCols} from '../public/news.js';
+import {renderBody, localized, crestCols, sourceList} from '../public/news.js';
 import {chartHtml} from '../public/newscharts.js';
 import {matchFacts, storyline, keyFactor, storyAngle, writeAnalysis, matchCharts, sparkline} from '../public/matchstory.js';
 import {roundFacts, writeRoundAnalysis, roundCharts, roundHeadline} from '../public/roundstory.js';
@@ -1696,6 +1696,17 @@ test('langues : modèles de l’interface complets et textes construits traduits
   assert.equal((await publicResults(store, 's', {method: 'GET', url: '/api/fans?season=2026-2027&x=1', headers: {}}))[0], 200);
   assert.equal((await publicResults(store, 's', {method: 'GET', url: '/api/fans?season=1999-2000', headers: {}}))[0], 404);
   _reset(); n++;
+}
+
+// Sources d'un article : jamais deux lignes identiques, titre repris du lien dans le texte.
+{
+  const f = 'https://www.ftbb.org.tn/', lines = (xs, body, l) => sourceList(xs, body, l).split('</li>').slice(0, -1).map(x => x.replace(/<[^>]+>/g, ''));
+  assert.deepEqual(lines([f + 'a.pdf', f + 'b.pdf', f + 'a.pdf'], 'Voir *[communiqué <b>](' + f + 'a.pdf)* et [règlements](' + f + 'b.pdf).', 'fr'), ['Communiqué &lt;b&gt; · ftbb.org.tn', 'Règlements · ftbb.org.tn']);
+  assert.deepEqual(lines([f + '2026/12/11/x/', f + '2026/12/08/y/'], 'Source : [ftbb.org.tn](' + f + '2026/12/11/x/)', 'en'), ['ftbb.org.tn · 11 December 2026', 'ftbb.org.tn · 8 December 2026']);
+  assert.deepEqual(lines([f + '?p=1', f + '?p=2'], null, 'fr'), ['ftbb.org.tn (1)', 'ftbb.org.tn (2)']);
+  assert.deepEqual(lines([f + '?p=1', 'javascript:alert(1)'], '', 'ar'), ['ftbb.org.tn']);
+  assert.equal(sourceList(null, null, 'fr'), '');
+  n++;
 }
 
 // Pages rendues par le serveur : article par langue, plan du site et llms.txt, sans brouillon ni HTML saisi.
