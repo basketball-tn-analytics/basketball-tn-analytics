@@ -1741,14 +1741,14 @@ test('langues : modèles de l’interface complets et textes construits traduits
 
 // Couverture de partage : une image par article publié et par langue, image générale sinon.
 {
-  const {handle} = require('../api/_lib/pages.js'), {load, ui} = require('../api/pages.js'), {cover, wrap, titleOrder} = require('../api/_lib/cover.js');
+  const {handle} = require('../api/_lib/pages.js'), {load, ui} = require('../api/pages.js'), {cover, wrap, words, titleOrder, crestRows, SAFE} = require('../api/_lib/cover.js');
   const store = memoryStore({matches: [], playerStats: [], teams: []}), row = {status: 'published', kind: 'avant-match', author: 'Rédaction', team_codes: ['CA', 'USM'], published_at: '2026-12-02T10:00:00.000Z', updated_at: '2026-12-03T10:00:00.000Z', body_fr: 'Texte'};
   store.tables.news_articles = [{...row, slug: 'affiche', title_fr: 'USM – CA & <b>', title_ar: 'USM – CA: الصدارة', body_ar: 'نص'}, {...row, slug: 'photo', title_fr: 'Photo', cover_url: 'https://exemple.org/c.png', cover_rights_ok: true}, {...row, slug: 'secret', status: 'draft', title_fr: 'Secret'}];
   store.tables.team_profiles = [{team_code: 'CA', logo_url: 'https://exemple.org/ca.png', logo_rights_ok: true}, {team_code: 'USM', logo_url: 'https://exemple.org/u.png', logo_rights_ok: false}];
   const seen = [], get = (q, draw = async (a, l, o) => { seen.push([a.slug, l, o]); return Buffer.from('png'); }) => handle(q, {load: load(store), ui, draw});
   const tag = html => /property="og:image" content="([^"]*)"/.exec(html)[1];
   const fr = (await get({page: 'article', slug: 'affiche'}))[2], ar = (await get({page: 'article', slug: 'affiche', lang: 'ar'}))[2], v = Date.parse(row.updated_at).toString(36);
-  assert.deepEqual([tag(fr), tag(ar)], ['fr', 'ar'].map(l => 'https://www.hoopsalla.xyz/couverture/' + l + '/affiche?v=' + v));
+  assert.deepEqual([tag(fr), tag(ar)], ['fr', 'ar'].map(l => 'https://www.hoopsalla.xyz/couverture/' + l + '/affiche?v=2-' + v));
   assert.ok(fr.includes('og:image:width" content="1200"') && fr.includes('og:image:alt'));
   const photo = (await get({page: 'article', slug: 'photo'}))[2];
   assert.ok(tag(photo) === 'https://exemple.org/c.png' && !photo.includes('og:image:width'), 'image choisie par la rédaction prioritaire, taille inconnue');
@@ -1757,7 +1757,10 @@ test('langues : modèles de l’interface complets et textes construits traduits
   for (const q of [{slug: 'secret'}, {slug: 'inconnu'}, {slug: '../x'}, {}, {slug: 'affiche', lang: 'en'}]) assert.deepEqual((await get({page: 'cover', ...q})).filter((_, i) => i !== 1), [302, '', '/og-image.png']);
   const log = console.error; console.error = () => {};
   assert.equal((await get({page: 'cover', slug: 'affiche'}, async () => { throw Error('panne'); }))[3], '/og-image.png'); console.error = log;
+  // Recadrage carré de Facebook sur mobile : les logos tiennent dans la colonne centrale.
+  for (let k = 1; k <= 12; k++) { const {d, gap, rows, height} = crestRows(Array(k).fill('CA')); assert.ok(SAFE < 630 && rows.flat().length === k && rows.every(r => r.length * (d + gap) - gap <= SAFE) && height <= 160, String(k)); }
   assert.deepEqual(titleOrder(['CA', 'JSK', 'USM'], 'USM – CA : choc'), ['USM', 'CA', 'JSK']);
+  assert.deepEqual(words('avec CA – DSG : choc'), ['avec', 'CA\u00a0–\u00a0DSG\u00a0:', 'choc']);
   assert.deepEqual(wrap(['aa', 'bb', 'cc', 'dd'], s => s.length, 8, 2), ['aa bb', 'cc dd']); assert.equal(wrap(['aaaa', 'bbbb'], s => s.length, 4, 1), null);
   for (const [l, t] of [['fr', 'USM – CA & <b>'], ['ar', 'USM – CA: الصدارة'], ['en', 'x'.repeat(160)]]) { const png = await cover({['title_' + l]: t}, l, {kind: 'Type', logos: ['USM', 'CA', 'XX', '../X']}); assert.deepEqual([png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ['PNG', 1200, 630], l); }
   n++;
