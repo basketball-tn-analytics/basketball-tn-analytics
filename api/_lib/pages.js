@@ -9,9 +9,8 @@ const has = (a, l) => ['title', 'body'].every(f => String(a[f + '_' + l] ?? '').
 // Langues réellement disponibles : une page n'existe que si le titre et le texte y sont traduits.
 const languages = a => LANGS.filter(l => l === 'fr' || has(a, l));
 const articlePath = (slug, l = 'fr') => (l === 'fr' ? '' : '/' + l) + '/article/' + slug;
-// Couverture de partage dessinée par api/_lib/cover.js. La version change avec l'article : Facebook relit alors l'image. DESIGN : à augmenter si le dessin change.
-const DESIGN = 2;
-const coverUrl = (a, l) => SITE + '/couverture/' + l + '/' + a.slug + '?v=' + DESIGN + '-' + (Date.parse(modified(a)) || 0).toString(36);
+// Couverture de partage dessinée par api/_lib/cover.js. La version change avec l'article : Facebook relit alors l'image.
+const coverUrl = (a, l) => SITE + '/couverture/' + l + '/' + a.slug + '?v=' + (Date.parse(modified(a)) || 0).toString(36);
 const modified = a => a.updated_at ?? a.published_at;
 
 // ui : exports de public/news.js et public/visual.js (mêmes libellés, même mise en forme que dans l'application).
