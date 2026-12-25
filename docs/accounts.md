@@ -65,8 +65,8 @@ Rien ne s'affiche tant que les variables ne sont pas définies sur Vercel :
 | `SITE_EDITOR` | Nom de l’éditeur (personne ou association) affiché sur `/confidentialite.html` ; la ligne est absente si la variable est vide |
 | `WEB_ANALYTICS=1` | Charge Vercel Web Analytics (sans cookie ; à activer aussi dans le projet Vercel) |
 
-**Liens courts des réseaux** (`redirects` dans `vercel.json`) : `/ig`, `/fb` et `/tt` ouvrent l'accueil, `/pronos` ouvre
-l'Espace fans. Chaque arrivée est comptée dans Vercel sous `/via/instagram`, `/via/facebook`, `/via/tiktok` ou `/via/pronos`,
+**Liens courts des réseaux** (`redirects` dans `vercel.json`) : `/ig`, `/fb` et `/tt` ouvrent l'accueil, `/pronos` et `/fans` ouvrent
+l'Espace fans. Chaque arrivée est comptée dans Vercel sous `/via/instagram`, `/via/facebook`, `/via/tiktok`, `/via/pronos` ou `/via/fans`,
 en plus de l'écran affiché.
 
 **Avant d'activer la publicité** : la politique de sécurité du contenu (`Content-Security-Policy` dans `vercel.json`)

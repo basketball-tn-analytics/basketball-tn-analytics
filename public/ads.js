@@ -54,9 +54,9 @@ export function loadAnalytics(site, doc = document) {
   return true;
 }
 
-// Liens courts des réseaux (/ig, /fb, /tt, /pronos dans vercel.json) et invitations aux mini-ligues : l'arrivée est comptée sous « /via/… »,
+// Liens courts des réseaux (/ig, /fb, /tt, /pronos, /fans dans vercel.json) et invitations aux mini-ligues : l'arrivée est comptée sous « /via/… »,
 // puis la marque est retirée de l'adresse pour ne pas être recopiée dans un partage.
-const VIA = ['instagram', 'facebook', 'tiktok', 'pronos', 'ligue'];
+const VIA = ['instagram', 'facebook', 'tiktok', 'pronos', 'fans', 'ligue'];
 function trackVia() {
   if (typeof location === 'undefined') return;
   const q = new URLSearchParams(location.search), via = q.get('via');
