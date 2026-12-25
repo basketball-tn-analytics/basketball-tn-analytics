@@ -1206,10 +1206,10 @@ test('langues : modèles de l’interface complets et textes construits traduits
       globalThis.history = {state: null, replaceState: (a, b, url) => urls.push(url)};
       try {
         for (const r of redirects) { assert.equal(r.permanent, false); short.push(r.source, ...arrive(r.destination)); }
-        assert.deepEqual(short, ['/ig', 'pageview /via/instagram', '/fb', 'pageview /via/facebook', '/tt', 'pageview /via/tiktok', '/pronos', 'pageview /via/pronos']);
-        assert.deepEqual(urls, ['/', '/', '/', '/#tab=fans']);
+        assert.deepEqual(short, ['/ig', 'pageview /via/instagram', '/fb', 'pageview /via/facebook', '/tt', 'pageview /via/tiktok', '/pronos', 'pageview /via/pronos', '/fans', 'pageview /via/fans']);
+        assert.deepEqual(urls, ['/', '/', '/', '/#tab=fans', '/#tab=fans']);
         assert.deepEqual(arrive('/?via=<b>&lang=ar#tab=home'), []); assert.equal(urls.at(-1), '/?lang=ar#tab=home');
-        assert.deepEqual(arrive('/?lang=ar'), []); assert.equal(urls.length, 5, 'adresse intacte sans marque');
+        assert.deepEqual(arrive('/?lang=ar'), []); assert.equal(urls.length, 6, 'adresse intacte sans marque');
       } finally { for (const k of ['location', 'history']) if (env2[k] === undefined) delete globalThis[k]; else globalThis[k] = env2[k]; }
     } finally { if (before === undefined) delete globalThis.window; else globalThis.window = before; }
   }

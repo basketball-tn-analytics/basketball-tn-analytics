@@ -30,6 +30,11 @@
       "source": "/pronos",
       "destination": "/?via=pronos#tab=fans",
       "permanent": false
+    },
+    {
+      "source": "/fans",
+      "destination": "/?via=fans#tab=fans",
+      "permanent": false
     }
   ],
   "rewrites": [
